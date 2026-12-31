@@ -4,7 +4,7 @@ use crate::watch::{clock, Snapshot, View};
 use crate::{logs, WATCH};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Mutex, Once};
+use std::sync::{mpsc, Arc, Mutex, Once};
 use std::time::{Duration, Instant};
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem};
@@ -44,7 +44,7 @@ static CLOSED: AtomicBool = AtomicBool::new(true);
 static THAI: AtomicBool = AtomicBool::new(false);
 /// What gives an entry of a menu another text, and its text in English and in Thai.
 static ENTRIES: Mutex<Vec<(Rename, [&str; 2])>> = Mutex::new(vec![]);
-type Rename = Box<dyn Fn(&str) -> tauri::Result<()> + Send>;
+type Rename = Arc<dyn Fn(&str) -> tauri::Result<()> + Send + Sync>;
 /// The icon that was chosen, as a PNG.
 static ICON: Mutex<Option<Vec<u8>>> = Mutex::new(None);
 
@@ -173,8 +173,10 @@ pub fn bind(app: &AppHandle, old: Option<&str>, new: &str) -> Result<(), Fail> {
 /// The menus follow the language of the screens.
 pub fn speak(thai: bool) {
     THAI.store(thai, Ordering::Relaxed);
-    for (rename, texts) in ENTRIES.lock().unwrap().iter() {
-        let _ = rename(texts[thai as usize]);
+    // each rename waits for the main thread, which may want this lock
+    let all = ENTRIES.lock().unwrap().clone();
+    for (rename, texts) in all {
+        let _ = rename(text(texts));
     }
 }
 
@@ -182,8 +184,11 @@ fn text(texts: [&'static str; 2]) -> &'static str {
     texts[THAI.load(Ordering::Relaxed) as usize]
 }
 
-fn remember(texts: [&'static str; 2], rename: impl Fn(&str) -> tauri::Result<()> + Send + 'static) {
-    ENTRIES.lock().unwrap().push((Box::new(rename), texts));
+fn remember(
+    texts: [&'static str; 2],
+    rename: impl Fn(&str) -> tauri::Result<()> + Send + Sync + 'static,
+) {
+    ENTRIES.lock().unwrap().push((Arc::new(rename), texts));
 }
 
 fn entry(
@@ -944,6 +949,17 @@ mod tests {
         ] {
             assert_eq!(view(closed, seen, small), want);
         }
+    }
+
+    #[test]
+    fn a_rename_can_wait_for_who_adds_an_entry() {
+        static FREE: AtomicBool = AtomicBool::new(false);
+        remember(["Open", "เปิด"], |_| {
+            FREE.store(ENTRIES.try_lock().is_ok(), Ordering::Relaxed);
+            Ok(())
+        });
+        speak(false);
+        assert!(FREE.load(Ordering::Relaxed));
     }
 
     #[test]
