@@ -46,5 +46,8 @@ const ids={amazonwebservices:'aws',cassandra:'apachecassandra',couchdb:'apacheco
 const by=new Map(out.map(i=>[i.s,i])),want=fs.readFileSync(new URL('icons.want.txt',import.meta.url),'utf8').trim().split(/\s+/),miss=[],common=[];
 for(const w of want){const i=by.get(ids[w]||w);i?common.includes(i.s)||common.push(i.s):miss.push(w)}
 assert(by.get('nextdotjs')&&by.get('claude').h&&out.length>3500&&new Set(out.map(i=>i.s)).size==out.length);
+// the page puts the bodies in with {@html}: nothing that runs or loads
+const unsafe=/<script|[\s"'\/]on[a-z]+\s*=|href\s*=|url\((?!\s*['"]?#)/i;
+for(const i of out)assert(!unsafe.test(i.b),`unsafe body: ${i.from} ${i.s}`);
 fs.writeFileSync(OUT,JSON.stringify({icons:out,common}));
 const n=k=>out.filter(i=>i.from==k).length;console.log({total:out.length,si:n('si'),lobe:n('lobe'),devicon:n('devicon'),logos:n('logos'),nohex:out.filter(i=>!i.h).length,common:common.length,MB:(fs.statSync(OUT).size/1e6).toFixed(1)});console.log('miss',miss.join(' '));console.log('dropped by licence and not refilled:',dropped.filter(t=>!seen.has(norm(t))).join(', '));

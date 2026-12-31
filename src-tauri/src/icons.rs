@@ -3,7 +3,7 @@
 use crate::chain::{self, LANGS, MEMORY, SERVERS, TOOLS};
 use crate::scan::Proc;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::value::RawValue;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::OnceLock;
@@ -52,18 +52,24 @@ const ALIAS: &[(&str, &str)] = &[
     ("puma", ""),
 ];
 
-/// The icons by their slug, read at the first use.
-fn set() -> &'static BTreeMap<String, Value> {
+/// The text of each icon by its slug: slices of the embedded file, so the set costs no copy of it.
+fn set() -> &'static BTreeMap<&'static str, &'static RawValue> {
     #[derive(Deserialize)]
-    struct File {
-        icons: Vec<Value>,
+    struct File<'a> {
+        #[serde(borrow)]
+        icons: Vec<&'a RawValue>,
     }
-    static SET: OnceLock<BTreeMap<String, Value>> = OnceLock::new();
+    #[derive(Deserialize)]
+    struct Slug<'a> {
+        s: &'a str,
+    }
+    static SET: OnceLock<BTreeMap<&str, &RawValue>> = OnceLock::new();
     SET.get_or_init(|| {
-        let file: File = serde_json::from_str(include_str!("../icon-set/icons.json"))
-            .expect("icons.json is made by scripts/icons.mjs");
-        let slug = |i: &Value| i["s"].as_str().unwrap_or_default().to_string();
-        file.icons.into_iter().map(|i| (slug(&i), i)).collect()
+        const MADE: &str = "icons.json is made by scripts/icons.mjs";
+        let file: File<'static> =
+            serde_json::from_str(include_str!("../icon-set/icons.json")).expect(MADE);
+        let slug = |i: &'static RawValue| serde_json::from_str::<Slug>(i.get()).expect(MADE).s;
+        file.icons.into_iter().map(|i| (slug(i), i)).collect()
     })
 }
 
@@ -74,23 +80,30 @@ fn slug(name: &str) -> Option<String> {
 }
 
 /// `{s,t,h,b,v}` of an icon: slug, title, colour, body of the svg and its view box.
-pub fn get(slug: &str) -> Option<&'static Value> {
-    set().get(slug)
+pub fn get(slug: &str) -> Option<&'static RawValue> {
+    set().get(slug).copied()
 }
 
-/// Every icon that has a licence of its own or of its set.
+/// Every icon that has a licence of its own or of its set. Simple Icons without a licence of their own are CC0 as a set and not listed here.
 pub fn credits() -> Vec<Credit> {
-    let credit = |i: &Value| {
+    #[derive(Deserialize)]
+    struct Entry {
+        t: String,
+        l: Option<String>,
+        from: String,
+    }
+    let credit = |i: &&RawValue| {
+        let entry: Entry = serde_json::from_str(i.get()).ok()?;
         Some(Credit {
-            title: i["t"].as_str()?.into(),
-            license: i["l"].as_str()?.into(),
-            source: i["from"].as_str()?.into(),
+            title: entry.t,
+            license: entry.l?,
+            source: entry.from,
         })
     };
     set().values().filter_map(credit).collect()
 }
 
-/// The last part of the name that has an icon: the server of mssql/server has none, mssql has.
+/// The icon of the last part of the name: what is before it is its owner, not the program.
 pub fn image(image: &str) -> Option<String> {
     let image = image.split('@').next().unwrap_or_default().to_lowercase();
     let mut parts: Vec<&str> = image.split('/').collect();
@@ -98,10 +111,12 @@ pub fn image(image: &str) -> Option<String> {
     if parts.len() > 1 && host(parts[0]) {
         parts.remove(0);
     }
-    let tag = parts.pop()?.split(':').next()?;
-    std::iter::once(tag)
-        .chain(parts.into_iter().rev())
-        .find_map(slug)
+    let mut name = parts.pop()?.split(':').next()?;
+    // a generic name says nothing: mssql/server
+    if name == "server" {
+        name = parts.pop()?;
+    }
+    slug(name)
 }
 
 /// The icon for a program that holds its work in memory and is not a tool of its own.
@@ -129,7 +144,8 @@ pub fn command(p: &Proc, root: Option<&Path>) -> Hit {
         if TOOLS.contains(n) {
             slug(n)
         } else {
-            MEMORY.contains(n).then(|| held(n)).flatten()
+            // a desktop app may be called the same, such as Ray
+            (!p.app && MEMORY.contains(n)).then(|| held(n)).flatten()
         }
     });
     Hit {
@@ -142,6 +158,7 @@ pub fn command(p: &Proc, root: Option<&Path>) -> Hit {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::Value;
 
     fn proc(cmd: &[&str], exe: &str) -> Proc {
         Proc {
@@ -208,6 +225,11 @@ mod tests {
             "redis.example.com/shop-api",
             // puma of the set is the maker of shoes
             "puma",
+            // the owner of an image is not the program
+            "ghcr.io/x/api-gateway",
+            "ghcr.io/vercel/shop-api",
+            "registry.example.com/linear/shop-api:1",
+            "hashicorp/http-echo",
         ] {
             assert_eq!(image(name), None, "{name}");
         }
@@ -276,6 +298,17 @@ mod tests {
     }
 
     #[test]
+    fn an_app_is_not_a_tool_that_holds_work() {
+        // the app Ray is not the ray of Python
+        let exe = "/Applications/Ray.app/Contents/MacOS/Ray";
+        let mut ray = proc(&[exe], exe);
+        assert_eq!(command(&ray, None).tool.as_deref(), Some("python"));
+        ray = proc(&[exe], exe);
+        ray.app = true;
+        assert_eq!(command(&ray, None).tool, None);
+    }
+
+    #[test]
     fn a_runtime_is_the_language_that_runs() {
         for (cmd, slug) in [
             (&["python3", "-m", "http.server"][..], "python"),
@@ -310,7 +343,8 @@ mod tests {
     #[test]
     fn the_set_is_free_to_use() {
         assert_eq!(set().len(), 3841);
-        let claude = get("claudecode").unwrap();
+        let icon = |raw: &RawValue| serde_json::from_str::<Value>(raw.get()).unwrap();
+        let claude = icon(get("claudecode").unwrap());
         assert!(["s", "t", "h", "b", "v"]
             .iter()
             .all(|k| !claude[k].is_null()));
@@ -324,6 +358,7 @@ mod tests {
         // no icon slips past the check above by having its licence under another key
         assert!(set()
             .values()
+            .map(|raw| icon(raw))
             .all(|i| i["l"].is_string() || i["from"] == "si"));
     }
 }
