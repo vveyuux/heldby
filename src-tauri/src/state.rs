@@ -964,6 +964,7 @@ mod tests {
                         stoppable: true,
                     },
                     holders: vec![(pid + PID, 100)],
+                    asked: vec![],
                 },
                 root: Some(self.root()),
                 pids: vec![(pid + PID, 100)],

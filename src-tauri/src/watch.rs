@@ -289,7 +289,6 @@ impl Watch {
     }
 
     /// Sees for a moment who opens the stopped programs again. One thread for all of them.
-    // shortcut: each of them is a whole scan, share one when `stop::back` takes a `Scan`
     fn guard(self: &Arc<Self>) {
         if !self.state().guard() {
             return;
@@ -301,8 +300,9 @@ impl Watch {
                 return;
             };
             let _ = caught(|| {
+                let Ok(scan) = scan() else { return };
                 for back in all {
-                    if let Some(id) = stop::back(&back.stopped.before) {
+                    if let Some(id) = stop::came_back(&back.stopped.before, &scan) {
                         let _ = watch.look();
                         watch.tell(|s, now| s.came_back(&back.id, id, now));
                     }
