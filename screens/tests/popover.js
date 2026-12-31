@@ -765,6 +765,26 @@ await z(60)
   await put(eight.slice(0, 5).map((e) => ({ ...e, mem: e.mem + 5e6 })))
   click(key(5432))
   ok('it takes a click at once when it opens as high as before', count('stop') === n + 1)
+  // Three lines of Thai are 58.125 high where the WebView keeps the parts of a point.
+  const note = { ...eight[1], locked: 'docker', id: 'docker:3' },
+    parts = Object.assign(document.createElement('style'), { textContent: '.note p{height:58.125px}' })
+  document.head.append(parts)
+  await put([web, note, eight[4]])
+  await z(1300)
+  await open()
+  await put([web, note, eight[4]])
+  await z(300) // the second height comes 200 ms after the first
+  n = count('stop')
+  click(key(3000))
+  const heights = R.calls.filter(([cmd]) => cmd === 'fit').slice(-2).map(([, { height }]) => height)
+  ok('also with a note of three lines', count('stop') === n + 1 && heights[0] === heights[1], [count('stop') - n, heights])
+  await z(1050)
+  parts.textContent = '.note p{height:66px}'
+  await z(60)
+  n = count('stop')
+  click(key(4173))
+  ok('eight points more move nothing away from under the pointer', count('stop') === n + 1 && R.calls.findLast(([cmd]) => cmd === 'fit')[1].height > heights[1], count('stop') - n)
+  parts.remove()
   await R.resize()
   await webkit.messageHandlers.size.postMessage(620)
   R.room = 0

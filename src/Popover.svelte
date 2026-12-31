@@ -333,15 +333,16 @@
     const send = (height: number, again = false) => {
       if (height === sent && !again) return
       // A window above a taskbar goes up when it grows, with all that is in it. `steadily` cannot see that.
-      if (height > sent && !folding) moved([...document.querySelectorAll<HTMLElement>('[data-id]')].map((it) => it.dataset.id!), performance.now())
+      if (height > sent + 12 && !folding) moved([...document.querySelectorAll<HTMLElement>('[data-id]')].map((it) => it.dataset.id!), performance.now())
       void fit((sent = height)).catch(quiet)
     }
     const box = el.querySelector<HTMLElement>('.list')!
     const rows = box.querySelector('div')!
     measure = (again = false) => {
       const rest = el.offsetHeight - box.offsetHeight
-      const parts = [...rows.querySelectorAll('li:not([inert]) > *, :scope > p')]
-      const soon = rest + Math.min(LIST, parts.reduce((all, part) => all + part.scrollHeight, 10))
+      // What is in a row, as the row itself may still be folding.
+      const parts = [...rows.querySelectorAll('li:not([inert]) > .all > *, li > .more, :scope > p')]
+      const soon = Math.ceil(rest + Math.min(LIST, parts.reduce((all, part) => all + part.getBoundingClientRect().height, 10)))
       if (soon > sent || again) send(soon, again)
       clearTimeout(timer)
       timer = setTimeout(() => send(Math.ceil(rest + Math.min(LIST, rows.getBoundingClientRect().height))), 200)
