@@ -6,8 +6,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{
-    AppHandle, Emitter, LogicalPosition, LogicalRect, LogicalSize, Manager, Position, Rect,
-    Webview, WebviewWindow, WindowEvent,
+    AppHandle, Emitter, LogicalPosition, LogicalRect, LogicalSize, Manager, Monitor, Position,
+    Rect, Webview, WebviewWindow, WindowEvent,
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
@@ -16,6 +16,8 @@ pub const HIDDEN: &str = "--hidden";
 const KEYS: &str = "Ctrl+Alt+P";
 const GAP: f64 = 8.0;
 
+/// How high the page wants the small screen, in points. None until it tells, and it is as it was made.
+static HEIGHT: Mutex<Option<f64>> = Mutex::new(None);
 /// When the small screen last closed because it lost the focus.
 static LEFT: Mutex<Option<Instant>> = Mutex::new(None);
 /// The page listens for `shown`.
@@ -225,6 +227,90 @@ fn reveal(app: &AppHandle, anchor: Option<Rect>) -> tauri::Result<()> {
     app.emit_to("popover", "shown", began)
 }
 
+/// Makes the small screen as high as its page. While it is open the top edge stays, so nothing moves under the eyes.
+pub fn fit(app: &AppHandle, height: f64) {
+    if !usable(height) {
+        return;
+    }
+    *HEIGHT.lock().unwrap() = Some(height);
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if let Err(e) = refit(&handle) {
+            eprintln!("fit: {e}");
+        }
+    });
+}
+
+fn refit(app: &AppHandle) -> tauri::Result<()> {
+    let popover = window(app, "popover")?;
+    // A hidden window is on no screen. `reveal` looks again, at the one it opens on.
+    let screen = popover.current_monitor()?.or(app.primary_monitor()?);
+    let area = screen.as_ref().map(area);
+    let size = size(app, area);
+    let up = match area.filter(|_| seen(app, "popover")) {
+        Some(area) => {
+            let top = popover.outer_position()?.y as f64 / popover.scale_factor()?;
+            up(top, around(&popover, size)?.height, area)
+        }
+        None => 0.0,
+    };
+    resize(&popover, size, up)
+}
+
+/// A new size with the top edge `up` points higher than now.
+#[cfg(target_os = "macos")]
+fn resize(popover: &WebviewWindow, size: LogicalSize<f64>, up: f64) -> tauri::Result<()> {
+    use tauri_nspanel::ManagerExt;
+    let panel = popover
+        .get_webview_panel("popover")
+        .map_err(|_| tauri::Error::WindowNotFound)?;
+    let mut frame = panel.as_panel().frame();
+    // Not `set_size`: a Mac counts from the bottom, so that would move the top edge. This is one step.
+    frame.origin.y += frame.size.height - size.height + up;
+    frame.size.width = size.width;
+    frame.size.height = size.height;
+    panel.as_panel().setFrame_display(frame, true);
+    Ok(())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn resize(popover: &WebviewWindow, size: LogicalSize<f64>, up: f64) -> tauri::Result<()> {
+    if up > 0.0 {
+        let mut at = popover.outer_position()?;
+        at.y -= (up * popover.scale_factor()?).round() as i32;
+        popover.set_position(at)?;
+    }
+    popover.set_size(size)
+}
+
+/// As high as the page wants, or as fits in `area`. The width is the one in tauri.conf.json.
+fn size(app: &AppHandle, area: Option<LogicalRect<f64, f64>>) -> LogicalSize<f64> {
+    let windows = &app.config().app.windows;
+    let made = windows.iter().find(|w| w.label == "popover");
+    let made = made.expect("tauri.conf.json has the small screen");
+    let height = HEIGHT.lock().unwrap().unwrap_or(made.height);
+    LogicalSize::new(made.width, area.map_or(height, |area| limit(height, area)))
+}
+
+/// The outer size a window of this size has. Asked of the window itself, it can still be the one before.
+fn around(popover: &WebviewWindow, size: LogicalSize<f64>) -> tauri::Result<LogicalSize<f64>> {
+    let (outer, inner) = (popover.outer_size()?, popover.inner_size()?);
+    let edge = |outer: u32, inner: u32| outer.saturating_sub(inner) as f64;
+    let scale = popover.scale_factor()?;
+    Ok(LogicalSize::new(
+        size.width + edge(outer.width, inner.width) / scale,
+        size.height + edge(outer.height, inner.height) / scale,
+    ))
+}
+
+fn area(screen: &Monitor) -> LogicalRect<f64, f64> {
+    let (area, scale) = (screen.work_area(), screen.scale_factor());
+    LogicalRect {
+        position: area.position.to_logical(scale),
+        size: area.size.to_logical(scale),
+    }
+}
+
 /// Shows the small screen and gives its page the keys.
 fn focus(popover: &WebviewWindow) -> tauri::Result<()> {
     let webview: &Webview = popover.as_ref();
@@ -366,6 +452,7 @@ fn has_window(_pid: i32) -> bool {
     true
 }
 
+/// Gives the small screen its size for the screen it opens on, and tells its place there.
 /// None: the system tells nothing about its screens, so it picks the place.
 fn spot(
     app: &AppHandle,
@@ -389,14 +476,14 @@ fn spot(
         position: r.position.to_logical(scale),
         size: r.size.to_logical(scale),
     });
-    let area = screen.work_area();
+    let area = area(&screen);
+    // The page may have wanted more than the last screen had, or this one has.
+    let size = size(app, Some(area));
+    resize(popover, size, 0.0)?;
     let at = place(
         icon,
-        popover.outer_size()?.to_logical(popover.scale_factor()?),
-        LogicalRect {
-            position: area.position.to_logical(scale),
-            size: area.size.to_logical(scale),
-        },
+        around(popover, size)?,
+        area,
         cfg!(target_os = "macos"),
     );
     Ok(Some(if cfg!(windows) {
@@ -434,6 +521,20 @@ fn place(
         y.min(from.y + room.height - size.height - GAP)
             .max(from.y + GAP),
     )
+}
+
+/// How far the small screen has to go up to stay inside `area` with this height.
+fn up(top: f64, height: f64, area: LogicalRect<f64, f64>) -> f64 {
+    let lowest = area.position.y + area.size.height - GAP - height;
+    (top - lowest).max(0.0)
+}
+
+fn limit(height: f64, area: LogicalRect<f64, f64>) -> f64 {
+    height.min(area.size.height - 2.0 * GAP).max(1.0)
+}
+
+fn usable(height: f64) -> bool {
+    height.is_finite() && height >= 1.0
 }
 
 /// A click on the icon first takes the focus, which closes the small screen: that click must not open it again.
@@ -529,6 +630,64 @@ mod tests {
     #[test]
     fn a_screen_too_small_shows_the_top_left() {
         assert_eq!(at(None, rect(0.0, 0.0, 300.0, 400.0), true), (8.0, 8.0));
+    }
+
+    const LOW: LogicalSize<f64> = LogicalSize::new(376.0, 310.0);
+    const HIGH: LogicalSize<f64> = LogicalSize::new(376.0, 583.0);
+
+    #[test]
+    fn opens_at_the_icon_with_any_height() {
+        let y = |icon, size, screen, below| place(Some(icon), size, screen, below).y;
+        let bar = rect(800.0, 0.0, 30.0, 24.0);
+        assert_eq!(y(bar, LOW, mac(), true), 32.0);
+        assert_eq!(y(bar, HIGH, mac(), true), 32.0);
+        let taskbar = rect(900.0, 856.0, 24.0, 40.0);
+        assert_eq!(y(taskbar, LOW, windows(), false), 534.0);
+        assert_eq!(y(taskbar, HIGH, windows(), false), 261.0);
+        for size in [LOW, HIGH] {
+            let at = place(None, size, mac(), true);
+            assert_eq!((at.x, at.y), (532.0, 32.0));
+        }
+    }
+
+    #[test]
+    fn a_new_height_keeps_the_top_where_it_is() {
+        assert_eq!(up(32.0, 583.0, mac()), 0.0);
+        assert_eq!(up(32.0, 310.0, mac()), 0.0);
+        // It gets smaller above the taskbar: a gap, but the field stays under the eyes.
+        assert_eq!(up(261.0, 310.0, windows()), 0.0);
+        assert_eq!(up(261.0, 583.0, windows()), 0.0);
+    }
+
+    #[test]
+    fn it_goes_up_only_as_far_as_it_has_to() {
+        assert_eq!(up(534.0, 583.0, windows()), 273.0);
+        assert_eq!(up(534.0, 320.0, windows()), 10.0);
+        let second = rect(-1920.0, 100.0, 1920.0, 1080.0);
+        assert_eq!(up(800.0, 583.0, second), 211.0);
+    }
+
+    #[test]
+    fn no_higher_than_the_screen_and_no_nonsense() {
+        assert_eq!(limit(583.0, mac()), 583.0);
+        let low = rect(0.0, 24.0, 910.0, 488.0);
+        assert_eq!(limit(583.0, low), 472.0);
+        assert_eq!(up(32.0, limit(583.0, low), low), 0.0);
+        assert_eq!(limit(583.0, rect(0.0, 0.0, 0.0, 0.0)), 1.0);
+        assert!(usable(1.0) && usable(583.0));
+        for height in [0.0, 0.9, -5.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert!(!usable(height), "{height}");
+        }
+    }
+
+    /// GTK never makes a window that is not resizable by hand smaller than it was made.
+    #[test]
+    fn it_is_made_as_low_as_it_can_get() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let popover = &config["app"]["windows"][0];
+        assert_eq!(popover["label"], "popover");
+        assert!(popover["height"].as_f64().unwrap() <= LOW.height);
     }
 
     #[test]

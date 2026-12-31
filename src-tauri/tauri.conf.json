@@ -15,7 +15,7 @@
         "label": "popover",
         "title": "HeldBy",
         "width": 376,
-        "height": 560,
+        "height": 310,
         "resizable": false,
         "decorations": false,
         "transparent": true,

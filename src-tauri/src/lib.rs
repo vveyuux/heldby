@@ -20,6 +20,11 @@ fn ready(app: AppHandle) {
     panel::ready(&app);
 }
 
+#[tauri::command]
+fn fit(app: AppHandle, height: f64) {
+    panel::fit(&app, height);
+}
+
 pub fn run() {
     let builder = tauri::Builder::default()
         // The first plugin, so a second start ends before it makes anything.
@@ -40,7 +45,7 @@ pub fn run() {
             MacosLauncher::LaunchAgent,
             Some(vec![panel::HIDDEN]),
         ))
-        .invoke_handler(tauri::generate_handler![hide, ready])
+        .invoke_handler(tauri::generate_handler![hide, ready, fit])
         .setup(|app| Ok(panel::init(app.handle())?))
         .build(tauri::generate_context!())
         .expect("error while starting HeldBy");
