@@ -18,6 +18,8 @@ const GAP: f64 = 8.0;
 
 /// How high the page wants the small screen, in points. None until it tells, and it is as it was made.
 static HEIGHT: Mutex<Option<f64>> = Mutex::new(None);
+/// Where the small screen was put. None when the system picked the place.
+static PLACE: Mutex<Option<Place>> = Mutex::new(None);
 /// When the small screen last closed because it lost the focus.
 static LEFT: Mutex<Option<Instant>> = Mutex::new(None);
 /// The page listens for `shown`.
@@ -219,8 +221,10 @@ fn reveal(app: &AppHandle, anchor: Option<Rect>) -> tauri::Result<()> {
         .unwrap_or_default()
         .as_millis() as u64;
     let popover = window(app, "popover")?;
-    if let Some(spot) = spot(app, &popover, anchor)? {
-        popover.set_position(spot)?;
+    let place = spot(app, &popover, anchor)?;
+    *PLACE.lock().unwrap() = place;
+    if let Some(place) = place {
+        popover.set_position(place.position())?;
     }
     focus(&popover)?;
     OPEN.store(true, Ordering::Relaxed);
@@ -243,17 +247,21 @@ pub fn fit(app: &AppHandle, height: f64) {
 
 fn refit(app: &AppHandle) -> tauri::Result<()> {
     let popover = window(app, "popover")?;
-    // A hidden window is on no screen. `reveal` looks again, at the one it opens on.
-    let screen = popover.current_monitor()?.or(app.primary_monitor()?);
-    let area = screen.as_ref().map(area);
-    let size = size(app, area);
-    let up = match area.filter(|_| seen(app, "popover")) {
-        Some(area) => {
-            let top = popover.outer_position()?.y as f64 / popover.scale_factor()?;
-            up(top, around(&popover, size)?.height, area)
-        }
-        None => 0.0,
+    // Not asked of the window: right after it opened X11 still tells where it was the last time.
+    let open = seen(app, "popover");
+    let place = *PLACE.lock().unwrap();
+    let Some(mut place) = place.filter(|_| open) else {
+        // A hidden window is on no screen. `reveal` looks again, at the one it opens on.
+        let screen = popover.current_monitor()?.or(app.primary_monitor()?);
+        return resize(&popover, size(app, screen.as_ref().map(area)), 0.0);
     };
+    let size = size(app, Some(place.area));
+    let up = place.rise(around(&popover, size)?.height);
+    *PLACE.lock().unwrap() = Some(place);
+    #[cfg(not(target_os = "macos"))]
+    if up > 0.0 {
+        popover.set_position(place.position())?;
+    }
     resize(&popover, size, up)
 }
 
@@ -273,13 +281,9 @@ fn resize(popover: &WebviewWindow, size: LogicalSize<f64>, up: f64) -> tauri::Re
     Ok(())
 }
 
+/// The top edge stays by itself, and `refit` has moved it.
 #[cfg(not(target_os = "macos"))]
-fn resize(popover: &WebviewWindow, size: LogicalSize<f64>, up: f64) -> tauri::Result<()> {
-    if up > 0.0 {
-        let mut at = popover.outer_position()?;
-        at.y -= (up * popover.scale_factor()?).round() as i32;
-        popover.set_position(at)?;
-    }
+fn resize(popover: &WebviewWindow, size: LogicalSize<f64>, _up: f64) -> tauri::Result<()> {
     popover.set_size(size)
 }
 
@@ -458,7 +462,7 @@ fn spot(
     app: &AppHandle,
     popover: &WebviewWindow,
     anchor: Option<Rect>,
-) -> tauri::Result<Option<Position>> {
+) -> tauri::Result<Option<Place>> {
     let Some(main) = app.primary_monitor()? else {
         return Ok(None);
     };
@@ -486,11 +490,33 @@ fn spot(
         area,
         cfg!(target_os = "macos"),
     );
-    Ok(Some(if cfg!(windows) {
-        at.to_physical::<i32>(scale).into()
-    } else {
-        at.into()
-    }))
+    Ok(Some(Place { at, area, scale }))
+}
+
+/// Where the small screen is, and the free part of that screen, in its points.
+#[derive(Clone, Copy)]
+struct Place {
+    at: LogicalPosition<f64>,
+    area: LogicalRect<f64, f64>,
+    scale: f64,
+}
+
+impl Place {
+    fn position(&self) -> Position {
+        // Windows counts all screens together in pixels.
+        if cfg!(windows) {
+            self.at.to_physical::<i32>(self.scale).into()
+        } else {
+            self.at.into()
+        }
+    }
+
+    /// Goes up as far as this height needs, and tells how far.
+    fn rise(&mut self, height: f64) -> f64 {
+        let up = up(self.at.y, height, self.area);
+        self.at.y -= up;
+        up
+    }
 }
 
 /// Where the small screen goes, never outside `screen`.
@@ -657,6 +683,20 @@ mod tests {
         // It gets smaller above the taskbar: a gap, but the field stays under the eyes.
         assert_eq!(up(261.0, 310.0, windows()), 0.0);
         assert_eq!(up(261.0, 583.0, windows()), 0.0);
+    }
+
+    #[test]
+    fn it_remembers_where_it_went() {
+        let mut place = Place {
+            at: LogicalPosition::new(724.0, 534.0),
+            area: windows(),
+            scale: 1.25,
+        };
+        assert_eq!(place.rise(583.0), 273.0);
+        assert_eq!((place.at.x, place.at.y), (724.0, 261.0));
+        // Smaller and as high again: it is already where it has to be.
+        assert_eq!((place.rise(310.0), place.rise(583.0)), (0.0, 0.0));
+        assert_eq!(place.at.y, 261.0);
     }
 
     #[test]
