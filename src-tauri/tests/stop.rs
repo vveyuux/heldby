@@ -787,7 +787,16 @@ fn warns_before_containers_go_too() {
     assert_eq!(second.more[0].code, "containers");
     assert!(answers("127.0.0.1", web) && answers("127.0.0.1", api));
     let e = told(&row(&shop, api), second.clone());
-    done(stop(&e, None, Yes::Warned));
+    let result = stop(&e, None, Yes::Warned);
+    if cfg!(windows) {
+        // api.mjs is no sign of a dev server, so it is not forced before someone says so
+        let force = why(result);
+        assert_eq!((force.code, force.ask), ("force", Yes::Force));
+        assert!(answers("127.0.0.1", api));
+        done(stop(&told(&e, force), None, Yes::Force));
+    } else {
+        done(result);
+    }
     assert!(free(api));
 }
 
