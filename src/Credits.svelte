@@ -12,11 +12,17 @@
     ['Devicon', 'MIT'],
     ['SVG Logos', 'CC0-1.0'],
   ]
+  /** The first line of the LICENSE of each package. `pnpm test` checks that no font is missing. */
+  const fonts = [
+    ['Geist', 'OFL-1.1', 'Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font.git)'],
+    ['Geist Mono', 'OFL-1.1', 'Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font.git)'],
+    ['Anuphan', 'OFL-1.1', 'Copyright 2019 The Anuphan Project Authors (https://github.com/cadsondemak/Anuphan)'],
+  ]
   let all = $state.raw<Credit[]>([])
   credits().then((now) => (all = now), () => {})
   // The other sets are credited as a whole, and so is Simple Icons where it is CC0.
   const own = $derived(all.filter((c) => c.source === 'si' && c.license !== 'CC0-1.0'))
-  const licences = $derived([...new Set(all.map((c) => c.license))].sort())
+  const licences = $derived([...new Set([...all.map((c) => c.license), ...fonts.map(([, licence]) => licence)])].sort())
 </script>
 
 <Dialog title={t('Credits')} wide={560} {onclose}>
@@ -29,6 +35,17 @@
         {#each sets as [name, licence]}<li><div class="name"><span>{name}</span><small>{licence}</small></div></li>{/each}
       </ul>
       <p class="mid">{t('The names and logos are trademarks of their owners. HeldBy is not affiliated with or endorsed by them.')}</p>
+    </section>
+    <section>
+      <p>{t('HeldBy uses these fonts.')}</p>
+      <ul lang="en">
+        {#each fonts as [name, licence, notice]}
+          <li class="font">
+            <div class="name"><span>{name}</span><small>{licence}</small></div>
+            <small class="from">{notice}</small>
+          </li>
+        {/each}
+      </ul>
     </section>
     {#if all.length}
       <section>
@@ -108,7 +125,8 @@
     overflow-wrap: anywhere;
   }
 
-  .own + .own {
+  .own + .own,
+  .font + .font {
     margin-top: 8px;
   }
 
