@@ -13,12 +13,14 @@
   import { t } from './i18n.svelte.ts'
   import { isDark, look } from './look.svelte.ts'
   import Older from './Older.svelte'
+  import Palette from './Palette.svelte'
   import { flat, fresh, stoppable, tucked } from './pick.ts'
   import Rename from './Rename.svelte'
   import Row from './Row.svelte'
   import Settings from './Settings.svelte'
   import { pour, thud } from './sound.ts'
   import { moved, press, shifted, steadily, type Spot } from './steady.ts'
+  import type { Pane } from './ways.ts'
 
   type Props = { now: Snapshot | null; copy: (id: string, text?: string) => ReturnType<ComponentProps<typeof Row>['oncopy']> }
   let { now, copy }: Props = $props()
@@ -38,6 +40,10 @@
   let renaming = $state.raw<Entry | null>(null)
   let setting = $state(false)
   let asking = $state(false)
+  let finding = $state(false)
+  let palette = $state<Palette>()
+  /** Settings, How it works and the like put their window here, and Cmd+K offers it from then on. */
+  const panes: Partial<Record<Pane, () => void>> = {}
 
   const all = $derived(desk.all)
   const hidden = $derived(all.filter(tucked))
@@ -244,6 +250,7 @@
       if (!chosen) steadily(() => (kept = find((picked = main[0]?.id ?? null))))
     })
     await onHidden(() => {
+      palette?.close()
       desk.open = asking = setting = false
       desk.said = renaming = over = null
       then = undefined
@@ -252,6 +259,7 @@
     await onShow((what) => {
       if (what === 'settings') setting ||= !renaming
       if (what !== 'quit') return
+      palette?.close()
       if (!renaming && !setting) return ask(true)
       renaming = null
       setting = false
@@ -259,11 +267,21 @@
     })
   }
   void listen()
+
+  /** The Latin letter on a key, also when the keyboard writes Thai. */
+  const letter = ({ key, code }: KeyboardEvent) => (/^[a-z]$/i.test(key) ? key : code.startsWith('Key') ? code[3] : '').toLowerCase()
+  function hotkey(e: KeyboardEvent) {
+    if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || letter(e) !== 'k') return
+    e.preventDefault()
+    if (e.repeat) return
+    if (finding) palette!.close()
+    else finding = !renaming && !asking
+  }
 </script>
 
 <!-- Not every system says when it opens this window. -->
 <svelte:document onvisibilitychange={() => document.hidden || (desk.open = true)} />
-<svelte:window onkeydown={(e) => e.key === 'Escape' && !renaming && !setting && asking && ask(false)} />
+<svelte:window onkeydown={(e) => (e.key === 'Escape' && !renaming && !setting && asking ? ask(false) : hotkey(e))} />
 
 <div class="window">
   <main class="shell">
@@ -271,6 +289,9 @@
       <h1>{t('Ports')}</h1>
       <span class="chip">{t('{n} in use', { n: flat(main).filter((e) => e.state !== 'Stopped').length })}</span>
       <span class="says" role="status">{says}</span>
+      <button class="ic" aria-label={t('Find')} aria-keyshortcuts="Meta+K Control+K" onclick={(e) => e.detail < 2 && !renaming && !asking && (finding = true)}>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.2" /><path d="M10.2 10.2L13.5 13.5" /></svg>
+      </button>
       <!-- What this opens is not there yet. -->
       <button class="m" disabled aria-label={t('Version {version}', { version })}>{version}</button>
       <button class="ic" aria-label={t('Settings')} onclick={() => (setting = true)}>
@@ -398,6 +419,10 @@
     />
   {/each}
 {/snippet}
+
+{#if finding}
+  <Palette bind:this={palette} {desk} {panes} {copy} onshow={select} onrename={(entry) => (renaming = entry)} onclose={() => (finding = false)} />
+{/if}
 
 {#if renaming}
   <Rename group={renaming.group} name={renaming.project} save={(name) => rename(renaming!.group, name)} onclose={() => (renaming = null)} ongone={gone} />

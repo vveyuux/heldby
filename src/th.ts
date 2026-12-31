@@ -110,6 +110,22 @@ export const th = {
   Light: 'สว่าง',
   Dark: 'มืด',
 
+  // Cmd+K
+  Find: 'หา',
+  'Port, project or command': 'port, โปรเจกต์ หรือคำสั่ง',
+  Project: 'โปรเจกต์',
+  'Unknown owner': 'ไม่รู้เจ้าของ',
+  'Start {name} again': 'เปิด {name} ใหม่',
+  'Open {name}': 'เปิดดู {name}',
+  'Copy link to {name}': 'คัดลอกลิงก์ {name}',
+  'Stop all {n} of {name}': 'หยุดทั้ง {n} ตัวของ {name}',
+  'Switch light and dark': 'สลับธีมสว่าง/มืด',
+  'How it works': 'HeldBy ทำงานยังไง',
+  "What's new": 'มีอะไรใหม่',
+  'Check for updates': 'เช็คเวอร์ชันใหม่',
+  Choose: 'เลือก',
+  'Do it': 'ทำเลย',
+
   // A row
   starting: 'กำลังเปิด',
   stopping: 'กำลังปิด',

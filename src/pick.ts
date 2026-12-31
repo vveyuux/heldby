@@ -17,7 +17,7 @@ export const tucked = (e: Entry) => e.kind === 'System' || e.kind === 'Unknown'
 export const holders = (entries: Entry[], port: number) => flat(entries).filter((e) => e.state !== 'Stopped' && e.ports.includes(port))
 
 /** What a row is called: its name, its project, and the folder of that. */
-const names = ({ name, project, group }: Entry) => (group === 'apps' ? name : `${name} ${project} ${group.split(/[\\/:]/).at(-1)}`).toLowerCase()
+export const names = ({ name, project, group }: Entry) => (group === 'apps' ? name : `${name} ${project} ${group.split(/[\\/:]/).at(-1)}`).toLowerCase()
 
 /** What the question finds, which port is free, and which row Enter may stop: only when there is no doubt. `taken` is null until it is known. */
 export function pick(entries: Entry[], taken: number[] | null, q: string): { hits: Entry[]; free: number | null; pick: string | null } {
