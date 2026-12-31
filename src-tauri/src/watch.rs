@@ -26,13 +26,22 @@ const START: Duration = Duration::from_secs(10);
 /// Between two looks at the size of the logs.
 const LOGS: Duration = Duration::from_secs(30);
 
+/// Can a screen be seen?
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum View {
+    Open,
+    /// Not now, and it can come back without a word: minimized, or hidden with all of HeldBy.
+    Away,
+    Closed,
+}
+
 /// Keeps the screens up to date. Only `tell` sends, under the lock of what it sends: so the events come in the order the ports were read.
 // `state` and `logs` are never locked together, and neither while something slow runs.
 pub struct Watch {
     state: Mutex<State>,
     logs: Mutex<Logs>,
     /// Is there a screen to be seen? It asks the main thread, so never under a lock.
-    open: Box<dyn Fn() -> bool + Send + Sync>,
+    open: Box<dyn Fn() -> View + Send + Sync>,
     send: Box<dyn Fn(Snapshot) + Send + Sync>,
     /// true = a screen opened, false = something was stopped.
     bell: Sender<bool>,
@@ -63,7 +72,7 @@ impl Watch {
     pub fn new(
         names: PathBuf,
         cache: &Path,
-        open: impl Fn() -> bool + Send + Sync + 'static,
+        open: impl Fn() -> View + Send + Sync + 'static,
         send: impl Fn(Snapshot) + Send + Sync + 'static,
     ) -> Arc<Watch> {
         let (bell, rung) = mpsc::channel();
@@ -149,7 +158,7 @@ impl Watch {
         let _ = self.first.set(first);
         let _ = self.ask.send(());
         let (mut looked, mut logged) = (Instant::now(), Instant::now());
-        let mut awake = caught(|| (self.open)()).unwrap_or(true);
+        let mut awake = caught(|| (self.open)()) != Ok(View::Closed);
         loop {
             let logs = locked(&self.logs).busy().then(|| logged + LOGS);
             let next = [awake.then(|| looked + TICK), logs].into_iter().flatten();
@@ -176,22 +185,23 @@ impl Watch {
         }
     }
 
-    /// One look at the ports, when there is someone to see it. False = there is nobody.
+    /// One look at the ports, when there is someone to see it. False = there is nobody, until the bell rings.
     fn round(self: &Arc<Self>, opened: bool) -> bool {
         if opened {
             self.tell(|_, _| ()); // what is known, at once
         }
         // not asked right after it opened: some systems still say no
-        let open = opened || (self.open)();
+        let view = if opened { View::Open } else { (self.open)() };
         let now = Instant::now();
-        let due = self.state().due(open, now);
+        let due = self.state().due(view == View::Open, now);
         if due {
             let _ = self.look();
             if self.state().asks(now) {
                 let _ = self.ask.send(());
             }
         }
-        due
+        // nobody rings when that window comes back, so it is asked for
+        due || view == View::Away
     }
 
     fn watch_docker(self: Arc<Self>, asked: Receiver<()>) {
@@ -455,7 +465,7 @@ mod tests {
                 1,
                 "this panic is part of the test"
             );
-            true
+            View::Open
         };
         let watch = Watch::new(dir.path().join("names.json"), dir.path(), open, move |s| {
             locked(&to).push(s.at)

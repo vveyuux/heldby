@@ -5,9 +5,8 @@ mod common;
 use common::{free_port, get, listens, package, until, Project};
 use heldby_lib::owner::{Entry, State};
 use heldby_lib::scan::{taken, Yes};
-use heldby_lib::watch::{Snapshot, Watch};
+use heldby_lib::watch::{Snapshot, View, Watch};
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -45,24 +44,28 @@ require("http").createServer((_, answer) => answer.end("ok")).listen(+process.ar
 
 struct Screen {
     watch: Arc<Watch>,
-    open: Arc<AtomicBool>,
+    view: Arc<Mutex<View>>,
     got: Arc<Mutex<Vec<Snapshot>>>,
 }
 
 impl Screen {
     fn new(shop: &Project) -> Screen {
-        let (open, got) = (Arc::new(AtomicBool::new(false)), Arc::default());
-        let (seen, to): (_, Arc<Mutex<Vec<Snapshot>>>) = (open.clone(), Arc::clone(&got));
+        let (view, got) = (Arc::new(Mutex::new(View::Closed)), Arc::default());
+        let (seen, to): (_, Arc<Mutex<Vec<Snapshot>>>) = (view.clone(), Arc::clone(&got));
         let names = shop.dir.join("names.json");
         let watch = Watch::new(
             names,
             &shop.dir.join("logs"),
-            move || seen.load(SeqCst),
+            move || *seen.lock().unwrap(),
             move |snapshot| to.lock().unwrap().push(snapshot),
         );
-        let screen = Screen { watch, open, got };
+        let screen = Screen { watch, view, got };
         until("no first look", || screen.count() > 0);
         screen
+    }
+
+    fn show(&self, view: View) {
+        *self.view.lock().unwrap() = view;
     }
 
     fn count(&self) -> usize {
@@ -176,7 +179,7 @@ fn a_start_that_ends_later_is_cleaned_up() {
     screen.watch.start(&id).unwrap();
     assert!(screen.is(port, State::Starting));
     std::fs::write(shop.dir.join("end"), "").unwrap();
-    screen.open.store(true, SeqCst);
+    screen.show(View::Open);
     screen.watch.opened();
     until("it never says why", || {
         screen.is(port, State::Stopped) && screen.code(port) == Some("exited")
@@ -249,7 +252,7 @@ fn reads_only_while_someone_looks() {
     // Docker may answer, but the ports are not read again
     std::thread::sleep(Duration::from_secs(5));
     assert_eq!(last(), first);
-    screen.open.store(true, SeqCst);
+    screen.show(View::Open);
     screen.watch.opened();
     let after = |ms: u64| std::thread::sleep(Duration::from_millis(ms));
     after(5000);
@@ -257,7 +260,16 @@ fn reads_only_while_someone_looks() {
     assert!(looks.is_sorted());
     looks.dedup();
     assert!((3..=5).contains(&looks.len()), "{looks:?}");
-    screen.open.store(false, SeqCst);
+    // nobody rings when a window comes back that was only away
+    screen.show(View::Away);
+    after(2500);
+    let away = last();
+    after(4500);
+    assert_eq!(last(), away);
+    screen.show(View::Open);
+    after(2500);
+    assert_ne!(last(), away);
+    screen.show(View::Closed);
     after(2500);
     let end = last();
     after(4500);

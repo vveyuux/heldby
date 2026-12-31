@@ -211,7 +211,12 @@ impl State {
         };
         let failed = |e| Fail::new("not_saved", e);
         if self.broken {
-            std::fs::rename(&self.file, self.file.with_extension("old")).map_err(failed)?;
+            let name = |n: u32| match n {
+                1 => self.file.with_extension("old"),
+                n => self.file.with_extension(format!("old{n}")),
+            };
+            let free = (1..).map(name).find(|old| !old.exists());
+            std::fs::rename(&self.file, free.unwrap_or_default()).map_err(failed)?;
             self.broken = false;
         }
         let text = serde_json::to_string(&names).unwrap_or_default();
@@ -1099,15 +1104,32 @@ mod tests {
         std::fs::write(&file, "{\"a\":").unwrap();
         let mut s = State::new(file.clone());
         let mut rename = |name: &str| s.rename("/shop", Some(name.into()));
-        // there is no place for them
-        std::fs::create_dir_all(old.join("x")).unwrap();
-        assert_eq!(rename("x").unwrap_err().code, "not_saved");
-        std::fs::remove_dir_all(&old).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let allow = |mode| {
+                let mode = std::fs::Permissions::from_mode(mode);
+                std::fs::set_permissions(dir.path(), mode).unwrap();
+            };
+            allow(0o500);
+            assert_eq!(rename("x").unwrap_err().code, "not_saved");
+            allow(0o700);
+            assert!(!old.exists());
+        }
         for name in ["x", "y"] {
             rename(name).unwrap();
             assert_eq!(std::fs::read_to_string(&old).unwrap(), "{\"a\":");
         }
-        assert_eq!(State::new(file).names["/shop"], "y");
+        assert_eq!(State::new(file.clone()).names["/shop"], "y");
+        // the next ones do not take the place of the first
+        for (n, text) in [(2, "{2"), (3, "{3")] {
+            std::fs::write(&file, text).unwrap();
+            let mut s = State::new(file.clone());
+            s.rename("/shop", Some("z".into())).unwrap();
+            let next = dir.path().join(format!("names.old{n}"));
+            assert_eq!(std::fs::read_to_string(next).unwrap(), text);
+        }
+        assert_eq!(std::fs::read_to_string(&old).unwrap(), "{\"a\":");
         // without a folder nothing lands in the one that HeldBy runs in
         let fail = State::new("names.json".into()).rename("/shop", Some("x".into()));
         assert_eq!(fail.unwrap_err().code, "not_saved");

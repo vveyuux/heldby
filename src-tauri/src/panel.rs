@@ -1,8 +1,8 @@
-use crate::watch::{clock, Snapshot};
+use crate::watch::{clock, Snapshot, View};
 use crate::{scan, WATCH};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Mutex};
+use std::sync::{mpsc, Mutex, Once};
 use std::time::{Duration, Instant};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -33,6 +33,8 @@ static WATCHING: AtomicBool = AtomicBool::new(false);
 static OPEN: AtomicBool = AtomicBool::new(false);
 /// The big window can be seen, as far as is known without asking the main thread.
 static BOARD: AtomicBool = AtomicBool::new(false);
+/// The big window was closed with its button, or never opened.
+static CLOSED: AtomicBool = AtomicBool::new(true);
 
 #[cfg(target_os = "macos")]
 mod mac {
@@ -88,6 +90,7 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
             api.prevent_close();
             let _ = board.hide();
             BOARD.store(false, Ordering::Relaxed);
+            CLOSED.store(true, Ordering::Relaxed);
             let _ = board.emit_to("board", "hidden", ());
             #[cfg(target_os = "macos")]
             let _ = board
@@ -207,20 +210,18 @@ pub fn quit(app: &AppHandle) {
     app.exit(0);
 }
 
-/// Takes HeldBy off the screen, and waits for a stop that is not over. Once: a Quit comes here and then to the end of the app.
+/// Takes HeldBy off the screen, and waits for a stop that is not over. A second Quit waits with the first.
 pub fn leave(app: &AppHandle) {
-    static LEAVING: AtomicBool = AtomicBool::new(false);
-    if LEAVING.swap(true, Ordering::Relaxed) {
-        return;
-    }
+    static WAIT: Once = Once::new();
     for label in ["popover", "board"] {
         let _ = window(app, label).and_then(|w| w.hide());
     }
     if let Some(tray) = app.tray_by_id("heldby") {
         let _ = tray.set_visible(false);
     }
+    // Not around the tray: that waits for the main thread, which can be the second one here.
     if let Some(watch) = WATCH.get() {
-        watch.finish();
+        WAIT.call_once(|| watch.finish());
     }
 }
 
@@ -470,6 +471,7 @@ pub fn open_board(app: &AppHandle, show: Option<&str>) {
         let board = window(app, "board")?;
         // before it gets the focus, or that would count as another opening
         BOARD.store(true, Ordering::Relaxed);
+        CLOSED.store(false, Ordering::Relaxed);
         board.show()?;
         board.set_focus()?;
         app.emit_to("board", "shown", began)?;
@@ -481,16 +483,21 @@ pub fn open_board(app: &AppHandle, show: Option<&str>) {
     }
 }
 
-/// Is any screen open? Asks the main thread.
-pub fn open(app: &AppHandle) -> bool {
-    // Windows and Linux say that a minimized window is visible
+/// Can a screen be seen? Asks the main thread.
+pub fn open(app: &AppHandle) -> View {
     let small = window(app, "board").is_ok_and(|w| w.is_minimized().unwrap_or(false));
-    let board = seen(app, "board") && !small;
-    BOARD.store(board, Ordering::Relaxed);
-    seen(app, "popover") || board
+    let closed = CLOSED.load(Ordering::Relaxed);
+    let board = view(closed, seen(app, "board"), small);
+    BOARD.store(board == View::Open, Ordering::Relaxed);
+    if seen(app, "popover") {
+        View::Open
+    } else {
+        board
+    }
 }
 
 /// Sends the ports to the screens that are open. Asks nobody, as it is called under a lock. A screen that opens gets the last ones by itself.
+// The feature `tracing` of Tauri has to stay off: with it, sending waits for the main thread, and that waits for this lock when HeldBy ends.
 pub fn send(app: &AppHandle, ports: &Snapshot) {
     for (label, open) in [("popover", &OPEN), ("board", &BOARD)] {
         if open.load(Ordering::Relaxed) {
@@ -679,9 +686,35 @@ fn next(open: bool, front: bool, up: bool, left: bool) -> Next {
     }
 }
 
+/// Of the big window. seen = the system says that it is visible, small = that it is minimized: Windows and Linux can say both.
+fn view(closed: bool, seen: bool, small: bool) -> View {
+    match (closed, seen && !small) {
+        (true, _) => View::Closed,
+        (_, true) => View::Open,
+        _ => View::Away,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_window_that_can_come_back_is_only_away() {
+        for (closed, seen, small, want) in [
+            (false, true, false, View::Open),
+            // a Mac says that a minimized window is not visible, the others say it is
+            (false, true, true, View::Away),
+            (false, false, true, View::Away),
+            // Cmd+H, or "Hide Others"
+            (false, false, false, View::Away),
+            (true, false, false, View::Closed),
+            // it is still on its way out
+            (true, true, false, View::Closed),
+        ] {
+            assert_eq!(view(closed, seen, small), want);
+        }
+    }
 
     const SIZE: LogicalSize<f64> = LogicalSize::new(376.0, 560.0);
 
