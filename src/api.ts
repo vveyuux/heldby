@@ -42,8 +42,8 @@ export type Snapshot = { entries: Entry[]; taken: number[]; docker: 'missing' | 
 export type Credit = { title: string; license: string; source: string; url: string | null; notice: string | null }
 /** Null is as on the computer. `logo` is the shape and its plate. `icon` is the logo and the tint that the icon of the app shows now. */
 export type Settings = { language: Language | null; shortcut: string; autostart: boolean; sound: boolean; theme: 'light' | 'dark' | null; tint: string; logo: string; icon: string }
-/** A new version of HeldBy. `able`: this one can replace itself. `more`: the new version was not opened, as more is stopped by now than someone agreed to lose. */
-export type Updates = { able: boolean; ready: string; later: boolean; busy: boolean; fail: Fail | null; more: boolean }
+/** A new version of HeldBy. `able`: this one can replace itself. `installed`: the one that is in place already, and only has to be opened. `more`: the new version was not opened, as more is stopped by now than someone agreed to lose. */
+export type Updates = { able: boolean; ready: string; installed: string; later: boolean; busy: boolean; fail: Fail | null; more: boolean }
 /** What the big window can be opened with. */
 export type Show = 'help' | 'changes' | 'settings' | 'update' | 'quit'
 

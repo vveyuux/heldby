@@ -106,7 +106,7 @@ pub struct State {
     guarded: bool,
     /// When something was last stopped.
     ended: Option<Instant>,
-    /// Nothing can be stopped now.
+    /// Nobody can stop anything now.
     shut: bool,
 }
 
@@ -813,7 +813,7 @@ impl State {
         sweeps || self.kept.iter().any(|k| k.is(Is::Stopping))
     }
 
-    /// From now on nothing can be stopped, so that no row is added to those that someone agreed to lose. False = a stop is on its way, and nothing changes.
+    /// From now on nobody can stop anything, so that no row is added to those that someone agreed to lose. False = a stop is on its way, and nothing changes.
     pub fn shut(&mut self, now: Instant) -> bool {
         self.shut = !self.settling(now);
         self.shut

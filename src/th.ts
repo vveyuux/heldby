@@ -67,6 +67,7 @@ export const th = {
   // A new version
   'HeldBy {version} is ready': 'HeldBy {version} พร้อมแล้ว',
   'Installing {version}. HeldBy opens again by itself.': 'กำลังติดตั้ง {version} เสร็จแล้ว HeldBy จะเปิดใหม่เอง',
+  '{version} is installed. HeldBy opens again by itself.': 'ติดตั้ง {version} แล้ว เดี๋ยว HeldBy จะเปิดใหม่เอง',
   Update: 'อัปเดต',
   'Update anyway': 'อัปเดตเลย',
   Later: 'ไว้ก่อน',

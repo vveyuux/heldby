@@ -153,8 +153,8 @@ export const why: Record<string, Record<Language, string>> = {
     th: 'อัปเดตหยุดไปกลางทาง ตอนนี้ตัวแอปอยู่ที่ {detail} ย้ายกลับไปไว้ที่เดิมก่อนออกจาก HeldBy',
   },
   update_wait: {
-    en: 'Something is still being stopped, so nothing was installed. Press Update again when that is done.',
-    th: 'ยังหยุดบางตัวไม่เสร็จ เลยยังไม่ได้ติดตั้งอะไร รอให้หยุดเสร็จก่อน แล้วกดอัปเดตอีกครั้ง',
+    en: "Something is still being stopped, so HeldBy isn't updated yet. Press Update again when that is done.",
+    th: 'ยังหยุดบางตัวไม่เสร็จ HeldBy เลยยังไม่ได้อัปเดต รอให้หยุดเสร็จก่อน แล้วกดอัปเดตอีกครั้ง',
   },
   updating: {
     en: 'HeldBy is being updated, so nothing was stopped. Try again when that is done.',

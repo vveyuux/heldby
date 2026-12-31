@@ -441,7 +441,7 @@ impl Watch {
         self.until(limit, |s, now| !s.settling(now))
     }
 
-    /// Like `settled`, and then nothing can be stopped until `reopen`.
+    /// Like `settled`, and then nobody can stop anything until `reopen`.
     pub fn shut(&self, limit: Duration) -> bool {
         self.until(limit, State::shut)
     }

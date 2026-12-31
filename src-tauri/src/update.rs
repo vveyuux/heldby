@@ -32,6 +32,8 @@ pub struct Updates {
     pub able: bool,
     /// The version that can be installed, or nothing.
     pub ready: String,
+    /// The one that is in place already, and only has to be opened.
+    pub installed: String,
     /// Someone put this version off.
     pub later: bool,
     pub busy: bool,
@@ -44,6 +46,7 @@ pub struct Updates {
 static NOW: Mutex<Updates> = Mutex::new(Updates {
     able: false,
     ready: String::new(),
+    installed: String::new(),
     later: false,
     busy: false,
     fail: None,
@@ -52,11 +55,12 @@ static NOW: Mutex<Updates> = Mutex::new(Updates {
 
 impl Updates {
     fn found(&mut self, version: Option<String>) {
-        let ready = version.unwrap_or_default();
+        let ready = version.unwrap_or_else(|| self.installed.clone());
         if !self.busy && ready != self.ready {
             *self = Updates {
                 able: self.able,
                 ready,
+                installed: self.installed.clone(),
                 ..Updates::default()
             };
         }
@@ -123,7 +127,9 @@ pub async fn find(app: &AppHandle) -> Result<Option<String>, Fail> {
     if !now().able {
         return Ok(None);
     }
-    let found = newer(builder(app)).await?.map(|update| update.version);
+    let found = newer(builder(app), now().installed)
+        .await?
+        .map(|update| update.version);
     change(app, |now| now.found(found.clone()));
     Ok(found)
 }
@@ -195,26 +201,50 @@ async fn replace<R: Runtime>(
 ) -> Result<(), Fail> {
     let stopped = || WATCH.get().map_or(0, |watch| watch.restartable());
     crate::apart(move || agreed(lost, stopped())).await??;
+    let installed = now().installed;
     let ask = builder(app).map(|ask| ask.on_before_exit(close));
-    let update = newer(ask).await?;
-    let update = update.ok_or_else(|| Fail::new("update_none", ""))?;
-    // it can be a later one than the screens have
-    change(app, |now| now.ready = update.version.clone());
-    let file = fetch(&update).await?;
-    let here = here(app);
+    let new = match offer(app, ask, &installed).await {
+        // whatever keeps HeldBy from a later one, this one can be opened
+        Err(_) if !installed.is_empty() => {
+            change(app, |now| now.ready = installed);
+            None
+        }
+        new => Some(new?),
+    };
+    let (here, app) = (here(app), app.clone());
     crate::apart(move || {
         let shut = || WATCH.get().is_none_or(|watch| watch.shut(STOPS));
         let install = || {
+            let Some((update, file)) = new else {
+                return Ok(());
+            };
             let image = bundle_type() == Some(BundleType::AppImage);
             WRITING.fetch_or(image, Ordering::Relaxed);
             let done = update.install(file);
             WRITING.fetch_and(!image, Ordering::Relaxed);
-            done.map_err(|e| refused(e, here.is_some_and(|it| it.exists())))
+            done.map_err(|e| refused(e, here.is_some_and(|it| it.exists())))?;
+            change(&app, |now| now.installed = update.version.clone());
+            Ok(())
         };
         let agreed = || agreed(lost, stopped());
-        swap(shut, agreed, panel::leaving, install, open)
+        let settled = || WATCH.get().is_none_or(|watch| watch.settled(STOPS));
+        swap(shut, agreed, panel::leaving, install, settled, open)
     })
     .await?
+}
+
+/// The new version and its file, when there is a later one than `installed`.
+async fn offer<R: Runtime>(
+    app: &AppHandle<R>,
+    ask: Option<UpdaterBuilder>,
+    installed: &str,
+) -> Result<(Update, Vec<u8>), Fail> {
+    let update = newer(ask, installed.into()).await?;
+    let update = update.ok_or_else(|| Fail::new("update_none", ""))?;
+    // it can be a later one than the screens have
+    change(app, |now| now.ready = update.version.clone());
+    let file = fetch(&update).await?;
+    Ok((update, file))
 }
 
 /// Nothing that is being stopped is cut off, and what it adds to the stopped rows is counted. When someone quits meanwhile, that goes first: HeldBy stays closed.
@@ -223,6 +253,7 @@ fn swap(
     agreed: impl Fn() -> Result<(), Fail>,
     leaving: impl Fn() -> bool,
     install: impl FnOnce() -> Result<(), Fail>,
+    settled: impl FnOnce() -> bool,
     open: impl FnOnce(),
 ) -> Result<(), Fail> {
     if !shut() {
@@ -233,7 +264,8 @@ fn swap(
         return Ok(());
     }
     install()?;
-    // a start can have failed meanwhile, and then its row is stopped again
+    // a start can have failed meanwhile: what is left of it is closed first, and then its row is stopped again
+    settled();
     agreed()?;
     if !leaving() {
         open();
@@ -252,10 +284,11 @@ fn agreed(lost: usize, now: usize) -> Result<(), Fail> {
     })
 }
 
-/// What `run` does at the end, where HeldBy ends without it. No stop is on its way, see `swap`.
+/// What `run` does at the end, where HeldBy ends without it. Nobody can stop anything since `shut`, but HeldBy itself closes what is left of a failed start.
 fn end(app: &AppHandle) {
     panel::vanish(app);
     if let Some(watch) = WATCH.get() {
+        watch.settled(STOPS);
         watch.quit();
     }
     // the installer would open HeldBy again after someone quit
@@ -289,8 +322,13 @@ fn builder<R: Runtime>(app: &AppHandle<R>) -> Option<UpdaterBuilder> {
     (!key.trim().is_empty()).then_some(ask)
 }
 
-async fn newer(ask: Option<UpdaterBuilder>) -> Result<Option<Update>, Fail> {
+/// A later version than this one, and than the one that was `installed` since.
+async fn newer(ask: Option<UpdaterBuilder>, installed: String) -> Result<Option<Update>, Fail> {
     let Some(ask) = ask else { return Ok(None) };
+    let ask = ask.version_comparator(move |current, new| {
+        let installed = installed.parse().unwrap_or(current);
+        new.version > installed
+    });
     ask.build().map_err(failed)?.check().await.map_err(failed)
 }
 
@@ -445,7 +483,7 @@ mod tests {
     }
 
     fn look(key: &str, url: &str) -> Result<Option<Update>, Fail> {
-        wait(newer(builder(app(key, url).handle())))
+        wait(newer(builder(app(key, url).handle()), String::new()))
     }
 
     #[test]
@@ -575,6 +613,13 @@ mod tests {
         assert!(now.ready.is_empty() && now.fail.is_some());
         now.put_off();
         now.found(Some("0.3.0".into()));
+        // not when it is in place already, as the next start opens it
+        now.installed = "0.3.0".into();
+        now.found(None);
+        assert_eq!(&*now.ready, "0.3.0");
+        now.found(Some("0.4.0".into()));
+        assert_eq!((&*now.ready, &*now.installed), ("0.4.0", "0.3.0"));
+        now.installed.clear();
         // or an hour later
         now.found(None);
         assert_eq!(
@@ -631,11 +676,15 @@ mod tests {
                     }
                     Ok(())
                 },
+                || {
+                    step("settled");
+                    true
+                },
                 || step("open"),
             );
             (did.take(), result.err().map(|fail| (fail.code, fail.ask)))
         };
-        let all = vec!["shut", "count", "install", "count", "open"];
+        let all = vec!["shut", "count", "install", "settled", "count", "open"];
         assert_eq!(run(true, [0, 0], false, ""), (all.clone(), None));
         let cut = |n: usize, code, ask| (all[..n].to_vec(), Some((code, ask)));
         assert_eq!(
@@ -648,9 +697,9 @@ mod tests {
             cut(3, "update_denied", Yes::No)
         );
         // a row that came during the installation is asked for too
-        assert_eq!(run(true, [0, 1], false, ""), cut(4, "update", Yes::Warned));
+        assert_eq!(run(true, [0, 1], false, ""), cut(5, "update", Yes::Warned));
         // whoever quits does not want it to open again
-        for (n, quits) in [(2, "install"), (4, "open")] {
+        for (n, quits) in [(2, "install"), (5, "open")] {
             let want = (all[..n].to_vec(), None);
             assert_eq!(run(true, [0, 0], false, quits), want);
         }
@@ -685,6 +734,35 @@ mod tests {
         // ours, and no app at all: the plugin itself refuses to install it
         assert_eq!(install(GOOD, "0.2.0"), ("update", "0.2.0".into()));
         assert_eq!(install(GOOD, "0.1.0"), ("update_none", "".into()));
+
+        // it is in place, and only waits to be opened
+        let press = |installed: &str, version: &str, url: Option<&str>| {
+            NOW.lock().unwrap().installed = installed.into();
+            let (hub, asked) = hub(version, GOOD, FILE);
+            let app = app(KEY, &format!("{}/latest.json", url.unwrap_or(&hub)));
+            let opened = Arc::new(AtomicBool::new(false));
+            let (close, open) = (|| panic!("it closed"), opened.clone());
+            let open = move || open.store(true, SeqCst);
+            let code = wait(carry_out(app.handle(), 0, close, open)).err();
+            let code = code.map(|fail| fail.code);
+            (code, opened.load(SeqCst), asked.load(SeqCst), now().ready)
+        };
+        let opened = |asked: usize| (None, true, asked, "0.2.0".to_string());
+        assert_eq!(press("0.2.0", "0.2.0", None), opened(1));
+        // taken back, also for an older one
+        assert_eq!(press("0.2.0", "0.1.0", None), opened(1));
+        assert_eq!(press("0.2.0", "0.1.9", None), opened(1));
+        // offline
+        assert_eq!(
+            press("0.2.0", "0.2.0", Some("http://127.0.0.1:1")),
+            opened(0)
+        );
+        // a later one that is not ours
+        assert_eq!(press("0.2.0", "0.3.0", None), opened(2));
+        // a later one is installed as ever, and here the plugin refuses
+        let later = (Some("update"), false, 2, "0.2.0".into());
+        assert_eq!(press("0.1.5", "0.2.0", None), later);
+        NOW.lock().unwrap().installed.clear();
 
         let app = app(KEY, "https://127.0.0.1:1");
         let broken = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {

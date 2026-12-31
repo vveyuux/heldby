@@ -86,7 +86,7 @@
   let settings = { language: null, shortcut: 'Ctrl+Alt+P', autostart: false, sound: true, theme: null, tint: 'Ember', logo: 'Loose night', icon: location.search.includes('check=settings') ? 'Lift night Rose' : 'Loose night Ember' }
   if (location.search.includes('check=palette')) localStorage.setItem('version', '0.0.9')
   if (location.search.includes('check=hand')) Storage.prototype.getItem = () => { throw Error('not allowed') }
-  let update = { able: true, ready: '', later: false, busy: false, fail: null, more: false }
+  let update = { able: true, ready: '', installed: '', later: false, busy: false, fail: null, more: false }
   // On the small screen an event comes first, and then an answer that was read before it.
   const late = location.search.includes('popover')
   const answers = {

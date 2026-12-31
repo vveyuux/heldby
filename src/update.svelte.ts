@@ -2,7 +2,7 @@ import { onUpdate, updates as ask, type Updates } from './api.ts'
 import { steadily } from './steady.ts'
 
 /** As Rust has it, so that both screens show the same. `later` is for the version that is `ready`. */
-export const updates = $state<Updates>({ able: false, ready: '', later: false, busy: false, fail: null, more: false })
+export const updates = $state<Updates>({ able: false, ready: '', installed: '', later: false, busy: false, fail: null, more: false })
 
 /** Is there something to tell? */
 export const told = () => updates.busy || !!updates.fail || updates.more || (!!updates.ready && !updates.later)

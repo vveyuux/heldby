@@ -35,7 +35,9 @@
 
 <div role="group" aria-label={t('Update')}>
   <div class="text" role="status">
-    {#if updates.busy}
+    {#if updates.busy && updates.installed === updates.ready}
+      {t('{version} is installed. HeldBy opens again by itself.', { version: updates.ready })}
+    {:else if updates.busy}
       {t('Installing {version}. HeldBy opens again by itself.', { version: updates.ready })}
     {:else if asks}
       {t("After this, HeldBy can't start the {n} you stopped again.", { n: stopped })}
