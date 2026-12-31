@@ -53,13 +53,21 @@ pub fn serve(dir: &Path, ports: &[u16], env: &[(&str, &str)]) -> Kill {
 }
 
 pub fn free_port() -> u16 {
-    std::net::TcpListener::bind("0.0.0.0:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
+    // a program that starts in this moment can keep the socket open for a while
+    let free = |port: &u16| !heldby_lib::scan::taken().unwrap().contains(port);
+    let any = || std::net::TcpListener::bind("0.0.0.0:0").unwrap();
+    std::iter::repeat_with(|| any().local_addr().unwrap().port())
+        .take(20)
+        .find(free)
+        .expect("no free port")
 }
 
+/// npm in a terminal. On Windows it is a file for cmd.exe, which stays open like the one that someone typed it in.
 pub fn npm() -> Command {
-    Command::new(if cfg!(windows) { "npm.cmd" } else { "npm" })
+    if cfg!(windows) {
+        let mut cmd = Command::new("cmd.exe");
+        cmd.args(["/d", "/k", "npm"]);
+        return cmd;
+    }
+    Command::new("npm")
 }

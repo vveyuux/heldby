@@ -6,7 +6,7 @@ use std::ffi::OsString;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::{mpsc, OnceLock};
+use std::sync::{mpsc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 use sysinfo::{Pid, Process, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
@@ -381,7 +381,6 @@ fn with_system<T>(read: impl FnOnce(&mut System) -> T) -> Result<T, Fail> {
     return Ok(read(&mut System::new().map_err(unread)?));
     #[cfg(unix)]
     {
-        use std::sync::{Mutex, PoisonError};
         static KEPT: OnceLock<Mutex<System>> = OnceLock::new();
         if KEPT.get().is_none() {
             let _ = KEPT.set(Mutex::new(System::new().map_err(unread)?));
@@ -783,7 +782,12 @@ pub fn run(program: &Path, args: &[&str], limit: Duration) -> Result<String, Mis
         .stderr(Stdio::piped());
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000); // CREATE_NO_WINDOW
-    let mut child = command.spawn().map_err(|e| Miss::Failed(e.to_string()))?;
+    let mut child = {
+        // On a Mac a program that is opened in the same moment would also get this pipe, and keep it open until it ends itself.
+        static ONE: Mutex<()> = Mutex::new(());
+        let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
+        command.spawn().map_err(|e| Miss::Failed(e.to_string()))?
+    };
     let out = read_all(child.stdout.take().unwrap());
     let err = read_all(child.stderr.take().unwrap());
     // Not a join: a program that ended but whose child keeps the pipe open is reported as Late.

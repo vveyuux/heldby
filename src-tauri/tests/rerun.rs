@@ -170,6 +170,8 @@ fn comes_back_on_the_same_port_with_the_same_env() {
     listens(port);
     assert_eq!(get(port), "ค่า = 'ลับ'undefined");
     let recipe = shop.stop(port);
+    // a log from before, that others could read
+    std::fs::write(shop.dir.join("log.txt"), "").unwrap();
     let set = ready(shop.start(&recipe, READY));
     assert_eq!(holder(port), [set.id]);
     assert_eq!(get(port), "ค่า = 'ลับ'undefined");

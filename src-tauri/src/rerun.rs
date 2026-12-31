@@ -1,11 +1,11 @@
 //! Remembers the command of a program that is stopped, and starts it again.
 
 use crate::chain::{self, BACKS, FRONTS};
-use crate::scan::{self, scan, Fail, Proc, Scan, Yes};
+use crate::scan::{self, scan, Fail, Miss, Proc, Scan, Yes};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::ffi::{OsStr, OsString};
 use std::fs::OpenOptions;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{ErrorKind, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -304,6 +304,10 @@ fn open(r: &Recipe, log: &Path) -> Result<Set, Fail> {
             .map_or("".into(), |name| name.to_string_lossy())
     };
     let missing = || Fail::new("no_program", name());
+    let failed = |e: std::io::Error| match e.kind() {
+        ErrorKind::NotFound => missing(),
+        _ => Fail::new("no_start", e),
+    };
     let mut set = Set {
         id: 0,
         ended: Arc::default(),
@@ -313,12 +317,19 @@ fn open(r: &Recipe, log: &Path) -> Result<Set, Fail> {
         force: vec![],
     };
     if let Some(app) = bundle(r) {
+        if !app.is_dir() {
+            return Err(missing());
+        }
         let given: Vec<_> = r.cmd[1..].iter().map(|a| a.to_string_lossy()).collect();
         let app = app.to_string_lossy();
         let mut args = vec!["-a", &app, "--args"];
         args.extend(given.iter().map(|a| &**a));
-        scan::run(Path::new("/usr/bin/open"), &args, Duration::from_secs(10))
-            .map_err(|_| missing())?;
+        scan::run(Path::new("/usr/bin/open"), &args, Duration::from_secs(10)).map_err(|miss| {
+            match miss {
+                Miss::Late => Fail::new("no_start", "open did not answer"),
+                Miss::Failed(e) => Fail::new("no_start", e.trim()),
+            }
+        })?;
         return Ok(set);
     }
     let file = program(r).ok_or_else(missing)?;
@@ -328,6 +339,11 @@ fn open(r: &Recipe, log: &Path) -> Result<Set, Fail> {
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     // without a log it can still run
     let log = options.open(log).ok();
+    // one from before keeps the mode it had
+    #[cfg(unix)]
+    if let Some(log) = &log {
+        let _ = log.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600));
+    }
     set.from = log
         .as_ref()
         .and_then(|log| log.metadata().ok())
@@ -337,7 +353,7 @@ fn open(r: &Recipe, log: &Path) -> Result<Set, Fail> {
         log.map_or_else(Stdio::null, Stdio::from)
     };
     // The program keeps the other end of its own stdin, so that stdin never ends, not even after HeldBy: Tailwind and esbuild stop watching when it does.
-    let (stdin, keep) = std::io::pipe().map_err(|_| missing())?;
+    let (stdin, keep) = std::io::pipe().map_err(failed)?;
     let mut command = Command::new(file);
     command
         .args(&r.cmd[1..])
@@ -352,9 +368,14 @@ fn open(r: &Recipe, log: &Path) -> Result<Set, Fail> {
         use std::os::{fd::AsRawFd, unix::process::CommandExt};
         let keep = keep.as_raw_fd();
         command.arg0(&r.cmd[0]);
-        // SAFETY: both calls are allowed between fork and exec
+        // SAFETY: only system calls that are allowed between fork and exec
         unsafe {
             command.pre_exec(move || {
+                // A Mac marks a new pipe or socket as not for children in a second call. One that another thread opened just now would stay open in the program: 7 ms for the highest limit there is.
+                #[cfg(target_os = "macos")]
+                for fd in 3..libc::getdtablesize() {
+                    libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
+                }
                 if libc::setsid() < 0 || libc::fcntl(keep, libc::F_SETFD, 0) < 0 {
                     return Err(std::io::Error::last_os_error());
                 }
@@ -368,11 +389,11 @@ fn open(r: &Recipe, log: &Path) -> Result<Set, Fail> {
         use windows::Win32::Foundation::{SetHandleInformation, HANDLE, HANDLE_FLAG_INHERIT};
         let keep = HANDLE(keep.as_raw_handle());
         unsafe { SetHandleInformation(keep, HANDLE_FLAG_INHERIT.0, HANDLE_FLAG_INHERIT) }
-            .map_err(|_| missing())?;
+            .map_err(|e| failed(e.into()))?;
         // shortcut: quotes inside of a `cmd /c` line are lost, because Windows gives it to us in pieces; read the raw line when someone starts such a file
         command.creation_flags(0x0800_0000 | 0x0000_0200); // CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
     }
-    let mut child = command.spawn().map_err(|_| missing())?;
+    let mut child = command.spawn().map_err(failed)?;
     drop(keep);
     set.id = child.id();
     // before the thread that waits, so that this pid cannot belong to someone else yet
@@ -944,6 +965,54 @@ mod tests {
         let ended = node.try_wait().unwrap().is_some();
         let _ = (node.kill(), node.wait());
         assert!(stays && ended, "stays {stays}, ended {ended}");
+    }
+
+    /// Runs `cmd` in `cwd` with the files of this test's own system.
+    #[cfg(unix)]
+    fn opened(cmd: &[&str], cwd: &Path) -> Result<Set, Fail> {
+        let mut r = recipe(cmd, &[3000], true);
+        r.cwd = cwd.into();
+        r.env = vec!["PATH=/usr/bin:/bin".into()];
+        open(&r, &std::env::temp_dir().join("heldby-none/log"))
+    }
+
+    /// On a Mac std opens a pipe or a socket first and closes it to children a moment later: such a one is made here on purpose.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn gets_nothing_but_its_own_stdin() {
+        let mut leaks = [0; 2];
+        assert_eq!(unsafe { libc::pipe(leaks.as_mut_ptr()) }, 0);
+        let set = opened(&["sleep", "30"], Path::new("/")).ok().unwrap();
+        let pid = set.id.to_string();
+        // only numbers: not the folder, not the program itself
+        let args = ["-a", "-p", &pid, "-d", "0-9999", "-Ff"];
+        let files = scan::run(Path::new("/usr/sbin/lsof"), &args, Duration::from_secs(20));
+        unsafe { libc::kill(set.id as i32, libc::SIGKILL) };
+        for fd in leaks {
+            unsafe { libc::close(fd) };
+        }
+        let files = files.unwrap();
+        let files: Vec<&str> = files.lines().filter_map(|l| l.strip_prefix('f')).collect();
+        assert_eq!((files.len(), &files[..3]), (4, &["0", "1", "2"][..]));
+        assert!(!leaks.iter().any(|fd| files.contains(&&*fd.to_string())));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn says_why_it_could_not_start() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let why = |cmd: &str| {
+            let fail = opened(&[cmd], dir.path()).err().unwrap();
+            (fail.code, fail.detail)
+        };
+        assert_eq!(why("heldby-none"), ("no_program", "heldby-none".into()));
+        // the program is there, the folder does not let anyone in
+        std::fs::set_permissions(dir.path(), PermissionsExt::from_mode(0o000)).unwrap();
+        let (code, detail) = why("sleep");
+        std::fs::set_permissions(dir.path(), PermissionsExt::from_mode(0o700)).unwrap();
+        assert_eq!(code, "no_start");
+        assert!(detail.contains("ermission denied"), "{detail}");
     }
 
     #[test]
