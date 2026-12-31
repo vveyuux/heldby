@@ -381,7 +381,7 @@ fn called(x: &str) -> Vec<String> {
 }
 
 /// The whole path without .. : npm on Windows starts tools as node_modules\.bin\\..\tsx\dist\cli.mjs
-fn full(cwd: &str, x: &str) -> String {
+pub fn full(cwd: &str, x: &str) -> String {
     if drive_path(x) || drive(cwd) {
         return full_windows(cwd, x);
     }

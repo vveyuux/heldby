@@ -50,13 +50,13 @@ const ENGINES: &[(&[&str], &[&str])] = &[
 ];
 
 pub fn list(limit: Duration) -> Docker {
-    program().map_or(Docker::Missing, |docker| list_with(&docker, limit))
+    program().map_or(Docker::Missing, |docker| list_with(&docker, told(), limit))
 }
 
 /// How much each running container uses, by its full id. Takes about 2 seconds.
 pub fn memory() -> HashMap<String, u64> {
     let text = program().and_then(|docker| {
-        let host = endpoint(&docker, LOOK).ok()??;
+        let host = endpoint(&docker, told(), LOOK).ok()??;
         let format = "{{.ID}} {{.MemUsage}}";
         let args = ["stats", "--no-stream", "--no-trunc", "--format", format];
         ask(&docker, &host, &args, LOOK).ok()
@@ -67,10 +67,15 @@ pub fn memory() -> HashMap<String, u64> {
 /// With `polite` it only asks, and false = still running after that time. Without it Docker forces it after a while.
 pub fn stop(c: &Container, polite: Option<Duration>) -> Result<bool, Fail> {
     let Some(wait) = polite else {
-        return end(c, &["stop", &c.id]).map(|_| true);
+        return end(c, &["stop", &c.id], ACT).map(|_| true);
     };
+    // its own signal can be the one that forces, in any way that docker reads it
+    let signal = c.signal.to_uppercase();
+    if signal.trim_start_matches("SIG") == "KILL" || signal.parse() == Ok(9) {
+        return Ok(false);
+    }
     let until = Instant::now() + wait;
-    end(c, &["kill", &format!("--signal={}", c.signal), &c.id])?;
+    end(c, &["kill", &format!("--signal={}", c.signal), &c.id], LOOK)?;
     while running(c)? {
         if Instant::now() >= until {
             return Ok(false);
@@ -81,7 +86,7 @@ pub fn stop(c: &Container, polite: Option<Duration>) -> Result<bool, Fail> {
 }
 
 pub fn kill(c: &Container) -> Result<(), Fail> {
-    end(c, &["kill", &c.id])
+    end(c, &["kill", &c.id], ACT)
 }
 
 pub fn start(c: &Container) -> Result<(), Fail> {
@@ -89,8 +94,8 @@ pub fn start(c: &Container) -> Result<(), Fail> {
 }
 
 /// Docker refuses to stop what has just ended, but then it is what was asked for.
-fn end(c: &Container, args: &[&str]) -> Result<(), Fail> {
-    match act(c, args, ACT) {
+fn end(c: &Container, args: &[&str], limit: Duration) -> Result<(), Fail> {
+    match act(c, args, limit) {
         Err(fail) if !matches!(running(c), Ok(false)) => Err(fail),
         _ => Ok(()),
     }
@@ -118,9 +123,9 @@ fn act(c: &Container, args: &[&str], limit: Duration) -> Result<String, Fail> {
 pub fn opener(c: &Container, scan: &Scan) -> Option<u32> {
     let near = |p: &Proc| (p.started.abs_diff(c.started), p.pid);
     let all = scan.procs.values();
-    // the sure ones first, then the one that started with the container
+    // the best fit first, then the one that started with the container
     let found = all.filter_map(|p| Some((opened(c, p)?, near(p), p)));
-    let mut top = found.min_by_key(|(guess, near, _)| (*guess, *near))?.2;
+    let mut top = found.min_by_key(|(fit, near, _)| (*fit, *near))?.2;
     let docker = |a: &&Proc| {
         let mut names = chain::names(a).iter();
         names.any(|n| chain::CLI.contains(&n.as_str()))
@@ -131,32 +136,81 @@ pub fn opener(c: &Container, scan: &Scan) -> Option<u32> {
     Some(top.pid)
 }
 
-/// Some(true) = only a guess
-fn opened(c: &Container, p: &Proc) -> Option<bool> {
-    const FILES: [&str; 5] = [
-        "-f",
-        "--file",
-        "-p",
-        "--project-name",
-        "--project-directory",
-    ];
+/// How sure it is that a command opened a container, the best first.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Fit {
+    /// By the name of the container or of its project
+    Name,
+    /// By its id, or by the folder of its project
+    Exact,
+    /// By its image, or in a folder below its project
+    Near,
+    /// By a compose file that nobody can find
+    Guess,
+}
+
+// shortcut: the words after the image are read as options of `docker run` too, list its flags when that names a wrong one
+fn opened(c: &Container, p: &Proc) -> Option<Fit> {
     let (docker, word) = chain::opens(p)?;
     let args = &chain::program(p).words;
-    let mut before = args.iter().take_while(|a| *a != word);
-    if docker.ends_with("-compose") || before.clone().any(|a| a == "compose") {
-        c.project.as_ref()?;
-        let cwd = p.cwd.as_ref().map(|cwd| cwd.to_string_lossy());
-        if cwd.is_some_and(|cwd| c.dir.as_ref().is_some_and(|dir| chain::within(&cwd, dir))) {
-            return Some(false);
-        }
-        let file = |a: &String| FILES.contains(&a.split('=').next().unwrap_or(a));
-        return before.any(file).then_some(true);
+    // the clock of the virtual machine can be a little behind
+    if word == "run" && c.started != 0 && p.started > c.started + 5 {
+        return None;
+    }
+    // after its word -p is a port
+    let before = &args[..args.iter().position(|a| a == word)?];
+    if docker.ends_with("-compose") || before.iter().any(|a| a == "compose") {
+        return composed(c, p, before);
     }
     let has = |x: &str| !x.is_empty() && args.iter().any(|a| a == x);
-    let named = has(&c.name) || has(&format!("--name={}", c.name));
-    let by_id = || word == "start" && args.iter().any(|a| !a.is_empty() && c.id.starts_with(a));
-    let other = || args.iter().any(|a| a.split('=').next() == Some("--name"));
-    (named || by_id() || !other() && has(&c.image)).then_some(false)
+    let id = |a: &String| a.len() >= 12 && c.id.starts_with(a);
+    match (word, option(args, &["--name"])) {
+        ("run", Some(name)) => (name == c.name).then_some(Fit::Name),
+        ("run", None) => (c.project.is_none() && has(&c.image)).then_some(Fit::Near),
+        ("start", _) if has(&c.name) => Some(Fit::Name),
+        ("start", _) => args.iter().any(id).then_some(Fit::Exact),
+        _ => None,
+    }
+}
+
+/// The same for a compose command with these options.
+fn composed(c: &Container, p: &Proc, options: &[String]) -> Option<Fit> {
+    let project = c.project.as_deref()?;
+    if let Some(name) = option(options, &["-p", "--project-name"]) {
+        return (name == project).then_some(Fit::Name);
+    }
+    let dir = c.dir.as_ref()?;
+    let cwd = p.cwd.as_ref().map(|cwd| cwd.to_string_lossy());
+    let cwd = cwd.unwrap_or_default();
+    // without a folder it is the one of the first file, and - is no file
+    let file = option(options, &["-f", "--file"]).filter(|f| *f != "-");
+    let folder = option(options, &["--project-directory"]);
+    let lost = |x: &str| x.contains("://") || cwd.is_empty() && !Path::new(x).has_root();
+    if folder.or(file).is_some_and(lost) {
+        return Some(Fit::Guess);
+    }
+    let at = match (folder, file) {
+        (Some(folder), _) => chain::full(&cwd, folder),
+        (None, Some(file)) => chain::full(&cwd, &format!("{file}/..")),
+        (None, None) => cwd.into_owned(),
+    };
+    let same = chain::within(&dir.to_string_lossy(), Path::new(&at));
+    let fit = if same { Fit::Exact } else { Fit::Near };
+    chain::within(&at, dir).then_some(fit)
+}
+
+/// The value of the first of these options: `-p x`, `-px`, `--name x` or `--name=x`.
+fn option<'a>(args: &'a [String], names: &[&str]) -> Option<&'a str> {
+    args.iter().enumerate().find_map(|(i, arg)| {
+        names.iter().find_map(|name| {
+            let rest = arg.strip_prefix(name)?;
+            match rest.strip_prefix('=') {
+                None if rest.is_empty() => args.get(i + 1).map(String::as_str),
+                None => (name.len() == 2).then_some(rest),
+                value => value,
+            }
+        })
+    })
 }
 
 /// Can the program that holds a port belong to the Docker of this endpoint? False only when both are known.
@@ -173,10 +227,10 @@ pub fn same_engine(endpoint: &str, holder: &str) -> bool {
         || !sides.clone().any(|(_, b)| b)
 }
 
-fn list_with(docker: &Path, limit: Duration) -> Docker {
+fn list_with(docker: &Path, told: Option<String>, limit: Duration) -> Docker {
     let until = Instant::now() + limit;
     let left = || until.saturating_duration_since(Instant::now());
-    let host = match endpoint(docker, left()) {
+    let host = match endpoint(docker, told, left()) {
         Ok(Some(host)) => host,
         Err(Miss::Late) => return Docker::Slow,
         Ok(None) | Err(Miss::Failed(_)) => return Docker::Missing,
@@ -210,11 +264,15 @@ fn ask(docker: &Path, host: &str, args: &[&str], limit: Duration) -> Result<Stri
     run(docker, &[&["-H", host], args].concat(), limit)
 }
 
+fn told() -> Option<String> {
+    std::env::var("DOCKER_HOST").ok().filter(|h| !h.is_empty())
+}
+
 /// Where the Docker of this computer listens. None = it is another computer.
-fn endpoint(docker: &Path, limit: Duration) -> Result<Option<String>, Miss> {
-    let host = match std::env::var("DOCKER_HOST") {
-        Ok(host) if !host.is_empty() => host,
-        _ => {
+fn endpoint(docker: &Path, told: Option<String>, limit: Duration) -> Result<Option<String>, Miss> {
+    let host = match told {
+        Some(host) => host,
+        None => {
             let format = "{{.Endpoints.docker.Host}}";
             run(docker, &["context", "inspect", "--format", format], limit)?
         }
@@ -259,11 +317,19 @@ fn parse(inspect: &str) -> Vec<Container> {
 fn container(v: &Value) -> Option<Container> {
     let text = |v: &Value| v.as_str().filter(|t| !t.is_empty()).map(String::from);
     let (config, label) = (&v["Config"], |key| text(&v["Config"]["Labels"][key]));
-    let ports = v["NetworkSettings"]["Ports"].as_object()?.iter();
-    let ports: BTreeSet<u16> = ports
+    // Docker keeps the ports of a paused container but does not name them here, only the ones that were asked for.
+    // shortcut: a paused container whose ports Docker picked itself (`-p 80`) is not listed, read them from `docker ps` when someone needs it
+    let paused = v["State"]["Paused"] == true;
+    let asked = paused.then_some(&v["HostConfig"]["PortBindings"]);
+    let ports: BTreeSet<u16> = [&v["NetworkSettings"]["Ports"]]
+        .into_iter()
+        .chain(asked)
+        .filter_map(Value::as_object)
+        .flatten()
         .filter(|(inside, _)| inside.ends_with("/tcp"))
         .flat_map(|(_, outside)| outside.as_array().into_iter().flatten())
         .filter_map(|bind| bind["HostPort"].as_str()?.parse().ok())
+        .filter(|port| *port != 0)
         .collect();
     if ports.is_empty() {
         return None;
@@ -447,6 +513,29 @@ mod tests {
     }
 
     #[test]
+    fn a_polite_stop_never_forces() {
+        // nobody listens there, so anything that is sent is an error
+        for signal in ["SIGKILL", "KILL", "9", "sigkill", "Kill", "09"] {
+            let c = Container {
+                signal: signal.into(),
+                host: "unix:///heldby-none/docker.sock".into(),
+                ..container("a", "b", None)
+            };
+            assert_eq!(stop(&c, Some(Duration::ZERO)), Ok(false), "{signal}");
+        }
+    }
+
+    #[test]
+    fn a_paused_container_keeps_its_ports() {
+        let mut all: Value = serde_json::from_str(INSPECT).unwrap();
+        all[0]["NetworkSettings"]["Ports"] = serde_json::json!({});
+        // such as one with --network host, where the wish for a port does nothing
+        assert_eq!(parse(&all.to_string()).len(), 1);
+        all[0]["State"]["Paused"] = true.into();
+        assert_eq!(parse(&all.to_string())[0].ports, [6379]);
+    }
+
+    #[test]
     fn reads_what_docker_says() {
         let all = parse(INSPECT);
         let [db, web] = &all[..] else { panic!() };
@@ -536,6 +625,32 @@ mod tests {
         ] {
             assert!(!opened(&redis, ends, "/x"), "{ends}");
         }
+        // a container of compose was not opened by a run of the same image
+        let db = container("shop-db-1", "redis:8", Some("/x/shop"));
+        assert!(!opened(&db, "docker run -p 6380:6379 redis:8", "/x/shop"));
+        // the word is not its name here
+        let db = Container {
+            id: format!("db{:062x}", 1),
+            ..container("db", "postgres:17", None)
+        };
+        for cmd in [
+            "docker run --link db myapp",
+            "docker run --network db myapp",
+            "docker run --hostname db myapp",
+            "docker run --name api myapp migrate db",
+        ] {
+            assert!(!opened(&db, cmd, "/x"), "{cmd}");
+        }
+        let other = Container {
+            name: "other".into(),
+            ..db.clone()
+        };
+        assert!(opened(&db, "docker start -a db", "/x"));
+        assert!(!opened(&other, "docker start -a db", "/x"));
+        for (len, found) in [(11, false), (12, true)] {
+            let cmd = format!("docker start -a {}", &other.id[..len]);
+            assert_eq!(opened(&other, &cmd, "/x"), found);
+        }
         // broken answers leave these empty, and a command can have an empty argument
         assert!(!opened(&container("", "", None), "docker run  x", "/x"));
     }
@@ -556,6 +671,29 @@ mod tests {
         ] {
             assert!(opened(&db, cmd, "/x"), "{cmd}");
         }
+        for cmd in [
+            "docker compose -p blog -f /y/blog/compose.yml up",
+            "docker compose -p blog up",
+            "docker compose -pblog up",
+            "docker compose --project-name=blog up",
+            "docker compose -f /y/blog/compose.yml up",
+            "docker compose -f ../blog/compose.yml up",
+            "docker compose --project-directory /y/blog -f compose.yml up",
+        ] {
+            assert!(!opened(&db, cmd, "/x/shop"), "{cmd}");
+        }
+        for cmd in [
+            "docker compose -f - up",
+            "docker compose -f ../shop/compose.yml -f /y/more.yml up",
+            "docker compose up -d -p blog",
+        ] {
+            assert!(opened(&db, cmd, "/x/shop"), "{cmd}");
+        }
+        // nobody can say where these are
+        let mut lost = proc(7, None, 99, "docker compose -f a.yml up", "/x");
+        lost.cwd = None;
+        assert_eq!(opener(&db, &scan(vec![lost])), Some(7));
+        assert!(opened(&db, "docker compose -f oci://x/y up", "/x"));
         assert!(!opened(&db, "docker compose logs -f", "/x/shop"));
         assert!(!opened(&db, "docker run redis compose", "/x/shop"));
         let alone = container("quick_fox", "redis:8", None);
@@ -577,25 +715,61 @@ mod tests {
     }
 
     #[test]
+    fn a_run_is_older_than_its_container() {
+        let c = container("quick_fox", "redis:8", None);
+        let at = |started, cmd: &str| opener(&c, &scan(vec![proc(7, None, started, cmd, "/x")]));
+        for cmd in ["docker run redis:8", "docker run --name quick_fox x"] {
+            assert_eq!(at(99, cmd), Some(7));
+            // the clock of the virtual machine can be a little behind
+            assert_eq!(at(102, cmd), Some(7));
+            assert_eq!(at(120, cmd), None);
+        }
+        // this one only looks at a container that runs already
+        assert_eq!(at(120, "docker start -a quick_fox"), Some(7));
+        let unknown = Container { started: 0, ..c };
+        let run = scan(vec![proc(7, None, 120, "docker run redis:8", "/x")]);
+        assert_eq!(opener(&unknown, &run), Some(7));
+    }
+
+    #[test]
     fn takes_the_best_of_several() {
         // two of one image: the one that started with the container
         let run = "docker run -P redis:8";
         let two = scan(vec![
             proc(5, None, 40, run, "/x"),
             proc(6, None, 99, run, "/x"),
-            proc(7, None, 300, run, "/x"),
         ]);
         let mut c = container("quick_fox", "redis:8", None);
         assert_eq!(opener(&c, &two), Some(6));
         c.started = 41;
         assert_eq!(opener(&c, &two), Some(5));
-        // a folder says more than a -f that can be any file
+        // each one before the next, although that one started closer to the container
         let db = container("shop-db-1", "redis:8", Some("/x/shop"));
+        let best = [
+            ("docker compose -p shop up", "/x"),
+            ("docker compose -f shop/compose.yml up", "/x"),
+            ("docker compose up", "/x/shop/web"),
+            ("docker compose -f oci://x/y up", "/x"),
+            ("docker run -p 6380:6379 redis:8", "/x/shop"),
+        ];
+        for (at, two) in best.windows(2).enumerate() {
+            let [(first, here), (second, there)] = two else {
+                panic!()
+            };
+            let two = scan(vec![
+                proc(5, None, 10, first, here),
+                proc(6, None, 100, second, there),
+            ]);
+            assert_eq!(opener(&db, &two), Some(5), "{at}");
+        }
+        // the name is another one's id
+        let named = container("0123456789ab", "redis:8", None);
+        let id = format!("docker start -a {}", &named.id[..12]);
         let two = scan(vec![
-            proc(5, None, 100, "docker compose -f a.yml up", "/x"),
-            proc(6, None, 10, "docker compose up", "/x/shop"),
+            proc(5, None, 10, "docker start -a 0123456789ab", "/x"),
+            proc(6, None, 100, &id, "/x"),
         ]);
-        assert_eq!(opener(&db, &two), Some(6));
+        assert_eq!(opener(&named, &two), Some(5));
     }
 
     /// A docker that prints the file named after its command, `ps1` for the first `ps`. No file = it fails.
@@ -648,7 +822,7 @@ fn main() {
         }
 
         fn list(&self) -> Docker {
-            list_with(&self.path(), Duration::from_secs(20))
+            list_with(&self.path(), None, Duration::from_secs(20))
         }
 
         fn read(&self, name: &str) -> String {
@@ -670,7 +844,7 @@ fn main() {
         for files in [&[("context", "hang")][..], &[HERE, ("ps", "hang")]] {
             let fake = Fake::new(files);
             let from = Instant::now();
-            let docker = list_with(&fake.path(), limit);
+            let docker = list_with(&fake.path(), None, limit);
             let took = from.elapsed();
             assert!(matches!(docker, Docker::Slow));
             assert!(took < limit + Duration::from_millis(200), "{took:?}");
@@ -693,7 +867,13 @@ fn main() {
             assert!(matches!(far.list(), Docker::Missing));
             assert_eq!(far.calls(), ["context"]);
         }
-        let none = list_with(Path::new("heldby-no-such-program"), Duration::from_secs(1));
+        let limit = Duration::from_secs(20);
+        let fake = Fake::new(&[("ps", "")]);
+        let far = list_with(&fake.path(), Some("tcp://x:2375".into()), limit);
+        assert!(matches!(far, Docker::Missing) && fake.calls().is_empty());
+        let near = list_with(&fake.path(), Some("unix:///x.sock".into()), limit);
+        assert!(matches!(near, Docker::Ready(_)) && fake.calls() == ["ps"]);
+        let none = list_with(Path::new("heldby-no-such-program"), None, limit);
         assert!(matches!(none, Docker::Missing));
     }
 
