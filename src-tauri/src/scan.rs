@@ -1,0 +1,925 @@
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::ffi::OsString;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+use sysinfo::{Pid, Process, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+
+const SHELLS: [&str; 12] = [
+    "sh",
+    "bash",
+    "zsh",
+    "fish",
+    "dash",
+    "ksh",
+    "tcsh",
+    "csh",
+    "nu",
+    "pwsh",
+    "powershell",
+    "cmd",
+];
+const LANGS: [&str; 9] = [
+    "node", "bun", "deno", "python", "ruby", "php", "java", "dotnet", "perl",
+];
+
+// No Debug and no Serialize: env must not reach a log or the screen.
+#[derive(Clone)]
+pub struct Proc {
+    pub pid: u32,
+    pub parent: Option<u32>,
+    pub started: u64,
+    pub name: String,
+    pub exe: Option<PathBuf>,
+    /// Never empty.
+    pub cmd: Vec<OsString>,
+    /// False when the process wrote a title over its command: `cmd` is then only its first part and `env` is empty.
+    pub whole: bool,
+    pub cwd: Option<PathBuf>,
+    pub env: Vec<OsString>,
+    pub mem: u64,
+    pub same_user: bool,
+    pub session: Option<u32>,
+    pub boxed: bool,
+    pub app: bool,
+}
+
+/// One row: a parent and its children that hold the same port, the top one in `proc` and first in `pids`.
+pub struct Raw {
+    pub proc: Proc,
+    pub pids: Vec<u32>,
+    pub ports: Vec<u16>,
+}
+
+pub struct Scan {
+    pub raws: Vec<Raw>,
+    pub procs: HashMap<u32, Proc>,
+    /// What each pid holds itself.
+    pub ports: HashMap<u32, Vec<u16>>,
+    /// Every port with a listener, also when nobody knows whose it is.
+    pub taken: BTreeSet<u16>,
+    /// Runners whose row HeldBy stopped.
+    pub cut: HashSet<u32>,
+    /// What HeldBy started again, and whether it was a dev server.
+    pub mine: HashMap<u32, bool>,
+}
+
+impl Scan {
+    pub fn parent(&self, p: &Proc) -> Option<&Proc> {
+        // Windows gives the pid of a dead parent to a new process, even to a child of `p` in the same second.
+        self.procs
+            .get(&p.parent?)
+            .filter(|m| m.started < p.started || m.started == p.started && m.parent != Some(p.pid))
+    }
+
+    pub fn kids(&self, pid: u32) -> Vec<u32> {
+        let mut kids: Vec<u32> = self
+            .procs
+            .values()
+            .filter(|p| self.parent(p).is_some_and(|m| m.pid == pid))
+            .map(|p| p.pid)
+            .collect();
+        kids.sort_unstable();
+        kids
+    }
+}
+
+#[derive(Debug)]
+pub enum Miss {
+    Late,
+    Failed(String),
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct Fail {
+    pub code: &'static str,
+    pub detail: String,
+    /// Other ports that would stop too.
+    pub ports: Vec<u16>,
+    /// Commands without a port that would stop too.
+    pub also: Vec<String>,
+    /// Send this back to go on. `No` = there is no going on.
+    pub ask: Yes,
+    /// Other warnings of the same row.
+    pub more: Vec<Fail>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, PartialOrd)]
+#[serde(rename_all = "lowercase")]
+pub enum Yes {
+    No,
+    Warned,
+    Force,
+}
+
+fn unread(detail: impl ToString) -> Fail {
+    Fail {
+        code: "scan",
+        detail: detail.to_string(),
+        ports: vec![],
+        also: vec![],
+        ask: Yes::No,
+        more: vec![],
+    }
+}
+
+pub fn scan() -> Result<Scan, Fail> {
+    let held = held()?;
+    let mut taken = taken()?;
+    let procs = procs()?;
+    let mut ports: HashMap<u32, Vec<u16>> = HashMap::new();
+    for (pid, port) in held {
+        taken.insert(port);
+        if procs.contains_key(&pid) {
+            ports.entry(pid).or_default().push(port);
+        }
+    }
+    let mut scan = Scan {
+        raws: vec![],
+        procs,
+        ports,
+        taken,
+        cut: HashSet::new(),
+        mine: HashMap::new(),
+    };
+
+    let mut rows: BTreeMap<u32, BTreeSet<u32>> = BTreeMap::new();
+    for (pid, own) in &scan.ports {
+        let (mut top, mut own) = (&scan.procs[pid], own);
+        while let Some(up) = scan.parent(top) {
+            let Some(theirs) = scan
+                .ports
+                .get(&up.pid)
+                .filter(|theirs| theirs.iter().any(|p| own.contains(p)))
+            else {
+                break;
+            };
+            (top, own) = (up, theirs);
+        }
+        rows.entry(top.pid).or_default().insert(*pid);
+    }
+    scan.raws = rows
+        .into_iter()
+        .map(|(top, all)| Raw {
+            proc: scan.procs[&top].clone(),
+            ports: all
+                .iter()
+                .flat_map(|pid| &scan.ports[pid])
+                .copied()
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .collect(),
+            pids: std::iter::once(top)
+                .chain(all.into_iter().filter(|pid| *pid != top))
+                .collect(),
+        })
+        .collect();
+    Ok(scan)
+}
+
+pub fn listening(pid: u32) -> Result<Vec<u16>, Fail> {
+    Ok(held()?
+        .into_iter()
+        .filter(|(p, _)| *p == pid)
+        .map(|(_, port)| port)
+        .collect())
+}
+
+pub fn holder(port: u16) -> Vec<u32> {
+    held()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|(_, p)| *p == port)
+        .map(|(pid, _)| pid)
+        .collect()
+}
+
+/// Each pid with each port it listens on.
+#[cfg(not(target_os = "linux"))]
+fn held() -> Result<BTreeSet<(u32, u16)>, Fail> {
+    Ok(listeners::get_all()
+        .map_err(unread)?
+        .into_iter()
+        .filter(|l| {
+            l.protocol == listeners::Protocol::TCP && l.state == listeners::SocketState::Listen
+        })
+        .map(|l| (l.process.pid, l.socket.port()))
+        .collect())
+}
+
+/// Each pid with each port it listens on. `listeners` names only one pid for a socket that several share.
+#[cfg(target_os = "linux")]
+fn held() -> Result<BTreeSet<(u32, u16)>, Fail> {
+    let table = proc_net_text()?;
+    let sockets: HashMap<String, u16> = proc_net_rows(&table)
+        .map(|(port, inode)| (format!("socket:[{inode}]"), port))
+        .collect();
+    let mut held = BTreeSet::new();
+    for dir in std::fs::read_dir("/proc").map_err(unread)?.flatten() {
+        let Some(pid) = dir.file_name().to_str().and_then(|n| n.parse().ok()) else {
+            continue;
+        };
+        let Ok(files) = std::fs::read_dir(dir.path().join("fd")) else {
+            continue;
+        };
+        for file in files.flatten() {
+            if let Some(port) = std::fs::read_link(file.path())
+                .ok()
+                .and_then(|to| sockets.get(to.to_str()?))
+            {
+                held.insert((pid, *port));
+            }
+        }
+    }
+    Ok(held)
+}
+
+pub fn taken() -> Result<BTreeSet<u16>, Fail> {
+    #[cfg(target_os = "macos")]
+    return netstat("/usr/sbin/netstat", &["-anv", "-p", "tcp"]).map(|text| netstat_mac(&text));
+    #[cfg(windows)]
+    return netstat("netstat", &["-ano"]).map(|text| netstat_win(&text));
+    #[cfg(target_os = "linux")]
+    return proc_net_text().map(|text| proc_net(&text));
+}
+
+#[cfg(not(target_os = "linux"))]
+fn netstat(program: &str, args: &[&str]) -> Result<String, Fail> {
+    run(Path::new(program), args, Duration::from_secs(5)).map_err(|miss| {
+        unread(match miss {
+            Miss::Late => "netstat did not answer".to_string(),
+            Miss::Failed(e) => e,
+        })
+    })
+}
+
+#[cfg(any(test, target_os = "macos"))]
+fn netstat_mac(text: &str) -> BTreeSet<u16> {
+    let rows = text
+        .lines()
+        .map(|l| l.split_whitespace().collect::<Vec<_>>());
+    rows.filter(|r| r.len() > 5 && r[0].starts_with("tcp") && r[5] == "LISTEN")
+        .filter_map(|r| r[3].rsplit('.').next()?.parse().ok())
+        .collect()
+}
+
+// By the port 0 on the far side, because Windows translates the word LISTENING.
+#[cfg(any(test, windows))]
+fn netstat_win(text: &str) -> BTreeSet<u16> {
+    let rows = text
+        .lines()
+        .map(|l| l.split_whitespace().collect::<Vec<_>>());
+    rows.filter(|r| r.len() > 3 && r[0] == "TCP" && r[2].ends_with(":0"))
+        .filter_map(|r| r[1].rsplit(':').next()?.parse().ok())
+        .collect()
+}
+
+#[cfg(target_os = "linux")]
+fn proc_net_text() -> Result<String, Fail> {
+    let four = std::fs::read_to_string("/proc/net/tcp").map_err(unread)?;
+    match std::fs::read_to_string("/proc/net/tcp6") {
+        Ok(six) => Ok(four + &six),
+        // IPv6 is turned off
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(four),
+        Err(e) => Err(unread(e)),
+    }
+}
+
+/// The port and inode of each listening socket.
+#[cfg(any(test, target_os = "linux"))]
+fn proc_net_rows(text: &str) -> impl Iterator<Item = (u16, &str)> {
+    text.lines().filter_map(|l| {
+        let row: Vec<&str> = l.split_whitespace().collect();
+        let port = u16::from_str_radix(row.get(1)?.rsplit(':').next()?, 16).ok()?;
+        (row.get(3) == Some(&"0A")).then_some((port, *row.get(9)?))
+    })
+}
+
+#[cfg(any(test, target_os = "linux"))]
+fn proc_net(text: &str) -> BTreeSet<u16> {
+    proc_net_rows(text).map(|(port, _)| port).collect()
+}
+
+fn with_system<T>(read: impl FnOnce(&mut System) -> T) -> Result<T, Fail> {
+    // On Windows sysinfo knows a process by its pid only, so a kept one would lend its name and start time to the next owner of the pid.
+    #[cfg(windows)]
+    return Ok(read(&mut System::new().map_err(unread)?));
+    #[cfg(unix)]
+    {
+        use std::sync::{Mutex, OnceLock, PoisonError};
+        static KEPT: OnceLock<Mutex<System>> = OnceLock::new();
+        if KEPT.get().is_none() {
+            let _ = KEPT.set(Mutex::new(System::new().map_err(unread)?));
+        }
+        Ok(read(
+            &mut KEPT
+                .get()
+                .unwrap()
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+        ))
+    }
+}
+
+pub fn alive(pid: u32, started: u64) -> bool {
+    let pid = Pid::from_u32(pid);
+    with_system(|sys| {
+        sys.refresh_processes_specifics(
+            ProcessesToUpdate::Some(&[pid]),
+            true,
+            ProcessRefreshKind::nothing().without_tasks(),
+        );
+        sys.process(pid)
+            .is_some_and(|p| p.start_time() == started && !ended(p))
+    })
+    .unwrap_or(true) // not readable is not proof that it stopped
+}
+
+/// It finished, but the system still lists it.
+fn ended(p: &Process) -> bool {
+    #[cfg(windows)]
+    {
+        use windows::Win32::Foundation::{CloseHandle, ERROR_ACCESS_DENIED, WAIT_TIMEOUT};
+        use windows::Win32::System::Threading::{
+            OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE,
+        };
+        return match unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, p.pid().as_u32()) } {
+            Ok(handle) => unsafe {
+                let ended = WaitForSingleObject(handle, 0) != WAIT_TIMEOUT;
+                let _ = CloseHandle(handle);
+                ended
+            },
+            // refused = it is there, but belongs to an administrator
+            Err(e) => e.code() != ERROR_ACCESS_DENIED.to_hresult(),
+        };
+    }
+    #[cfg(unix)]
+    return p.status() == sysinfo::ProcessStatus::Zombie;
+}
+
+fn procs() -> Result<HashMap<u32, Proc>, Fail> {
+    let is_app = app_check();
+    let kind = ProcessRefreshKind::nothing()
+        .without_tasks()
+        .with_memory()
+        .with_user(UpdateKind::OnlyIfNotSet)
+        .with_cwd(UpdateKind::Always)
+        .with_exe(UpdateKind::Always);
+    #[cfg(windows)]
+    let kind = kind
+        .with_cmd(UpdateKind::Always)
+        .with_environ(UpdateKind::OnlyIfNotSet);
+    let procs: HashMap<u32, Proc> = with_system(|sys| {
+        sys.refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
+        let me = sys
+            .process(Pid::from_u32(std::process::id()))
+            .and_then(|p| p.user_id());
+        sys.processes()
+            .values()
+            .filter(|p| !ended(p))
+            .map(|p| {
+                (
+                    p.pid().as_u32(),
+                    proc(p, me.is_some() && p.user_id() == me, &is_app),
+                )
+            })
+            .collect()
+    })?;
+    if procs.is_empty() {
+        return Err(unread("no processes"));
+    }
+    Ok(procs)
+}
+
+fn proc(p: &Process, same_user: bool, is_app: &impl Fn(u32, &Path) -> bool) -> Proc {
+    let pid = p.pid().as_u32();
+    let exe = exe(p);
+    // sysinfo keeps the old name after an exec
+    let name = exe
+        .as_deref()
+        .and_then(Path::file_name)
+        .unwrap_or(p.name())
+        .to_os_string();
+    let (argv, env) = arguments(p);
+    let argv = if argv.is_empty() && exe.is_none() {
+        vec![name.clone()]
+    } else {
+        argv
+    };
+    let (cmd, whole) = clean(argv, exe.as_deref().unwrap_or(Path::new("")));
+    let kind = stem(&name.to_string_lossy());
+    Proc {
+        pid,
+        parent: p.parent().map(Pid::as_u32),
+        started: p.start_time(),
+        app: !LANGS.contains(&&*kind)
+            && !SHELLS.contains(&&*kind)
+            && is_app(pid, exe.as_deref().unwrap_or(Path::new(&name))),
+        name: name.to_string_lossy().into_owned(),
+        exe,
+        cmd,
+        whole,
+        cwd: cwd(p),
+        env: if whole { env } else { vec![] },
+        mem: p.memory(),
+        same_user,
+        session: if cfg!(unix) {
+            p.session_id().map(Pid::as_u32)
+        } else {
+            None
+        },
+        boxed: cfg!(target_os = "linux")
+            && std::fs::read_to_string(format!("/proc/{pid}/cgroup")).is_ok_and(|c| boxed(&c)),
+    }
+}
+
+/// Runs in a container of docker or podman.
+fn boxed(cgroup: &str) -> bool {
+    cgroup.contains("/docker") || cgroup.contains("libpod")
+}
+
+fn exe(p: &Process) -> Option<PathBuf> {
+    // sysinfo has the path as it was typed, such as ./server
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::unix::ffi::OsStringExt;
+        let mut path = vec![0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
+        let len = unsafe {
+            libc::proc_pidpath(
+                p.pid().as_u32() as i32,
+                path.as_mut_ptr().cast(),
+                path.len() as u32,
+            )
+        };
+        if len > 0 {
+            path.truncate(len as usize);
+            return Some(OsString::from_vec(path).into());
+        }
+    }
+    // sysinfo gives an empty path on Windows when it may not look
+    p.exe()
+        .filter(|e| !e.as_os_str().is_empty())
+        .map(Path::to_path_buf)
+}
+
+fn cwd(p: &Process) -> Option<PathBuf> {
+    let cwd = p.cwd()?;
+    // Linux adds this to the path of a folder that is gone
+    #[cfg(target_os = "linux")]
+    if let Some(real) = cwd
+        .to_str()
+        .and_then(|c| c.strip_suffix(" (deleted)"))
+        .filter(|_| !cwd.exists())
+    {
+        return Some(real.into());
+    }
+    Some(cwd.to_path_buf())
+}
+
+/// The command and the environment. sysinfo skips empty arguments, and on a Mac it then takes the environment for arguments.
+#[cfg(target_os = "macos")]
+fn arguments(p: &Process) -> (Vec<OsString>, Vec<OsString>) {
+    use std::os::unix::ffi::OsStringExt;
+    let mut buf = vec![0u8; 1 << 20]; // kern.argmax, the most a command can be
+    let mut len = buf.len();
+    let mut mib = [
+        libc::CTL_KERN,
+        libc::KERN_PROCARGS2,
+        p.pid().as_u32() as i32,
+    ];
+    let failed = unsafe {
+        libc::sysctl(
+            mib.as_mut_ptr(),
+            3,
+            buf.as_mut_ptr().cast(),
+            &mut len,
+            std::ptr::null_mut(),
+            0,
+        )
+    } != 0;
+    if failed || len < 4 {
+        return Default::default();
+    }
+    // argc, the path that was run, zeros, then argc arguments, then the environment
+    let argc = i32::from_ne_bytes([buf[0], buf[1], buf[2], buf[3]]);
+    let rest = &buf[4..len];
+    let path = rest.iter().position(|b| *b == 0).unwrap_or(rest.len());
+    let zeros = rest[path..].iter().take_while(|b| **b == 0).count();
+    let mut parts = rest[path + zeros..]
+        .split(|b| *b == 0)
+        .map(|part| OsString::from_vec(part.to_vec()));
+    let argv = parts.by_ref().take(argc.max(0) as usize).collect();
+    (argv, parts.take_while(|part| !part.is_empty()).collect())
+}
+
+#[cfg(target_os = "linux")]
+fn arguments(p: &Process) -> (Vec<OsString>, Vec<OsString>) {
+    use std::os::unix::ffi::OsStringExt;
+    let read = |file: &str| {
+        let mut text = std::fs::read(format!("/proc/{}/{file}", p.pid())).unwrap_or_default();
+        if text.last() == Some(&0) {
+            text.pop();
+        } else if text.is_empty() {
+            return vec![];
+        }
+        text.split(|b| *b == 0)
+            .map(|part| OsString::from_vec(part.to_vec()))
+            .collect()
+    };
+    (read("cmdline"), read("environ"))
+}
+
+#[cfg(windows)]
+fn arguments(p: &Process) -> (Vec<OsString>, Vec<OsString>) {
+    (p.cmd().to_vec(), p.environ().to_vec())
+}
+
+/// The command and whether it is still the one that was run. A process may write a title over it, and then the environment can follow.
+fn clean(mut argv: Vec<OsString>, exe: &Path) -> (Vec<OsString>, bool) {
+    let Some(first) = argv
+        .first()
+        .filter(|a| !a.is_empty())
+        .map(|a| a.to_string_lossy().into_owned())
+    else {
+        return (
+            vec![exe.file_name().unwrap_or(exe.as_os_str()).into()],
+            false,
+        );
+    };
+    let path = Path::new(&first);
+    let (ran, real) = (stem(&first), stem(&exe.to_string_lossy()));
+    // such as `nginx: master process /usr/sbin/nginx`
+    let title = first
+        .rfind(['/', '\\'])
+        .is_some_and(|end| first[..end].contains(' '));
+    let whole = !title
+        && !ran.is_empty()
+        && (ran == real || SHELLS.contains(&&*ran) && SHELLS.contains(&&*real))
+        || exe.ends_with(path.strip_prefix(".").unwrap_or(path))
+        || path.is_absolute() && path.is_file();
+    if !whole {
+        argv.truncate(1);
+    }
+    (argv, whole)
+}
+
+/// `-zsh`, `Node.EXE` and `/usr/bin/python3.12` are zsh, node and python.
+fn stem(path: &str) -> String {
+    let name = path
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or_default()
+        .to_lowercase();
+    let name = name.trim_start_matches('-').trim_end_matches(".exe");
+    let short = name.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
+    if short.is_empty() { name } else { short }.to_string()
+}
+
+#[cfg(target_os = "macos")]
+fn app_check() -> impl Fn(u32, &Path) -> bool {
+    |_, exe| exe.to_string_lossy().contains(".app/Contents/")
+}
+
+/// Programs that a .desktop file opens, by name or by the folder they live in.
+#[cfg(target_os = "linux")]
+fn app_check() -> impl Fn(u32, &Path) -> bool {
+    let list = |key: &str, or: &str| {
+        std::env::split_paths(
+            &std::env::var_os(key)
+                .filter(|v| !v.is_empty())
+                .unwrap_or(or.into()),
+        )
+        .collect::<Vec<_>>()
+    };
+    let home = std::env::var("HOME").unwrap_or_default();
+    let bins = list("PATH", "/usr/bin:/bin");
+    let (mut names, mut folders) = (HashSet::new(), HashSet::new());
+    for data in [
+        list("XDG_DATA_HOME", &format!("{home}/.local/share")),
+        list("XDG_DATA_DIRS", "/usr/local/share:/usr/share"),
+    ]
+    .concat()
+    {
+        for file in std::fs::read_dir(data.join("applications"))
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            if file.path().extension().is_none_or(|e| e != "desktop") {
+                continue;
+            }
+            let text = std::fs::read_to_string(file.path()).unwrap_or_default();
+            let Some(program) = launches(&text) else {
+                continue;
+            };
+            names.insert(stem(program));
+            // a start script often sits next to the real program: google-chrome and chrome
+            let real = bins
+                .iter()
+                .find_map(|bin| bin.join(program).canonicalize().ok());
+            folders.extend(
+                real.and_then(|r| r.parent().map(Path::to_path_buf))
+                    .filter(|f| !f.ends_with("bin") && !f.ends_with("games")),
+            );
+        }
+    }
+    move |_, exe| {
+        names.contains(&stem(&exe.to_string_lossy()))
+            || exe.parent().is_some_and(|f| folders.contains(f))
+    }
+}
+
+/// The program that a .desktop file runs in a window of its own.
+#[cfg(any(test, target_os = "linux"))]
+fn launches(text: &str) -> Option<&str> {
+    let main = text.split("\n[").next()?;
+    if main.lines().any(|l| l == "Terminal=true") {
+        return None;
+    }
+    let exec = main.lines().find_map(|l| l.strip_prefix("Exec="))?;
+    match exec.strip_prefix('"') {
+        Some(quoted) => quoted.split('"').next(),
+        None => exec
+            .split_whitespace()
+            .find(|word| *word != "env" && !word.contains('=')),
+    }
+}
+
+#[cfg(windows)]
+fn app_check() -> impl Fn(u32, &Path) -> bool {
+    use windows::core::BOOL;
+    use windows::Win32::Foundation::{HWND, LPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetClassNameW, GetWindowThreadProcessId, IsWindowVisible,
+    };
+    unsafe extern "system" fn see(window: HWND, pids: LPARAM) -> BOOL {
+        let mut class = [0u16; 64];
+        let len = GetClassNameW(window, &mut class) as usize;
+        // a console window says it belongs to the program that runs in it
+        if IsWindowVisible(window).as_bool()
+            && String::from_utf16_lossy(&class[..len]) != "ConsoleWindowClass"
+        {
+            let mut pid = 0;
+            GetWindowThreadProcessId(window, Some(&mut pid));
+            (*(pids.0 as *mut HashSet<u32>)).insert(pid);
+        }
+        true.into()
+    }
+    let mut pids: HashSet<u32> = HashSet::new();
+    let _ = unsafe { EnumWindows(Some(see), LPARAM(&mut pids as *mut _ as isize)) };
+    move |pid, _| pids.contains(&pid)
+}
+
+/// The only way HeldBy runs another program.
+pub fn run(program: &Path, args: &[&str], limit: Duration) -> Result<String, Miss> {
+    let end = Instant::now() + limit;
+    let left = || end.saturating_duration_since(Instant::now());
+    let mut command = Command::new(program);
+    command
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000); // CREATE_NO_WINDOW
+    let mut child = command.spawn().map_err(|e| Miss::Failed(e.to_string()))?;
+    let out = read_all(child.stdout.take().unwrap());
+    let err = read_all(child.stderr.take().unwrap());
+    // Not a join: something the program left behind can keep the pipe open.
+    if let (Ok(out), Ok(err)) = (out.recv_timeout(left()), err.recv_timeout(left())) {
+        while !left().is_zero() {
+            match child.try_wait() {
+                Ok(Some(status)) => {
+                    return if status.success() {
+                        Ok(out)
+                    } else {
+                        Err(Miss::Failed(err))
+                    }
+                }
+                _ => std::thread::sleep(Duration::from_millis(5)),
+            }
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    Err(Miss::Late)
+}
+
+fn read_all(mut pipe: impl Read + Send + 'static) -> mpsc::Receiver<String> {
+    let (send, receive) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut bytes = vec![];
+        let _ = pipe.read_to_end(&mut bytes);
+        let _ = send.send(String::from_utf8_lossy(&bytes).into_owned());
+    });
+    receive
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cleaned(argv: &[&str], exe: &str) -> (Vec<String>, bool) {
+        let (cmd, whole) = clean(argv.iter().map(OsString::from).collect(), Path::new(exe));
+        (
+            cmd.into_iter().map(|a| a.into_string().unwrap()).collect(),
+            whole,
+        )
+    }
+
+    #[test]
+    fn netstat_on_a_mac() {
+        let text = "Active Internet connections (including servers)
+Proto Recv-Q Send-Q  Local Address          Foreign Address        (state)      rxbytes      txbytes
+tcp4       0      0  *.22                   *.*                    LISTEN             0            0
+tcp6       0      0  ::1.7000               *.*                    LISTEN             0            0
+tcp4       0      0  192.0.2.5.50123        192.0.2.9.443          ESTABLISHED     9000          800
+";
+        assert_eq!(netstat_mac(text), BTreeSet::from([22, 7000]));
+    }
+
+    #[test]
+    fn netstat_on_windows_in_any_language() {
+        let text = "
+Aktive Verbindungen
+
+  Proto  Lokale Adresse         Remoteadresse          Status           PID
+  TCP    0.0.0.0:135            0.0.0.0:0              ABHÖREN         1148
+  TCP    [::]:3000              [::]:0                 ABHÖREN         4711
+  TCP    192.0.2.5:50123        192.0.2.9:443          HERGESTELLT     5000
+  UDP    0.0.0.0:5353           *:*                                    2000
+";
+        assert_eq!(netstat_win(text), BTreeSet::from([135, 3000]));
+    }
+
+    #[test]
+    fn proc_net_table() {
+        let text = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode
+   0: 00000000:1538 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 4242 1 0000000000000000 100 0 0 10 0
+   1: 0100007F:C350 0100007F:1538 01 00000000:00000000 00:00000000 00000000  1000        0 4243 1 0000000000000000 20 4 30 10 -1
+   2: 00000000000000000000000001000000:0BB8 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 4244 1 0000000000000000 100 0 0 10 0
+";
+        assert_eq!(proc_net(text), BTreeSet::from([5432, 3000]));
+    }
+
+    #[test]
+    fn a_command_that_was_written_over_is_cut() {
+        assert_eq!(
+            cleaned(&["npm run dev", "HOME=/x"], "/x/bin/node"),
+            (vec!["npm run dev".into()], false)
+        );
+        assert_eq!(
+            cleaned(&[], "/sbin/launchd"),
+            (vec!["launchd".into()], false)
+        );
+        assert_eq!(
+            cleaned(&["", "HOME=/x"], "/x/bin/node"),
+            (vec!["node".into()], false)
+        );
+        let title = "nginx: master process /usr/sbin/nginx";
+        assert_eq!(
+            cleaned(&[title, "HOME=/x"], "/usr/sbin/nginx"),
+            (vec![title.into()], false)
+        );
+        // nothing is known about the file, so nothing proves the command
+        assert_eq!(cleaned(&["node", "x"], ""), (vec!["node".into()], false));
+    }
+
+    #[test]
+    fn a_whole_command_is_kept() {
+        for (argv, exe) in [
+            (&["python3", "-m", "http.server"][..], "/usr/bin/python3.12"),
+            (&["node", "serve.mjs"], "C:\\x\\Node.EXE"),
+            (&["-zsh"], "/bin/zsh"),
+            (&["sh", "-c", "next dev"], "/bin/dash"),
+            (&["./my app/server", "x"], "/srv/my app/server"),
+            (&["2.1.358"], "/x/versions/2.1.358"),
+        ] {
+            assert_eq!(
+                cleaned(argv, exe),
+                (argv.iter().map(|a| a.to_string()).collect(), true)
+            );
+        }
+        let real = std::env::current_exe().unwrap();
+        assert!(cleaned(&[real.to_str().unwrap(), "x"], "/other/name").1);
+    }
+
+    #[test]
+    fn containers_by_cgroup() {
+        assert!(boxed("0::/system.slice/docker-0123abcd.scope\n"));
+        assert!(boxed("12:pids:/docker/0123abcd\n"));
+        assert!(boxed(
+            "0::/user.slice/user-1000.slice/libpod-0123abcd.scope\n"
+        ));
+        assert!(!boxed("0::/user.slice/user-1000.slice/session-2.scope\n"));
+    }
+
+    #[test]
+    fn desktop_files() {
+        assert_eq!(
+            launches(
+                "[Desktop Entry]\nExec=/opt/editor/editor %F\n[Desktop Action new]\nExec=other\n"
+            ),
+            Some("/opt/editor/editor")
+        );
+        assert_eq!(
+            launches("[Desktop Entry]\nExec=\"/opt/my app/run\" %U\n"),
+            Some("/opt/my app/run")
+        );
+        assert_eq!(
+            launches("[Desktop Entry]\nExec=env A=1 /snap/bin/browser %u\n"),
+            Some("/snap/bin/browser")
+        );
+        assert_eq!(
+            launches("[Desktop Entry]\nExec=monitor\nTerminal=true\n"),
+            None
+        );
+    }
+
+    #[test]
+    fn run_reads_while_it_waits() {
+        let node = |code: &str, limit| {
+            run(
+                Path::new("node"),
+                &["-e", code],
+                Duration::from_millis(limit),
+            )
+        };
+        assert_eq!(
+            node("process.stdout.write('x'.repeat(200000))", 5000)
+                .unwrap()
+                .len(),
+            200_000
+        );
+        assert_eq!(
+            node(
+                "process.stderr.write('x'.repeat(200000)); process.stdout.write('ok')",
+                5000
+            )
+            .unwrap(),
+            "ok"
+        );
+        assert!(
+            matches!(node("console.error('no such thing'); process.exit(3)", 5000), Err(Miss::Failed(e)) if e.contains("no such thing"))
+        );
+        let start = Instant::now();
+        assert!(matches!(
+            node("setInterval(() => {}, 1000)", 300),
+            Err(Miss::Late)
+        ));
+        assert!(start.elapsed() < Duration::from_secs(3));
+        assert!(matches!(
+            run(
+                Path::new("heldby-no-such-program"),
+                &[],
+                Duration::from_secs(1)
+            ),
+            Err(Miss::Failed(_))
+        ));
+    }
+
+    #[test]
+    fn a_parent_is_older_than_its_child() {
+        let proc = |pid, parent, started| Proc {
+            pid,
+            parent,
+            started,
+            name: "x".into(),
+            exe: None,
+            cmd: vec!["x".into()],
+            whole: false,
+            cwd: None,
+            env: vec![],
+            mem: 0,
+            same_user: true,
+            session: None,
+            boxed: false,
+            app: false,
+        };
+        let scan = |procs: Vec<Proc>| Scan {
+            raws: vec![],
+            procs: procs.into_iter().map(|p| (p.pid, p)).collect(),
+            ports: HashMap::new(),
+            taken: BTreeSet::new(),
+            cut: HashSet::new(),
+            mine: HashMap::new(),
+        };
+        let s = scan(vec![
+            proc(1, None, 5),
+            proc(3, Some(1), 5),
+            proc(2, Some(1), 9),
+            proc(4, Some(1), 4),
+            proc(5, Some(77), 9),
+        ]);
+        assert_eq!(s.kids(1), [2, 3]);
+        assert_eq!(s.parent(&s.procs[&2]).map(|p| p.pid), Some(1));
+        assert!(s.parent(&s.procs[&4]).is_none());
+        assert!(s.parent(&s.procs[&5]).is_none());
+        // Windows gave the pid of a dead parent to its grandchild within one second
+        let s = scan(vec![proc(1, Some(2), 5), proc(2, Some(1), 5)]);
+        assert!(s.parent(&s.procs[&1]).is_none() && s.parent(&s.procs[&2]).is_none());
+    }
+}
