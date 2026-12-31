@@ -1,8 +1,9 @@
 const plain = (word: string) => word.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&')
 
-/** Where in the text a word is: at its start 0, at the start of another one 1, inside one 2, not at all 9. */
+/** Where in the text a word is: at its start 0, at the start of another one 1, inside one 2, not at all 9.
+ * After a Thai leading vowel it is not there: ปิด (close) is not in เปิด (open). */
 export const spot = (text: string, word: string) =>
-  text.startsWith(word) ? 0 : !text.includes(word) ? 9 : new RegExp(`[^\\p{L}\\p{M}\\p{N}]${plain(word)}`, 'u').test(text) ? 1 : 2
+  text.startsWith(word) ? 0 : !new RegExp(`(?<![เ-ไ])${plain(word)}`).test(text) ? 9 : new RegExp(`[^\\p{L}\\p{M}\\p{N}]${plain(word)}`, 'u').test(text) ? 1 : 2
 
 /** What has every word of the question in it, the best first. `label` counts more than what is said in `also`. On a tie the lower `rank` wins. */
 export function find<T extends { label: string; also: string }>(all: T[], question: string, rank: (it: T) => number = () => 0): T[] {

@@ -19,7 +19,8 @@ export type Pane = keyof typeof PANES
 
 type Do = 'show' | 'stop' | 'start' | 'open' | 'copy' | 'stopAll' | 'theme' | 'rename' | Pane
 /** `id` is that of a row, and for `stopAll` and `rename` the group of a project. */
-export type Way = { label: string; also: string; kind: string; art?: Art; act: { do: Do; id?: string } }
+/** `port` is the one that `label` names, of the `ports` of the row. */
+export type Way = { label: string; also: string; kind: string; art?: Art; port?: number; ports?: number[]; act: { do: Do; id?: string } }
 
 export const isPane = (what: Do): what is Pane => what in PANES
 
@@ -61,7 +62,7 @@ export function ways(entries: Entry[], text: (key: Text, values?: Record<string,
       ] as const
     )
       .filter(([what]) => may(what, e))
-      .map(([what, key]) => way({ do: what, id: e.id }, key, { name: e.ports[0] }, named(e), `${ALSO[what] ?? ''} ${about(e)}`)),
+      .map(([what, key]) => ({ ...way({ do: what, id: e.id }, key, { name: e.ports[0] }, named(e), `${ALSO[what] ?? ''} ${about(e)}`), port: e.ports[0], ports: e.ports })),
   )
   const projects = [...new Set(entries.filter((e) => !tucked(e) && e.group !== 'apps').map((e) => e.group))].flatMap((group) => {
     const its = entries.filter((e) => e.group === group && !tucked(e))
@@ -71,7 +72,7 @@ export function ways(entries: Entry[], text: (key: Text, values?: Record<string,
     return [
       { act: { do: 'show' as const, id }, label: name, kind: text('Project'), also: folder },
       ...(stop.length > 1
-        ? [way({ do: 'stopAll', id: group }, 'Stop all {n} of {name}', { n: stop.length, name }, stop.map((e) => e.ports[0]).join(', '), folder)]
+        ? [way({ do: 'stopAll', id: group }, 'Stop all {n} of {name}', { n: stop.length, name }, stop.map((e) => e.ports[0]).join(', '), `${ALSO.stopAll} ${folder}`)]
         : []),
       way({ do: 'rename', id: group }, 'Rename {name}', { name }, text('Project'), folder),
     ]
@@ -86,12 +87,12 @@ export function ways(entries: Entry[], text: (key: Text, values?: Record<string,
 }
 
 /** Other words for a command. */
-const ALSO: Partial<Record<Do, string>> = { start: 'เปิดใหม่', open: 'browser เบราว์เซอร์ บราวเซอร์' }
+const ALSO: Partial<Record<Do, string>> = { stop: 'ปิด kill', stopAll: 'kill all ปิดทั้ง ปิด ทั้ง', start: 'เปิดใหม่', open: 'browser เบราว์เซอร์ บราวเซอร์' }
 
 /** What has to be typed, in whole words, before a command that changes something is chosen. */
 const WHOLE = {
-  stop: [['stop'], ['หยุด']],
-  stopAll: [['stop', 'all'], ['หยุดทั้ง'], ['หยุด', 'ทั้ง']],
+  stop: [['stop'], ['หยุด'], ['ปิด'], ['kill']],
+  stopAll: [['stop', 'all'], ['หยุดทั้ง'], ['หยุด', 'ทั้ง'], ['kill', 'all'], ['ปิดทั้ง'], ['ปิด', 'ทั้ง']],
   start: [['start'], ['เปิดใหม่'], ['เปิด', 'ใหม่']],
 }
 const split = (q: string) => q.toLowerCase().split(/\s+/).filter(Boolean)
@@ -102,11 +103,18 @@ export function search<T extends Way>(all: T[], entries: Entry[], q: string): T[
   const words = split(q)
   const command = Object.keys(WHOLE).some((what) => asked(what as keyof typeof WHOLE, words))
   const found = find(all, q, command ? undefined : (way) => +(way.act.do !== 'show'))
-  if (words.length !== 1 || !isPort(words[0])) return found
+  if (words.length !== 1 || !isPort(words[0])) return found.map((way) => naming(way, words))
   // A port alone: the row that holds it comes first, also before a project of that name.
   const held = new Set(holders(entries, +words[0]).map((e) => e.id))
   const holds = ({ act }: Way) => +(act.do === 'show' && held.has(act.id!))
-  return found.sort((a, b) => holds(b) - holds(a))
+  return found.sort((a, b) => holds(b) - holds(a)).map((way) => naming(way, words))
+}
+
+/** A stop, start or open names the number that was typed when its row holds it, not only the first one. */
+function naming<T extends Way>(way: T, words: string[]): T {
+  if (way.act.do === 'copy') return way
+  const typed = words.find((word) => way.ports?.some((port) => `${port}` === word))
+  return typed ? { ...way, port: +typed, label: way.label.replace(`${way.port}`, typed) } : way
 }
 
 /** Every project, as a row that `pick` can weigh. */

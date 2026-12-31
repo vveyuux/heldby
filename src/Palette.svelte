@@ -70,13 +70,13 @@
   }
 
   /** The list is old by now, so the row is looked up again. What cannot be done to it any more is not done. */
-  function act({ act: { do: what, id } }: Way, from: Element) {
+  function act({ act: { do: what, id }, port }: Way, from: Element) {
     if (what === 'theme') spread(() => (look.theme = isDark() ? 'light' : 'dark'), from)
     close()
     const now = desk.all.flatMap((e) => [e, ...e.many])
     const row = now.find((e) => e.id === id)
     /** It still holds the port that stood in the list. */
-    const holds = (e: Entry) => e.ports.includes(faces.get(e.id)!.ports[0])
+    const holds = (e: Entry) => e.ports.includes(port ?? faces.get(e.id)!.ports[0])
     if (isPane(what)) panes[what]!()
     else if (what === 'show') onshow(id!)
     else if (what === 'rename') {
@@ -87,15 +87,15 @@
       const stop = now.filter((e) => ids.has(e.id) && may('stop', e) && holds(e))
       if (stop.length) void desk.halt(stop)
     } else if (!row || !may(what, row) || !holds(row)) return
-    else if (what === 'open' || what === 'copy') void follow(what, row)
+    else if (what === 'open' || what === 'copy') void follow(what, row, port!)
     else {
       onshow(row.id) // what it says about a stop or a start stands in the row
-      void (what === 'stop' ? desk.halt([row]) : desk.run(row))
+      void (what === 'stop' ? desk.halt([row], { port }) : desk.run(row))
     }
   }
 
-  async function follow(what: 'open' | 'copy', row: Entry) {
-    const link = `http://localhost:${row.ports[0]}`
+  async function follow(what: 'open' | 'copy', row: Entry, port: number) {
+    const link = `http://localhost:${port}`
     if (what === 'open') await openUrl(link).catch(() => desk.say(() => t("The browser didn't open. Copy the link instead.")))
     else {
       const { copied } = await copy(row.id, link)

@@ -166,10 +166,32 @@ test('no beginning of a question stops before the stop word is whole', () => {
     at(4173, 'my-blog', 'blog'), at(4175, 'my-blog', 'blog'), at(5173, 'landing', 'landing'), at(52154, 'Claude Code'),
   ]
   const typed = ['stop shop-web', 'หยุด shop-web', 'stop all shop', ...mock.flatMap((e) => [`${e.ports[0]}`, e.name])]
-  const whole = /(^| )(stop|หยุด|หยุดทั้ง)( |$)/
+  const whole = /(^| )(stop|หยุด|หยุดทั้ง|kill|ปิด|ปิดทั้ง)( |$)/
   for (const state of states) {
     const rows = [{ ...mock[0], ...state }, ...mock.slice(1)]
     for (const full of typed) for (let n = 1; n <= full.length; n++) if (!whole.test(full.slice(0, n))) nothing(rows, full.slice(0, n))
   }
   stops(mock, mock[0].id, 'stop shop-web', 'หยุด shop-web')
+})
+
+test('ปิด and kill ask for a stop, and never for what opens', () => {
+  for (const o of states) {
+    const rows = [{ ...web, ...o }, api]
+    for (const q of ['ปิด 3000', 'kill 3000', 'ปิด web']) for (const text of [en, thai]) assert.ok(!search(rows, q, text).some((w) => ['open', 'start'].includes(w.act.do)), q)
+  }
+  stops([web, api], web.id, 'ปิด 3000', 'kill 3000', 'ปิด web', 'kill web')
+  for (const q of ['ปิดทั้ง shop', 'ปิด ทั้ง shop', 'kill all shop']) both([web, api], q, (act) => assert.deepEqual(act, { do: 'stopAll', id: web.group }, q))
+  nothing([web, api], 'ปิ 3000', 'kil 3000', 'ปิด 30', 'ปิด shop', 'ปิด')
+  for (const q of ['เปิด 3000', 'open 3000']) assert.equal(first([web, api], q).do, 'open', q)
+})
+
+test('a command names the number that was typed when the row holds it', () => {
+  const label = (q, text = en, rows = [web, api]) => search(rows, q, text)[0].label
+  assert.equal(label('stop 8443'), 'Stop 8443')
+  assert.equal(label('หยุด 8443', thai), 'หยุด 8443')
+  assert.equal(label('open 8443'), 'Open 8443')
+  assert.equal(label('start 8443', en, [{ ...api, state: 'Stopped' }]), 'Start 8443 again')
+  assert.equal(label('stop 8080'), 'Stop 8080')
+  assert.equal(label('stop 844'), 'Stop 8080')
+  assert.deepEqual(first([web, api], 'stop 8443'), { do: 'stop', id: api.id })
 })

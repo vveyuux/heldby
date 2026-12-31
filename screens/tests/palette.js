@@ -170,6 +170,17 @@ if (screen === 'popover') {
   ok('nor is it among those of Stop all', String(last('stop_many')?.ids) === String([db, cache, api].map((e) => e.id)), last('stop_many'))
   await put(eight)
 
+  // The number that was typed is the one that is named.
+  await ask(said('Open {name}', { name: 8443 }))
+  ok('open names the second port', picked() === said('Open {name}', { name: 8443 }), picked())
+  await enter()
+  ok('and opens it', last('plugin:opener|open_url')?.url === 'http://localhost:8443', R.calls.slice(-3))
+  await ask(stop(8443))
+  ok('stop names it too', picked() === stop(8443) && $('small', chosen()).textContent === 'shop-api', picked())
+  await enter()
+  ok('and stops that row', last('stop')?.id === api.id, R.calls.slice(-3))
+  await put(eight)
+
   // Stop all takes those of the moment it was opened.
   await ask(`${said('Stop all {n} of {name}', { n: 4, name: 'shop' })}`.replace(/\d /, ''))
   await type(__language === 'th' ? 'หยุด ทั้ง shop' : 'stop all shop')
