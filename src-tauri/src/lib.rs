@@ -238,8 +238,8 @@ fn hide(app: AppHandle) {
 }
 
 #[tauri::command]
-fn ready(app: AppHandle) {
-    panel::ready(&app);
+fn ready(window: tauri::WebviewWindow) {
+    panel::ready(window.app_handle(), window.label());
 }
 
 #[tauri::command]
@@ -251,7 +251,7 @@ pub fn run() {
     let builder = tauri::Builder::default()
         // The first plugin, so a second start ends before it makes anything.
         .plugin(tauri_plugin_single_instance::init(|app, args, _| {
-            if !args.iter().any(|a| a == panel::HIDDEN) {
+            if !panel::hidden(args) {
                 panel::toggle(app, None);
             }
         }));

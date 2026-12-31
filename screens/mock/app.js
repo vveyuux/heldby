@@ -99,9 +99,9 @@
     set_settings: ({ change }) => ((settings = { ...settings, ...change }), emit('settings', structuredClone(settings)), settings),
     set_icon: ({ shows }) => answers.set_settings({ change: { icon: shows } }),
     keys: () => ({ works: true, command: null }),
-    // The first start opens the small screen as soon as the page listens.
+    // A start by hand opens the small screen as soon as the pages listen.
     fit: ({ height }) => ((wish = height), resize()),
-    ready: () => emit('shown', Date.now()),
+    ready: () => late && emit('shown', Date.now()),
     icon: ({ slug }) => icons[slug] ?? null,
     app_icon: () => picture,
     credits: () => window.__credits,

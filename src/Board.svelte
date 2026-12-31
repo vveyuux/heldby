@@ -3,7 +3,7 @@
   import type { Attachment } from 'svelte/attachments'
   import { prefersReducedMotion, Tween } from 'svelte/motion'
   import { version } from '../package.json'
-  import { onHidden, onShow, onShown, openBoard, quit, rename, type Entry, type Snapshot } from './api.ts'
+  import { onHidden, onShow, onShown, openBoard, quit, ready, rename, type Entry, type Snapshot } from './api.ts'
   import Appearance from './Appearance.svelte'
   import Changes from './Changes.svelte'
   import { colours } from './colours.svelte.ts'
@@ -282,7 +282,7 @@
     })
     if (changed()) await openBoard()
   }
-  listen().catch(quiet)
+  void listen().catch(quiet).then(ready).catch(quiet)
 
   /** The Latin letter on a key, also when the keyboard writes Thai. */
   const letter = ({ key, code }: KeyboardEvent) => (/^[a-z]$/i.test(key) ? key : code.startsWith('Key') ? code[3] : '').toLowerCase()

@@ -150,15 +150,6 @@ impl Store {
         }
     }
 
-    /// True once: makes the file that tells the next start it is not the first.
-    pub fn first(&self) -> bool {
-        let first = self.file.has_root() && !self.file.exists();
-        if first {
-            let _ = logs::save(&self.file, "{}").inspect_err(|e| eprintln!("settings: {e}"));
-        }
-        first
-    }
-
     /// `system` makes the computer follow, from the first to the second. When one of the two fails, all is as before.
     pub fn set(
         &mut self,
@@ -223,10 +214,9 @@ mod tests {
     #[test]
     fn it_opens_with_whatever_is_in_the_file() {
         let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("new folder/settings.json");
+        let file = dir.path().join("settings.json");
         let store = Store::open(file.clone());
-        assert!(!file.exists() && store.first() && file.exists() && !store.first());
-        assert_eq!(store.now, Settings::default());
+        assert!(store.now == Settings::default() && !file.exists());
         let mine = Settings {
             sound: false,
             tint: "Rose".into(),
@@ -252,13 +242,9 @@ mod tests {
         ] {
             std::fs::write(&file, text).unwrap();
             let store = Store::open(file.clone());
-            assert!(!store.first());
             assert_eq!(store.now, want, "{text}");
             assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
         }
-        // no folder: nothing lands in the one that HeldBy runs in, and it is not the first start every time
-        let store = Store::open("settings.json".into());
-        assert!(!store.first() && !std::path::Path::new("settings.json").exists());
     }
 
     #[test]

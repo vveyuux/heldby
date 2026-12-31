@@ -30,7 +30,7 @@ All tests passed on macOS, Windows and Ubuntu 22.04 in the CI run of commit 94ae
 
 Seen on macOS, by starting the built app and reading its windows:
 
-- The first start opens the small screen, writes `settings.json` and keeps running. A later start opens nothing.
+- The first start opens the small screen and keeps running. A later start opened nothing then. Since 2027-01-01 every start by hand opens the small screen: not tried yet.
 - Starting the app again closes the small screen when it is open and opens it when it is closed.
 - `--hidden` opens nothing, also on a first start.
 

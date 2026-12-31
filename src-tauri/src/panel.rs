@@ -1,8 +1,8 @@
-use crate::scan::{self, Fail};
+use crate::scan::Fail;
 use crate::settings::{Settings, Store};
 use crate::watch::{clock, Snapshot, View};
 use crate::{logs, update, WATCH};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex, Once};
 use std::time::{Duration, Instant};
@@ -28,10 +28,10 @@ static HEIGHT: Mutex<Option<f64>> = Mutex::new(None);
 static PLACE: Mutex<Option<Place>> = Mutex::new(None);
 /// When the small screen last closed because it lost the focus.
 static LEFT: Mutex<Option<Instant>> = Mutex::new(None);
-/// The page listens for `shown`.
-static READY: AtomicBool = AtomicBool::new(false);
-/// The start opens the small screen as soon as the page is ready.
-static WAITING: AtomicBool = AtomicBool::new(false);
+static START: Mutex<Start> = Mutex::new(Start {
+    by_hand: false,
+    ready: [false; 2],
+});
 /// `watch` runs.
 static WATCHING: AtomicBool = AtomicBool::new(false);
 /// The page got `shown` and no `hidden` yet.
@@ -62,6 +62,21 @@ mod mac {
                 hides_on_deactivate: false
             }
         }
+    }
+}
+
+/// Someone who starts HeldBy sees the small screen. Only the start with the computer opens nothing.
+struct Start {
+    /// The small screen still has to open.
+    by_hand: bool,
+    /// The pages that listen: the small screen, for `shown`, and the big window. That one opens by itself after an update, and then the small one stays away.
+    ready: [bool; 2],
+}
+
+impl Start {
+    /// Is it time to open the small screen? Yes only once. Windows can run the pages while it still makes the windows, so this is asked after every step.
+    fn opens(&mut self) -> bool {
+        self.ready == [true; 2] && std::mem::take(&mut self.by_hand)
     }
 }
 
@@ -134,26 +149,32 @@ pub fn init(app: &AppHandle, store: &mut Store) -> tauri::Result<()> {
     #[cfg(not(feature = "budget"))]
     let _ = bind(app, None, &store.now.shortcut);
 
-    let icon = tray(app).inspect_err(|e| eprintln!("tray: {e}")).is_ok();
+    let _ = tray(app).inspect_err(|e| eprintln!("tray: {e}"));
     match icons(app) {
         Some((big, small)) => dress(app, big, small),
         // then it shows the one it was made with
         None => store.now.icon = Settings::default().face(),
     }
-    if !std::env::args().any(|a| a == HIDDEN) && (store.first() || !icon || !shown_by_desktop()) {
-        WAITING.store(true, Ordering::Relaxed);
-        // Windows can run the page while it still makes the windows, before this line.
-        if READY.load(Ordering::Relaxed) {
-            ready(app);
-        }
-    }
+    begin(app, |start| start.by_hand = !hidden(std::env::args()));
     Ok(())
 }
 
-/// The page calls this once it listens, so the first `shown` is not lost.
-pub fn ready(app: &AppHandle) {
-    READY.store(true, Ordering::Relaxed);
-    if WAITING.swap(false, Ordering::Relaxed) {
+/// Is this the start with the computer?
+pub fn hidden(args: impl IntoIterator<Item = String>) -> bool {
+    args.into_iter().any(|arg| arg == HIDDEN)
+}
+
+/// A page calls this once it listens, so the first `shown` is not lost, and the big window after it has opened itself.
+pub fn ready(app: &AppHandle, page: &str) {
+    begin(app, |start| start.ready[(page == "board") as usize] = true);
+}
+
+fn begin(app: &AppHandle, step: impl FnOnce(&mut Start)) {
+    let mut start = START.lock().unwrap();
+    step(&mut start);
+    let opens = start.opens();
+    drop(start);
+    if opens {
         show(app, None);
     }
 }
@@ -525,24 +546,6 @@ pub fn back(app: &AppHandle) {
     open_board(app, None);
 }
 
-/// Linux makes a tray icon without an error even when the desktop has no place for it.
-fn shown_by_desktop() -> bool {
-    !cfg!(target_os = "linux")
-        || scan::run(
-            Path::new("busctl"),
-            &[
-                "--user",
-                "get-property",
-                "org.kde.StatusNotifierWatcher",
-                "/StatusNotifierWatcher",
-                "org.kde.StatusNotifierWatcher",
-                "IsStatusNotifierHostRegistered",
-            ],
-            Duration::from_secs(1),
-        )
-        .is_ok_and(|out| out.trim() == "b true")
-}
-
 /// Opens the small screen, or closes it when it is open.
 pub fn toggle(app: &AppHandle, anchor: Option<Rect>) {
     #[cfg(all(feature = "budget", target_os = "macos"))]
@@ -754,6 +757,7 @@ fn closed(app: &AppHandle) {
 
 /// Opens the big window, and tells its page what to show in it. Only then is HeldBy in the Dock.
 pub fn open_board(app: &AppHandle, show: Option<&str>) {
+    START.lock().unwrap().by_hand = false; // one of the two is enough
     let open = || {
         let began = clock();
         #[cfg(target_os = "macos")]
@@ -1016,6 +1020,40 @@ mod tests {
         }
         assert_eq!(view(false, true, false, false), View::Idle);
         assert_eq!(view(false, true, true, false), View::Away);
+    }
+
+    #[test]
+    fn every_start_by_hand_opens_the_small_screen() {
+        let args = |all: &[&str]| all.iter().map(|a| a.to_string()).collect::<Vec<_>>();
+        assert!(!hidden(args(&["heldby"])) && hidden(args(&["heldby", "--hidden"])));
+        type Step = fn(&mut Start);
+        let small: Step = |start| start.ready[0] = true;
+        let big: Step = |start| start.ready[1] = true;
+        let made: Step = |start| start.by_hand = true;
+        // when it opens
+        let opens = |steps: &[Step]| {
+            let mut start = Start {
+                by_hand: false,
+                ready: [false; 2],
+            };
+            let step = |step: &Step| {
+                step(&mut start);
+                start.opens()
+            };
+            steps.iter().map(step).collect::<Vec<_>>()
+        };
+        assert_eq!(opens(&[made, small, big]), [false, false, true]);
+        assert_eq!(opens(&[big, small, made]), [false, false, true]);
+        // once, also when a page is loaded again
+        assert_eq!(
+            opens(&[made, big, small, small]),
+            [false, false, true, false]
+        );
+        // with the computer
+        assert_eq!(opens(&[small, big]), [false; 2]);
+        // after an update the big window has opened itself
+        let itself: Step = |start| start.by_hand = false;
+        assert_eq!(opens(&[made, small, itself, big]), [false; 4]);
     }
 
     #[test]

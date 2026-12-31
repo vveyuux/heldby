@@ -56,6 +56,9 @@ if (screen === 'popover') {
   ok('a new version has a dot, also in words', $('i', version) && version.ariaLabel.includes(said("What's new")), version.outerHTML)
 
   ok('and opens the big window, once', count('open_board') === 1, count('open_board'))
+  // else the small screen would open beside it
+  const told = R.calls.map(([cmd]) => cmd).filter((cmd) => ['open_board', 'ready'].includes(cmd))
+  ok('before it says that it is ready', told.join() === 'open_board,ready', told)
 
   // Ways in and out.
   ok('a button in the header', !!opener() && !opener().disabled)
