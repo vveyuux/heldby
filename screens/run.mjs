@@ -16,7 +16,9 @@ const screens = [
 
 const only = process.argv.slice(2)
 const names = readdirSync(join(here, 'tests')).map((file) => file.slice(0, -3))
-for (const name of only) if (!names.includes(name)) throw Error(`No check named ${name}. There are: ${names.join(', ')}`)
+/** `board` is all of `board.js`, `board-map.js` and so on. */
+const is = (name, part) => name === part || name.startsWith(`${part}-`)
+for (const part of only) if (!names.some((name) => is(name, part))) throw Error(`No check named ${part}. There are: ${names.join(', ')}`)
 
 rmSync(out, { recursive: true, force: true })
 mkdirSync(out, { recursive: true })
@@ -34,7 +36,8 @@ for (const language of ['en', 'th']) {
 }
 for (const name of names) {
   const end = `ok('no errors',!__err.length,__err);return out.join('\\n')`
-  writeFileSync(join(out, `${name}.js`), `${read('help.js')}\ntry{\n${read(`tests/${name}.js`)}\n}catch(e){out.push('THROW '+e.message)}\n${end}`)
+  const help = [read('help.js'), is(name, 'board') ? read('board.js') : ''].join('\n')
+  writeFileSync(join(out, `${name}.js`), `${help}\ntry{\n${read(`tests/${name}.js`)}\n}catch(e){out.push('THROW '+e.message)}\n${end}`)
 }
 
 const check = ({ name, screen: [screen, width, height], theme, language }) =>
@@ -50,9 +53,12 @@ const check = ({ name, screen: [screen, width, height], theme, language }) =>
   })
 
 // A check with the name of a screen is only for that one.
-const on = (name) => (screens.some(([screen]) => screen === name) ? screens.filter(([screen]) => screen === name) : screens)
+const on = (name) => {
+  const its = screens.filter(([screen]) => is(name, screen))
+  return its.length ? its : screens
+}
 const jobs = names
-  .filter((name) => !only.length || only.includes(name))
+  .filter((name) => !only.length || only.some((part) => is(name, part)))
   .flatMap((name) => on(name).flatMap((screen) => ['dark', 'light'].flatMap((theme) => ['en', 'th'].map((language) => ({ name, screen, theme, language })))))
 const again = []
 let good = 0
@@ -66,7 +72,7 @@ async function worker() {
     console.log(bad.length ? `?  ${label}\n     ${bad.join('\n     ')}` : `ok ${label}`)
   }
 }
-await Promise.all(Array.from({ length: 4 }, worker))
+await Promise.all(Array.from({ length: 8 }, worker))
 // The checks wait for animations, and a busy computer can be late. What fails once more, by itself, is wrong.
 for (const job of again) {
   const { label, bad, ...rest } = await check(job)
