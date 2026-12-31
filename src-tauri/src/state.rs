@@ -106,6 +106,8 @@ pub struct State {
     guarded: bool,
     /// When something was last stopped.
     ended: Option<Instant>,
+    /// Nothing can be stopped now.
+    shut: bool,
 }
 
 /// None for a container, and for a port that nobody knows.
@@ -198,6 +200,7 @@ impl State {
             back: vec![],
             guarded: false,
             ended: None,
+            shut: false,
         }
     }
 
@@ -548,6 +551,7 @@ impl State {
 
     /// Begins to stop a row, and gives it as the screen shows it.
     pub fn press(&mut self, id: &str, now: Instant) -> Result<(Entry, Option<Container>), Fail> {
+        self.may_stop()?;
         self.fade(now);
         let e = self.entries().into_iter().find(|e| e.id == id);
         let e = e.filter(|e| e.state != Is::Stopped);
@@ -635,6 +639,7 @@ impl State {
 
     /// Begins to stop who opened a row again.
     pub fn keeper(&mut self, id: &str, now: Instant) -> Result<(Before, Id), Fail> {
+        self.may_stop()?;
         let k = self.find(id).ok_or_else(|| Fail::new("changed", ""))?;
         if !k.is(Is::Running) {
             return Err(Fail::new("busy", ""));
@@ -708,6 +713,7 @@ impl State {
 
     /// Begins to close what a start opened.
     pub fn closing(&mut self, id: &str, now: Instant) -> Result<(Set, Recipe), Fail> {
+        self.may_stop()?;
         let k = self.find(id).ok_or_else(|| Fail::new("changed", ""))?;
         let run = k.run.clone().filter(|_| k.e.cancel);
         let run = run.ok_or_else(|| Fail::new("busy", ""))?;
@@ -805,6 +811,24 @@ impl State {
     pub fn settling(&self, now: Instant) -> bool {
         let sweeps = self.ended.is_some_and(|at| now < at + SWEEP);
         sweeps || self.kept.iter().any(|k| k.is(Is::Stopping))
+    }
+
+    /// From now on nothing can be stopped, so that no row is added to those that someone agreed to lose. False = a stop is on its way, and nothing changes.
+    pub fn shut(&mut self, now: Instant) -> bool {
+        self.shut = !self.settling(now);
+        self.shut
+    }
+
+    /// The end of `shut`.
+    pub fn reopen(&mut self) {
+        self.shut = false;
+    }
+
+    fn may_stop(&self) -> Result<(), Fail> {
+        if self.shut {
+            return Err(Fail::new("updating", ""));
+        }
+        Ok(())
     }
 }
 
@@ -1617,6 +1641,34 @@ mod tests {
         // nothing was stopped, so nothing is kept
         w.look(5.0, vec![]);
         assert_eq!(w.seen(5.0), [SYSTEM]);
+    }
+
+    #[test]
+    fn nothing_is_stopped_while_an_update_is_installed() {
+        let mut w = World::new();
+        w.look(0.0, vec![(w.node(1), &[3000]), (w.node(2), &[3001])]);
+        w.press(1.0, &id(1)).unwrap();
+        // not before a stop is over, and until then the others can be stopped
+        assert!(!w.s.shut(w.at(1.1)));
+        w.press(1.2, &id(2)).unwrap();
+        w.done(2.0, &id(1), Err(Fail::new("denied", "")));
+        assert!(!w.s.shut(w.at(2.0)));
+        w.done(2.0, &id(2), Err(Fail::new("denied", "")));
+        assert!(w.s.shut(w.at(2.1)));
+        assert_eq!(w.press(2.2, &id(1)).err().unwrap().code, "updating");
+        w.s.reopen();
+        assert!(w.press(2.3, &id(1)).is_ok());
+
+        // what else ends with a stopped row
+        let mut w = World::new();
+        let set = w.starting();
+        w.answered(3.0, set, None);
+        assert!(w.s.shut(w.at(3.0 + SWEEP.as_secs_f64())));
+        let at = w.at(9.0);
+        assert_eq!(w.s.closing(&id(1), at).err().unwrap().code, "updating");
+        assert_eq!(w.s.keeper(&id(1), at).err().unwrap().code, "updating");
+        w.s.reopen();
+        assert!(w.s.closing(&id(1), at).is_ok());
     }
 
     #[test]

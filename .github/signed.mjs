@@ -7,8 +7,12 @@ import { fileURLToPath } from 'node:url'
 /** What an installed HeldBy looks for first. Without its own name a .deb would take the AppImage, and fail. */
 export const NAMES = ['darwin-aarch64-app', 'darwin-x86_64-app', 'windows-x86_64-nsis', 'linux-x86_64-deb', 'linux-x86_64-rpm', 'linux-x86_64-appimage']
 
-const lines = (text) => Buffer.from(text, 'base64').toString().split('\n')
-const bytes = (text) => Buffer.from(text ?? '', 'base64')
+/** Node also reads what is no strict base64. The updater refuses that, so here nothing is in it. */
+const bytes = (text = '') => {
+  const its = Buffer.from(text, 'base64')
+  return its.toString('base64') === text ? its : Buffer.alloc(0)
+}
+const lines = (text) => bytes(text).toString().split('\n')
 
 /** A minisign signature: 2 letters for the kind, 8 bytes that name the key, and 64 for the file. A second one is for the first and the comment, which has the version. */
 export function signed(file, signature, pubkey, version) {

@@ -152,6 +152,14 @@ export const why: Record<string, Record<Language, string>> = {
     en: 'The update stopped halfway, and the app is now in {detail}. Put it back where it was before you quit HeldBy.',
     th: 'อัปเดตหยุดไปกลางทาง ตอนนี้ตัวแอปอยู่ที่ {detail} ย้ายกลับไปไว้ที่เดิมก่อนออกจาก HeldBy',
   },
+  update_wait: {
+    en: 'Something is still being stopped, so nothing was installed. Press Update again when that is done.',
+    th: 'ยังหยุดบางตัวไม่เสร็จ เลยยังไม่ได้ติดตั้งอะไร รอให้หยุดเสร็จก่อน แล้วกดอัปเดตอีกครั้ง',
+  },
+  updating: {
+    en: 'HeldBy is being updated, so nothing was stopped. Try again when that is done.',
+    th: 'HeldBy กำลังอัปเดตอยู่ เลยยังไม่ได้หยุดอะไร รอให้อัปเดตเสร็จก่อน แล้วค่อยกดใหม่',
+  },
 
   // Rows without a switch
   locked_docker: {

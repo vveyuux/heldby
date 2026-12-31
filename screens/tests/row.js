@@ -265,7 +265,7 @@ for (const [name, rows] of Object.entries({ warnings: states, states: others, lo
   box.scrollTop = 1e6
   await shot(`${name}-end`)
 }
-for (const code of 'scan gone_folder no_program no_start taken docker_failed changed locked denied still_there busy not_saved shortcut_taken icon update'.split(' ')) {
+for (const code of 'scan gone_folder no_program no_start taken docker_failed changed locked denied still_there busy not_saved shortcut_taken icon update updating'.split(' ')) {
   await put([{ ...web, fail: fail(code, { detail: folder }) }])
   look(code)
 }

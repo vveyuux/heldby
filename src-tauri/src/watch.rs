@@ -438,8 +438,21 @@ impl Watch {
 
     /// Waits until no stop is on its way, but not longer than this. False = one still is.
     pub fn settled(&self, limit: Duration) -> bool {
+        self.until(limit, |s, now| !s.settling(now))
+    }
+
+    /// Like `settled`, and then nothing can be stopped until `reopen`.
+    pub fn shut(&self, limit: Duration) -> bool {
+        self.until(limit, State::shut)
+    }
+
+    pub fn reopen(&self) {
+        self.state().reopen();
+    }
+
+    fn until(&self, limit: Duration, done: impl Fn(&mut State, Instant) -> bool) -> bool {
         let end = Instant::now() + limit;
-        while self.state().settling(Instant::now()) {
+        while !done(&mut self.state(), Instant::now()) {
             if Instant::now() >= end {
                 return false;
             }

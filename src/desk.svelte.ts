@@ -71,7 +71,7 @@ export class Desk {
     } catch (fail) {
       return steadily(() => {
         this.jobs = this.jobs.filter((one) => one !== job)
-        if (entries.length > 1) {
+        if (entries.length > 1 && (fail as Fail | null)?.code !== 'updating') {
           this.say(() => t("Some didn't stop. Rows that are still here say why."))
           if (this.open) this.#failed = entries.map((e) => e.id)
           this.#show()
@@ -94,6 +94,8 @@ export class Desk {
 
   /** Shows why in the row, and the row. */
   refuse(id: string, fail: unknown) {
+    // that is about no row
+    if ((fail as Fail | null)?.code === 'updating') return this.say(() => words(fail as Fail, 0, [], language.now), { long: 4000 })
     if ((fail as Fail | null)?.code) this.fails = { ...this.fails, [id]: fail as Fail }
     void tick().then(() => steadily(() => this.reveal(id)))
   }

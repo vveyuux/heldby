@@ -72,6 +72,18 @@ test('another version, another key, or none', async () => {
   for (const key of ['', OTHER]) assert.equal((await look({}, { key })).length, NAMES.length)
 })
 
+test('base64 that the updater does not take', () => {
+  const takes = (signature, key) => signed(Buffer.from(FILE), signature, key, '0.2.0')
+  assert.ok(takes(GOOD, KEY))
+  const broken = (text) => [`${text}\n`, `${text} `, ` ${text}`, text.replace(/^.{40}/, '$&\n'), `${text}=`]
+  for (const text of broken(KEY)) assert.ok(!takes(GOOD, text), JSON.stringify(text))
+  // without its padding, and with a bit too many in the last letter
+  for (const text of [...broken(GOOD), GOOD.replace(/==$/, ''), GOOD.replace(/g==$/, 'h==')]) assert.ok(!takes(text, KEY), JSON.stringify(text))
+  // the lines inside are base64 too
+  const inside = (text, line) => Buffer.from(Buffer.from(text, 'base64').toString().replace(line, '$& ')).toString('base64')
+  assert.ok(!takes(GOOD, inside(KEY, /^RW.+$/m)) && !takes(inside(GOOD, /^RU.+$/m), KEY))
+})
+
 test('the version in a signature cannot be written by hand', () => {
   const text = (from, to) => Buffer.from(Buffer.from(from, 'base64').toString().replace(...to)).toString('base64')
   assert.ok(signed(Buffer.from(FILE), OLD, KEY, '0.1.5'))

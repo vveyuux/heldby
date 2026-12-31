@@ -37,7 +37,7 @@ pub struct Updates {
     pub busy: bool,
     /// Why it was not installed.
     pub fail: Option<Fail>,
-    /// It was not installed, as more was stopped meanwhile than someone agreed to lose.
+    /// The new version was not opened, as more is stopped by now than someone agreed to lose.
     pub more: bool,
 }
 
@@ -156,6 +156,10 @@ struct Busy<'a, R: Runtime> {
 
 impl<R: Runtime> Drop for Busy<'_, R> {
     fn drop(&mut self) {
+        // after a success HeldBy is about to end
+        if let Some(watch) = WATCH.get().filter(|_| self.result.is_err()) {
+            watch.reopen();
+        }
         change(self.app, |now| now.end(&self.result));
     }
 }
@@ -199,7 +203,7 @@ async fn replace<R: Runtime>(
     let file = fetch(&update).await?;
     let here = here(app);
     crate::apart(move || {
-        let settled = || WATCH.get().is_none_or(|watch| watch.settled(STOPS));
+        let shut = || WATCH.get().is_none_or(|watch| watch.shut(STOPS));
         let install = || {
             let image = bundle_type() == Some(BundleType::AppImage);
             WRITING.fetch_or(image, Ordering::Relaxed);
@@ -207,26 +211,33 @@ async fn replace<R: Runtime>(
             WRITING.fetch_and(!image, Ordering::Relaxed);
             done.map_err(|e| refused(e, here.is_some_and(|it| it.exists())))
         };
-        swap(settled, || agreed(lost, stopped()), install, open)
+        let agreed = || agreed(lost, stopped());
+        swap(shut, agreed, panel::leaving, install, open)
     })
     .await?
 }
 
-/// Nothing that is being stopped is cut off, and what it adds to the stopped rows is counted.
+/// Nothing that is being stopped is cut off, and what it adds to the stopped rows is counted. When someone quits meanwhile, that goes first: HeldBy stays closed.
 fn swap(
-    settled: impl Fn() -> bool,
-    agreed: impl FnOnce() -> Result<(), Fail>,
+    shut: impl FnOnce() -> bool,
+    agreed: impl Fn() -> Result<(), Fail>,
+    leaving: impl Fn() -> bool,
     install: impl FnOnce() -> Result<(), Fail>,
     open: impl FnOnce(),
 ) -> Result<(), Fail> {
-    if !settled() {
-        return Err(Fail::new("busy", ""));
+    if !shut() {
+        return Err(Fail::new("update_wait", ""));
     }
     agreed()?;
+    if leaving() {
+        return Ok(());
+    }
     install()?;
-    // the system may have asked for a password, and that takes time
-    settled();
-    open();
+    // a start can have failed meanwhile, and then its row is stopped again
+    agreed()?;
+    if !leaving() {
+        open();
+    }
     Ok(())
 }
 
@@ -241,12 +252,15 @@ fn agreed(lost: usize, now: usize) -> Result<(), Fail> {
     })
 }
 
-/// What `run` does at the end, where HeldBy ends without it.
+/// What `run` does at the end, where HeldBy ends without it. No stop is on its way, see `swap`.
 fn end(app: &AppHandle) {
     panel::vanish(app);
     if let Some(watch) = WATCH.get() {
-        watch.settled(STOPS);
         watch.quit();
+    }
+    // the installer would open HeldBy again after someone quit
+    while panel::leaving() {
+        std::thread::park();
     }
 }
 
@@ -362,6 +376,7 @@ fn reopen_when_closed(app: &std::path::Path) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::watch::View;
     use serde_json::json;
     use std::io::{BufRead, BufReader, Write};
     use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
@@ -594,18 +609,21 @@ mod tests {
 
     #[test]
     fn a_stop_is_over_and_counted_before_anything_is_replaced() {
-        let run = |settled: bool, asks: bool, fails: bool| {
+        // more: how many rows more than agreed there are, before and after. quits: before which step someone quits
+        let run = |settled: bool, more: [usize; 2], fails: bool, quits: &str| {
             let did = std::cell::RefCell::new(vec![]);
             let step = |name: &'static str| did.borrow_mut().push(name);
+            let installed = || did.borrow().contains(&"install");
             let result = swap(
                 || {
-                    step("settled");
+                    step("shut");
                     settled
                 },
                 || {
                     step("count");
-                    agreed(0, asks as usize)
+                    agreed(0, more[installed() as usize])
                 },
+                || quits == "install" || quits == "open" && installed(),
                 || {
                     step("install");
                     if fails {
@@ -617,12 +635,25 @@ mod tests {
             );
             (did.take(), result.err().map(|fail| (fail.code, fail.ask)))
         };
-        let all = vec!["settled", "count", "install", "settled", "open"];
-        assert_eq!(run(true, false, false), (all.clone(), None));
+        let all = vec!["shut", "count", "install", "count", "open"];
+        assert_eq!(run(true, [0, 0], false, ""), (all.clone(), None));
         let cut = |n: usize, code, ask| (all[..n].to_vec(), Some((code, ask)));
-        assert_eq!(run(false, false, false), cut(1, "busy", Yes::No));
-        assert_eq!(run(true, true, false), cut(2, "update", Yes::Warned));
-        assert_eq!(run(true, false, true), cut(3, "update_denied", Yes::No));
+        assert_eq!(
+            run(false, [0, 0], false, ""),
+            cut(1, "update_wait", Yes::No)
+        );
+        assert_eq!(run(true, [1, 1], false, ""), cut(2, "update", Yes::Warned));
+        assert_eq!(
+            run(true, [0, 0], true, ""),
+            cut(3, "update_denied", Yes::No)
+        );
+        // a row that came during the installation is asked for too
+        assert_eq!(run(true, [0, 1], false, ""), cut(4, "update", Yes::Warned));
+        // whoever quits does not want it to open again
+        for (n, quits) in [(2, "install"), (4, "open")] {
+            let want = (all[..n].to_vec(), None);
+            assert_eq!(run(true, [0, 0], false, quits), want);
+        }
         // as long as Docker may take, and it looks before and after
         assert!(STOPS > docker::ACT + docker::LOOK);
     }
@@ -631,13 +662,22 @@ mod tests {
     #[test]
     fn it_can_be_pressed_again_however_it_ends() {
         NOW.lock().unwrap().able = true;
+        let dir = tempfile::tempdir().unwrap();
+        let names = dir.path().join("names.json");
+        let watch = crate::watch::Watch::new(names, dir.path(), || View::Closed, |_| ());
+        assert!(WATCH.set(watch).is_ok());
+        // there is no such row, so nothing is stopped
+        let stop = || WATCH.wait().stop(&["1:1".into()], Yes::No);
         let install = |sign: &str, version: &str| {
+            assert!(WATCH.wait().shut(Duration::ZERO));
+            assert_eq!(stop().unwrap_err().code, "updating");
             let (url, _) = hub(version, sign, FILE);
             let app = app(KEY, &format!("{url}/latest.json"));
             let (close, open) = (|| panic!("it closed"), || panic!("it opened"));
             let result = wait(carry_out(app.handle(), 0, close, open));
             let now = now();
             assert!(!now.busy);
+            assert_eq!(stop().unwrap_err().code, "changed");
             assert_eq!(result.as_ref().err(), now.fail.as_ref());
             (now.fail.unwrap().code, now.ready)
         };

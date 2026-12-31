@@ -481,9 +481,17 @@ pub fn quit(app: &AppHandle) {
     app.exit(0);
 }
 
+/// The end of HeldBy has begun.
+static LEAVING: AtomicBool = AtomicBool::new(false);
+
+pub fn leaving() -> bool {
+    LEAVING.load(Ordering::Relaxed)
+}
+
 /// Takes HeldBy off the screen, and waits for a stop that is not over. A second Quit waits with the first.
 pub fn leave(app: &AppHandle) {
     static WAIT: Once = Once::new();
+    LEAVING.store(true, Ordering::Relaxed);
     vanish(app);
     // Not around the tray: that waits for the main thread, which can be the second one here.
     if let Some(watch) = WATCH.get() {

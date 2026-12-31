@@ -104,8 +104,28 @@ go().click()
 await z(20)
 ok('and takes no other press', count('install_update') === 1 && count('put_off_update') === 1 && go().ariaDisabled === 'true')
 
+// Rust stops nothing while it installs. That is about no row, so none says it.
+{
+  const why = __language === 'th' ? 'เลยยังไม่ได้หยุดอะไร' : 'so nothing was stopped',
+    says = () => $(small ? 'footer [role=status]' : 'header [role=status]')
+  answers.stop = answers.stop_many = () => Promise.reject(fail('updating'))
+  click(key(3000))
+  await z(60)
+  ok('a stop that has to wait for the new version says so', count('stop') === 1 && says().innerText.includes(why) && !$('[role=alert]', row(3000)) && key(3000).ariaChecked === 'true', [says().innerText, row(3000).innerText])
+  ok('all of it can be read', says().scrollWidth <= says().clientWidth && says().scrollHeight <= says().clientHeight + 1, [says().scrollWidth, says().clientWidth, says().scrollHeight, says().clientHeight])
+  look('stop refused')
+  await shot('stop-refused')
+  if (!small) {
+    await rest()
+    click($('[data-id^="old:"]'))
+    await z(60)
+    ok('also when several were to stop', count('stop_many') === 1 && says().innerText.includes(why), says().innerText)
+  }
+  answers.stop = answers.stop_many = null
+}
+
 // It did not work.
-for (const code of ['update_net', 'update_look', 'update_key', 'update_place', 'update_denied', 'update_gone', 'update_moved', 'busy', 'update']) {
+for (const code of ['update_net', 'update_look', 'update_key', 'update_place', 'update_denied', 'update_gone', 'update_moved', 'update_wait', 'update']) {
   await tell({ busy: false, fail: fail(code, { detail: '/private/var/folders/zz/T/tauri_current_app.HeldBy.app/a-folder-with-a-long-name' }) })
   ok(`${code}: it says why`, $('[role=alert]', bar()) && text().length > 25 && !text().includes('{') && !text().startsWith('update'), text())
   look(code)
@@ -143,7 +163,7 @@ ok('the second press says how many', count('install_update') === 3 && last('inst
 await put(eight)
 ok('nothing is asked when nothing would be lost', text() === ready('0.3.0'), text())
 
-// Rust counts again before it installs, as more can be stopped while it downloads.
+// Rust counts again before it installs and before it opens the new one, as more can be stopped meanwhile.
 answers.install_update = () => (R.show(off([3000])), R.update({ more: true }), Promise.reject(fail('update', { ask: 'warned' })))
 await rest()
 click(go())
@@ -201,7 +221,8 @@ await shot('long')
 if (small) {
   // Enter in the field is about ports.
   const field = $('input'),
-    n = count('install_update')
+    n = count('install_update'),
+    stops = count('stop')
   field.focus()
   field.value = '3000'
   field.dispatchEvent(new Event('input', { bubbles: true }))
@@ -210,7 +231,7 @@ if (small) {
   await z(300)
   await shot('both')
   await type(36, '\r')
-  ok('Enter in the field stops the port, and installs nothing', count('stop') === 1 && count('install_update') === n)
+  ok('Enter in the field stops the port, and installs nothing', count('stop') === stops + 1 && count('install_update') === n)
 
   // A low screen.
   await put(eight)
