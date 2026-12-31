@@ -51,6 +51,8 @@
     "active": true,
     "targets": ["app", "dmg", "nsis", "deb", "rpm", "appimage", "pacman"],
     "category": "DeveloperTool",
+    "shortDescription": "Shows which program holds a port, and stops only that one",
+    "longDescription": "Type the number of a port. HeldBy shows which program holds it, stops only that one, and can start it again.",
     "macOS": {
       "minimumSystemVersion": "14.5"
     },
