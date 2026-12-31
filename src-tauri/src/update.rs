@@ -3,6 +3,7 @@
 use crate::scan::{Fail, Yes};
 use crate::{docker, panel, WATCH};
 use serde::Serialize;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -216,7 +217,7 @@ async fn replace<R: Runtime>(
         let shut = || WATCH.get().is_none_or(|watch| watch.shut(STOPS));
         let install = || {
             let Some((update, file)) = new else {
-                return Ok(());
+                return in_place(here.as_deref());
             };
             let image = bundle_type() == Some(BundleType::AppImage);
             WRITING.fetch_or(image, Ordering::Relaxed);
@@ -371,14 +372,27 @@ fn refused(e: Error, there: bool) -> Fail {
     }
 }
 
-/// What the installation replaces.
-fn here<R: Runtime>(app: &AppHandle<R>) -> Option<std::path::PathBuf> {
-    #[cfg(target_os = "linux")]
-    if let Some(image) = tauri::Manager::env(app).appimage {
-        return Some(image.into());
+/// Before HeldBy closes only to open what is installed: someone can have moved the app since.
+fn in_place(here: Option<&Path>) -> Result<(), Fail> {
+    if here.is_some_and(|here| !here.exists()) {
+        return Err(Fail::new("update_gone", ""));
     }
-    let _ = app;
-    std::env::current_exe().ok()
+    Ok(())
+}
+
+/// What the installation replaces.
+fn here<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
+    // As it was at the start: once a package was installed over it, Linux calls the running one "heldby (deleted)".
+    #[cfg(target_os = "linux")]
+    return match tauri::Manager::env(app).appimage {
+        Some(image) => Some(image.into()),
+        None => tauri::utils::platform::current_exe().ok(),
+    };
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = app;
+        std::env::current_exe().ok()
+    }
 }
 
 /// Not in development: there the updater would replace the folder of the build. Nor what a package manager without an updater of ours has put there.
@@ -394,7 +408,7 @@ fn installed() -> bool {
 
 /// The app that this runs from.
 #[cfg(target_os = "macos")]
-fn bundle() -> Option<std::path::PathBuf> {
+fn bundle() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?; // HeldBy.app/Contents/MacOS/heldby
     let app = exe.ancestors().nth(3)?;
     let is = app.extension().is_some_and(|e| e == "app");
@@ -403,7 +417,7 @@ fn bundle() -> Option<std::path::PathBuf> {
 
 /// `restart` opens the new version while this one still runs, so there would be two icons for a moment.
 #[cfg(target_os = "macos")]
-fn reopen_when_closed(app: &std::path::Path) -> std::io::Result<()> {
+fn reopen_when_closed(app: &Path) -> std::io::Result<()> {
     use std::os::unix::process::CommandExt;
     let script = r#"while kill -0 "$0" 2>/dev/null; do sleep 0.1; done; open "$1" || { sleep 1; open "$1"; }"#;
     let mut wait = std::process::Command::new("/bin/sh");
@@ -576,6 +590,18 @@ mod tests {
             (moved.code, &*moved.detail),
             ("update_moved", "/old/HeldBy.app")
         );
+    }
+
+    #[test]
+    fn what_is_installed_is_opened_only_where_it_is() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = dir.path().join("heldby");
+        std::fs::write(&app, "").unwrap();
+        assert!(in_place(Some(&app)).is_ok());
+        std::fs::remove_file(&app).unwrap();
+        assert_eq!(in_place(Some(&app)).unwrap_err().code, "update_gone");
+        // nobody can say where it is
+        assert!(in_place(None).is_ok());
     }
 
     #[test]
