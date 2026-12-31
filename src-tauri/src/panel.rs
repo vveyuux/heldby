@@ -1,0 +1,433 @@
+use crate::scan;
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{
+    AppHandle, Emitter, LogicalPosition, LogicalRect, LogicalSize, Manager, Position, Rect,
+    Webview, WebviewWindow, WindowEvent,
+};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+
+/// Autostart adds this: start in the tray and open nothing.
+pub const HIDDEN: &str = "--hidden";
+const TRAY: &str = "heldby";
+const KEYS: &str = "Ctrl+Alt+P";
+const GAP: f64 = 8.0;
+
+/// When the small screen last closed because it lost the focus.
+static LEFT: Mutex<Option<Instant>> = Mutex::new(None);
+/// The page listens for `shown`.
+static READY: AtomicBool = AtomicBool::new(false);
+/// The start opens the small screen as soon as the page is ready.
+static WAITING: AtomicBool = AtomicBool::new(false);
+
+#[cfg(target_os = "macos")]
+mod mac {
+    tauri_nspanel::tauri_panel! {
+        Popover {
+            config: {
+                can_become_key_window: true,
+                is_floating_panel: true,
+                hides_on_deactivate: false
+            }
+        }
+    }
+}
+
+pub fn init(app: &AppHandle) -> tauri::Result<()> {
+    let popover = window(app, "popover")?;
+    #[cfg(target_os = "macos")]
+    {
+        use tauri_nspanel::{CollectionBehavior, StyleMask, WebviewWindowExt};
+        let panel = popover.to_panel::<mac::Popover<_>>()?;
+        // Without this mask a click on the icon would take the other app out of full screen.
+        panel
+            .add_style_mask(StyleMask::empty().nonactivating_panel().value())
+            .map_err(|e| tauri::Error::Anyhow(e.into()))?;
+        panel.set_collection_behavior(
+            CollectionBehavior::new()
+                .can_join_all_spaces()
+                .full_screen_auxiliary()
+                .value(),
+        );
+    }
+    let handle = app.clone();
+    popover.on_window_event(move |event| match event {
+        // shortcut: after the system's permission window closes, the small screen stays until a click in it or on the icon, take the focus back when it is in the way
+        WindowEvent::Focused(false) if seen(&handle, "popover") && !asking() => {
+            hide(&handle);
+            *LEFT.lock().unwrap() = Some(Instant::now());
+        }
+        WindowEvent::CloseRequested { api, .. } => {
+            api.prevent_close();
+            hide(&handle);
+        }
+        _ => {}
+    });
+    let board = window(app, "board")?;
+    board.clone().on_window_event(move |event| {
+        if let WindowEvent::CloseRequested { api, .. } = event {
+            api.prevent_close();
+            let _ = board.hide();
+            #[cfg(target_os = "macos")]
+            let _ = board
+                .app_handle()
+                .set_activation_policy(tauri::ActivationPolicy::Accessory);
+        }
+    });
+
+    // Another app may own these keys, and Wayland gives none: HeldBy works without them.
+    let _ = app
+        .global_shortcut()
+        .on_shortcut(KEYS, |app, _, event| {
+            if event.state == ShortcutState::Pressed {
+                toggle(app, None);
+            }
+        })
+        .inspect_err(|e| eprintln!("{KEYS}: {e}"));
+
+    let icon = tray(app)
+        .inspect_err(|e| eprintln!("tray: {e}"))
+        .is_ok_and(|()| shown_by_desktop());
+    if !std::env::args().any(|a| a == HIDDEN) && (first(app) || !icon) {
+        WAITING.store(true, Ordering::Relaxed);
+        // Windows can run the page while it still makes the windows, before this line.
+        if READY.load(Ordering::Relaxed) {
+            ready(app);
+        }
+    }
+    Ok(())
+}
+
+/// The page calls this once it listens, so the first `shown` is not lost.
+pub fn ready(app: &AppHandle) {
+    READY.store(true, Ordering::Relaxed);
+    if WAITING.swap(false, Ordering::Relaxed) {
+        show(app, None);
+    }
+}
+
+fn tray(app: &AppHandle) -> tauri::Result<()> {
+    let open = MenuItem::with_id(app, "open", "Open", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+    TrayIconBuilder::with_id(TRAY)
+        // Grey, to be seen on a light and on a dark taskbar; macOS picks its own colour.
+        .icon_templated(tauri::include_image!("icons/tray.png"))
+        .tooltip("HeldBy")
+        .menu(&Menu::with_items(app, &[&open, &quit])?)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "open" => show(app, None),
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            // Linux only tells when the button goes up.
+            let press = if cfg!(target_os = "linux") {
+                MouseButtonState::Up
+            } else {
+                MouseButtonState::Down
+            };
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state,
+                rect,
+                ..
+            } = event
+            {
+                if button_state == press {
+                    toggle(tray.app_handle(), Some(rect));
+                }
+            }
+        })
+        .build(app)?;
+    Ok(())
+}
+
+/// Linux makes a tray icon without an error even when the desktop has no place for it.
+fn shown_by_desktop() -> bool {
+    !cfg!(target_os = "linux")
+        || scan::run(
+            Path::new("busctl"),
+            &[
+                "--user",
+                "get-property",
+                "org.kde.StatusNotifierWatcher",
+                "/StatusNotifierWatcher",
+                "org.kde.StatusNotifierWatcher",
+                "IsStatusNotifierHostRegistered",
+            ],
+            Duration::from_secs(1),
+        )
+        .is_ok_and(|out| out.trim() == "b true")
+}
+
+/// True once: makes the settings file that tells the next start it is not the first.
+fn first(app: &AppHandle) -> bool {
+    app.path().app_config_dir().is_ok_and(|dir| {
+        let _ = std::fs::create_dir_all(&dir);
+        let file = dir.join("settings.json");
+        !file.exists() && {
+            let _ = std::fs::write(file, "{}").inspect_err(|e| eprintln!("settings: {e}"));
+            true
+        }
+    })
+}
+
+/// Opens the small screen, or closes it when it is open.
+pub fn toggle(app: &AppHandle, anchor: Option<Rect>) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if seen(&handle, "popover") {
+            hide(&handle);
+        } else if !same_click(*LEFT.lock().unwrap(), Instant::now()) {
+            show(&handle, anchor);
+        }
+    });
+}
+
+pub fn show(app: &AppHandle, anchor: Option<Rect>) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if let Err(e) = reveal(&handle, anchor) {
+            eprintln!("popover: {e}");
+        }
+    });
+}
+
+fn reveal(app: &AppHandle, anchor: Option<Rect>) -> tauri::Result<()> {
+    let began = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64;
+    let popover = window(app, "popover")?;
+    let webview: &Webview = popover.as_ref();
+    if let Some(spot) = spot(app, &popover, anchor)? {
+        popover.set_position(spot)?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        use tauri_nspanel::ManagerExt;
+        let panel = app
+            .get_webview_panel("popover")
+            .map_err(|_| tauri::Error::WindowNotFound)?;
+        // Not `show_and_make_key`: it gives the keys to the view around the page, which drops them.
+        webview.set_focus()?;
+        panel.order_front_regardless();
+        panel.make_key_window();
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        popover.show()?;
+        popover.set_focus()?;
+        webview.set_focus()?;
+    }
+    app.emit_to("popover", "shown", began)
+}
+
+pub fn hide(app: &AppHandle) {
+    let _ = window(app, "popover").and_then(|w| w.hide());
+}
+
+/// Opens the big window. Only then is HeldBy in the Dock.
+pub fn board(app: &AppHandle) -> tauri::Result<()> {
+    #[cfg(target_os = "macos")]
+    app.set_activation_policy(tauri::ActivationPolicy::Regular)?;
+    let board = window(app, "board")?;
+    board.show()?;
+    board.set_focus()
+}
+
+/// Is any screen open?
+pub fn open(app: &AppHandle) -> bool {
+    seen(app, "popover") || seen(app, "board")
+}
+
+fn window(app: &AppHandle, label: &str) -> tauri::Result<WebviewWindow> {
+    app.get_webview_window(label)
+        .ok_or(tauri::Error::WindowNotFound)
+}
+
+fn seen(app: &AppHandle, label: &str) -> bool {
+    window(app, label).is_ok_and(|w| w.is_visible().unwrap_or(false))
+}
+
+/// The system asks for a permission, which takes the focus without a click outside.
+fn asking() -> bool {
+    #[cfg(target_os = "macos")]
+    return objc2_app_kit::NSWorkspace::sharedWorkspace()
+        .frontmostApplication()
+        .and_then(|app| app.bundleIdentifier())
+        .is_some_and(|id| id.to_string() == "com.apple.UserNotificationCenter");
+    #[cfg(not(target_os = "macos"))]
+    false
+}
+
+/// None: the system tells nothing about its screens, so it picks the place.
+fn spot(
+    app: &AppHandle,
+    popover: &WebviewWindow,
+    anchor: Option<Rect>,
+) -> tauri::Result<Option<Position>> {
+    let Some(main) = app.primary_monitor()? else {
+        return Ok(None);
+    };
+    // Windows counts all screens together in pixels, the others in points.
+    let mouse = app.cursor_position()?;
+    let mouse = if cfg!(windows) {
+        (mouse.x, mouse.y)
+    } else {
+        mouse.to_logical::<f64>(main.scale_factor()).into()
+    };
+    let screen = app.monitor_from_point(mouse.0, mouse.1)?.unwrap_or(main);
+    let scale = screen.scale_factor();
+    let (from, whole) = (
+        screen.position().to_logical::<f64>(scale),
+        screen.size().to_logical::<f64>(scale),
+    );
+    let icon = anchor
+        .or_else(|| app.tray_by_id(TRAY)?.rect().ok()?)
+        .map(|r| LogicalRect {
+            position: r.position.to_logical::<f64>(scale),
+            size: r.size.to_logical::<f64>(scale),
+        })
+        // The keys were pressed on a screen without the icon.
+        .filter(|r| {
+            (from.x..from.x + whole.width).contains(&r.position.x)
+                && (from.y..from.y + whole.height).contains(&r.position.y)
+        });
+    let area = screen.work_area();
+    let at = place(
+        icon,
+        popover.outer_size()?.to_logical(popover.scale_factor()?),
+        LogicalRect {
+            position: area.position.to_logical(scale),
+            size: area.size.to_logical(scale),
+        },
+        cfg!(target_os = "macos"),
+    );
+    Ok(Some(if cfg!(windows) {
+        at.to_physical::<i32>(scale).into()
+    } else {
+        at.into()
+    }))
+}
+
+/// Where the small screen goes, never outside `screen`.
+fn place(
+    anchor: Option<LogicalRect<f64, f64>>,
+    size: LogicalSize<f64>,
+    screen: LogicalRect<f64, f64>,
+    below: bool,
+) -> LogicalPosition<f64> {
+    let (from, room) = (screen.position, screen.size);
+    let (x, y) = match anchor.filter(|a| a.size.width > 0.0 && a.size.height > 0.0) {
+        Some(LogicalRect {
+            position,
+            size: icon,
+        }) => (
+            position.x + (icon.width - size.width) / 2.0,
+            if below {
+                position.y + icon.height + GAP
+            } else {
+                position.y - size.height - GAP
+            },
+        ),
+        None => (from.x + (room.width - size.width) / 2.0, from.y),
+    };
+    LogicalPosition::new(
+        x.min(from.x + room.width - size.width - GAP)
+            .max(from.x + GAP),
+        y.min(from.y + room.height - size.height - GAP)
+            .max(from.y + GAP),
+    )
+}
+
+/// A click on the icon first takes the focus, which closes the small screen: that click must not open it again.
+fn same_click(left: Option<Instant>, now: Instant) -> bool {
+    left.is_some_and(|left| now.duration_since(left) < Duration::from_millis(200))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SIZE: LogicalSize<f64> = LogicalSize::new(376.0, 560.0);
+
+    fn rect(x: f64, y: f64, w: f64, h: f64) -> LogicalRect<f64, f64> {
+        LogicalRect {
+            position: LogicalPosition::new(x, y),
+            size: LogicalSize::new(w, h),
+        }
+    }
+
+    // 1440x900 without the menu bar or the taskbar
+    fn mac() -> LogicalRect<f64, f64> {
+        rect(0.0, 24.0, 1440.0, 876.0)
+    }
+    fn windows() -> LogicalRect<f64, f64> {
+        rect(0.0, 0.0, 1440.0, 852.0)
+    }
+
+    fn at(
+        anchor: Option<LogicalRect<f64, f64>>,
+        screen: LogicalRect<f64, f64>,
+        below: bool,
+    ) -> (f64, f64) {
+        let at = place(anchor, SIZE, screen, below);
+        (at.x, at.y)
+    }
+
+    #[test]
+    fn mac_opens_centred_8_below_the_icon() {
+        let icon = rect(800.0, 0.0, 30.0, 24.0);
+        assert_eq!(at(Some(icon), mac(), true), (627.0, 32.0));
+    }
+
+    #[test]
+    fn windows_opens_8_above_the_taskbar() {
+        let icon = rect(900.0, 856.0, 24.0, 40.0);
+        assert_eq!(at(Some(icon), windows(), false), (724.0, 284.0));
+    }
+
+    #[test]
+    fn a_taskbar_on_top_does_not_push_it_off() {
+        let icon = rect(900.0, 4.0, 24.0, 40.0);
+        let screen = rect(0.0, 48.0, 1440.0, 852.0);
+        assert_eq!(at(Some(icon), screen, false), (724.0, 56.0));
+    }
+
+    #[test]
+    fn stays_inside_at_both_edges() {
+        let right = rect(1410.0, 0.0, 30.0, 24.0);
+        assert_eq!(at(Some(right), mac(), true), (1056.0, 32.0));
+        let left = rect(0.0, 0.0, 30.0, 24.0);
+        assert_eq!(at(Some(left), mac(), true), (8.0, 32.0));
+    }
+
+    #[test]
+    fn no_icon_opens_at_the_top_in_the_middle_of_that_screen() {
+        let second = rect(-1920.0, 100.0, 1920.0, 1080.0);
+        assert_eq!(at(None, second, true), (-1148.0, 108.0));
+        let empty = rect(0.0, 0.0, 0.0, 0.0);
+        assert_eq!(at(Some(empty), second, false), (-1148.0, 108.0));
+    }
+
+    #[test]
+    fn a_screen_too_small_shows_the_top_left() {
+        assert_eq!(at(None, rect(0.0, 0.0, 300.0, 400.0), true), (8.0, 8.0));
+    }
+
+    #[test]
+    fn the_click_that_took_the_focus_does_not_open_it_again() {
+        let left = Instant::now();
+        let after = |ms| left + Duration::from_millis(ms);
+        assert!(same_click(Some(left), after(0)));
+        assert!(same_click(Some(left), after(199)));
+        assert!(!same_click(Some(left), after(200)));
+        assert!(!same_click(None, left));
+    }
+}
