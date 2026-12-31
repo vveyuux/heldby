@@ -37,8 +37,8 @@ pub enum Docker {
 }
 
 /// For a stop or a start: a container can have its own, longer time to close.
-const ACT: Duration = Duration::from_secs(60);
-const LOOK: Duration = Duration::from_secs(10);
+pub const ACT: Duration = Duration::from_secs(60);
+pub const LOOK: Duration = Duration::from_secs(10);
 
 /// Which part of an endpoint belongs to the same Docker as which programs that hold its ports.
 const ENGINES: &[(&[&str], &[&str])] = &[

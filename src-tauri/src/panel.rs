@@ -502,7 +502,6 @@ pub fn vanish(app: &AppHandle) {
 }
 
 /// After `vanish`, when HeldBy did not end after all.
-#[cfg(windows)]
 pub fn back(app: &AppHandle) {
     if let Some(tray) = app.tray_by_id("heldby") {
         let _ = tray.set_visible(true);

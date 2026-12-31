@@ -42,8 +42,8 @@ export type Snapshot = { entries: Entry[]; taken: number[]; docker: 'missing' | 
 export type Credit = { title: string; license: string; source: string; url: string | null; notice: string | null }
 /** Null is as on the computer. `logo` is the shape and its plate. `icon` is the logo and the tint that the icon of the app shows now. */
 export type Settings = { language: Language | null; shortcut: string; autostart: boolean; sound: boolean; theme: 'light' | 'dark' | null; tint: string; logo: string; icon: string }
-/** A new version of HeldBy. `able`: this one can replace itself. */
-export type Updates = { able: boolean; ready: string; later: boolean; busy: boolean; fail: Fail | null }
+/** A new version of HeldBy. `able`: this one can replace itself. `more`: it was not installed, as more was stopped than someone agreed to lose. */
+export type Updates = { able: boolean; ready: string; later: boolean; busy: boolean; fail: Fail | null; more: boolean }
 /** What the big window can be opened with. */
 export type Show = 'help' | 'changes' | 'settings' | 'update' | 'quit'
 
@@ -74,7 +74,7 @@ export const hide = () => invoke<void>('hide')
 export const updates = () => invoke<Updates>('updates')
 /** Looks now. The version comes back, and to both screens with `onUpdate`. */
 export const findUpdate = () => invoke<string | null>('find_update')
-/** `lost` is how many stopped programs the person agreed to lose. When there are more by then it rejects, and asks. Else HeldBy ends and the new one opens. */
+/** `lost` is how many stopped programs the person agreed to lose. It rejects when it did not work, and `onUpdate` says why. Else HeldBy ends and the new one opens. */
 export const installUpdate = (lost: number) => invoke<void>('install_update', { lost })
 export const putOffUpdate = () => invoke<void>('put_off_update')
 export const openBoard = (show?: Show) => invoke<void>('open_board', { show })

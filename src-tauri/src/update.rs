@@ -1,10 +1,12 @@
 //! Looks for a new version of HeldBy, and installs it when someone presses.
 
 use crate::scan::{Fail, Yes};
-use crate::{panel, WATCH};
+use crate::{docker, panel, WATCH};
 use serde::Serialize;
-use std::sync::{Mutex, PoisonError};
-use std::time::Duration;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+use tauri::utils::{config::BundleType, platform::bundle_type};
 use tauri::{AppHandle, Emitter, Runtime};
 use tauri_plugin_updater::{Error, Update, UpdaterBuilder, UpdaterExt};
 
@@ -14,6 +16,14 @@ const HOUR: Duration = Duration::from_secs(3600);
 const ANSWER: Duration = Duration::from_secs(30);
 /// How long a download may stand still.
 const STILL: Duration = Duration::from_secs(30);
+
+/// Longer than any stop: the slowest is a container that Docker has to close.
+const STOPS: Duration = Duration::from_secs(docker::ACT.as_secs() + 2 * docker::LOOK.as_secs());
+/// How long the end waits for the file of an AppImage.
+const WRITE: Duration = Duration::from_secs(5);
+
+/// The AppImage was moved away, and the new one is not all there yet.
+static WRITING: AtomicBool = AtomicBool::new(false);
 
 /// What both screens show of it.
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
@@ -27,6 +37,8 @@ pub struct Updates {
     pub busy: bool,
     /// Why it was not installed.
     pub fail: Option<Fail>,
+    /// It was not installed, as more was stopped meanwhile than someone agreed to lose.
+    pub more: bool,
 }
 
 static NOW: Mutex<Updates> = Mutex::new(Updates {
@@ -35,6 +47,7 @@ static NOW: Mutex<Updates> = Mutex::new(Updates {
     later: false,
     busy: false,
     fail: None,
+    more: false,
 });
 
 impl Updates {
@@ -51,7 +64,7 @@ impl Updates {
 
     fn put_off(&mut self) {
         if !self.busy {
-            (self.later, self.fail) = (true, None);
+            (self.later, self.fail, self.more) = (true, None, false);
         }
     }
 
@@ -59,15 +72,18 @@ impl Updates {
     fn start(&mut self) -> bool {
         let start = self.able && !self.busy;
         if start {
-            (self.busy, self.fail) = (true, None);
+            (self.busy, self.fail, self.more) = (true, None, false);
         }
         start
     }
 
-    /// A question is not a failure: only the window that pressed asks it.
     fn end(&mut self, result: &Result<(), Fail>) {
         self.busy = false;
-        self.fail = result.clone().err().filter(|fail| fail.ask == Yes::No);
+        self.more = matches!(result, Err(fail) if fail.ask != Yes::No);
+        self.fail = result.clone().err().filter(|_| !self.more);
+        if matches!(&self.fail, Some(fail) if fail.code == "update_none") {
+            self.ready.clear();
+        }
     }
 }
 
@@ -76,7 +92,7 @@ pub fn now() -> Updates {
 }
 
 /// Changes it and tells both screens, under the lock, so that they hear it in order.
-fn change<T>(app: &AppHandle, change: impl FnOnce(&mut Updates) -> T) -> T {
+fn change<R: Runtime, T>(app: &AppHandle<R>, change: impl FnOnce(&mut Updates) -> T) -> T {
     let mut now = NOW.lock().unwrap_or_else(PoisonError::into_inner);
     let done = change(&mut now);
     let _ = app.emit("update", &*now);
@@ -118,41 +134,100 @@ pub fn later(app: &AppHandle) {
 
 /// Installs the new version and starts it, or tells why not. `lost` is how many stopped programs someone agreed to lose.
 pub async fn install(app: &AppHandle, lost: usize) -> Result<(), Fail> {
-    if !change(app, Updates::start) {
-        return Ok(());
+    let gone = Arc::new(AtomicBool::new(false));
+    let (closing, close) = (gone.clone(), app.clone());
+    let opening = app.clone();
+    let close = move || {
+        closing.store(true, Ordering::Relaxed);
+        end(&close);
+    };
+    let result = carry_out(app, lost, close, move || restart(&opening)).await;
+    if result.is_err() && gone.load(Ordering::Relaxed) {
+        panel::back(app);
     }
-    let mut result = replace(app, lost).await;
-    if let Err(fail) = &mut result {
-        if fail.code == "broken" {
-            fail.code = "update"; // that text is about a row
-        }
-    }
-    change(app, |now| now.end(&result));
     result
 }
 
-async fn replace(app: &AppHandle, lost: usize) -> Result<(), Fail> {
-    let agreed = move || agreed(lost, WATCH.get().map_or(0, |watch| watch.restartable()));
-    crate::apart(agreed).await??;
-    let handle = app.clone();
-    let ask = builder(app).map(|ask| ask.on_before_exit(move || close(&handle)));
-    let update = newer(ask).await?.ok_or_else(|| Fail::new("update", ""))?;
+/// An update on its way. However it goes, also with a panic, both screens hear the result.
+struct Busy<'a, R: Runtime> {
+    app: &'a AppHandle<R>,
+    result: Result<(), Fail>,
+}
+
+impl<R: Runtime> Drop for Busy<'_, R> {
+    fn drop(&mut self) {
+        change(self.app, |now| now.end(&self.result));
+    }
+}
+
+/// `close`: Windows ends HeldBy inside of the installation. `open`: the others go on, and start the new one.
+async fn carry_out<R: Runtime>(
+    app: &AppHandle<R>,
+    lost: usize,
+    close: impl Fn() + Send + Sync + 'static,
+    open: impl FnOnce() + Send + 'static,
+) -> Result<(), Fail> {
+    if !change(app, Updates::start) {
+        return Ok(());
+    }
+    let mut busy = Busy {
+        app,
+        result: Err(Fail::new("update", "")),
+    };
+    let result = replace(app, lost, close, open).await;
+    // the text of `broken` is about a row
+    busy.result = result.map_err(|fail| match fail.code {
+        "broken" => Fail::new("update", ""),
+        _ => fail,
+    });
+    busy.result.clone()
+}
+
+async fn replace<R: Runtime>(
+    app: &AppHandle<R>,
+    lost: usize,
+    close: impl Fn() + Send + Sync + 'static,
+    open: impl FnOnce() + Send + 'static,
+) -> Result<(), Fail> {
+    let stopped = || WATCH.get().map_or(0, |watch| watch.restartable());
+    crate::apart(move || agreed(lost, stopped())).await??;
+    let ask = builder(app).map(|ask| ask.on_before_exit(close));
+    let update = newer(ask).await?;
+    let update = update.ok_or_else(|| Fail::new("update_none", ""))?;
+    // it can be a later one than the screens have
+    change(app, |now| now.ready = update.version.clone());
     let file = fetch(&update).await?;
-    let app = app.clone();
+    let here = here(app);
     crate::apart(move || {
-        if let Some(watch) = WATCH.get() {
-            watch.finish(); // what is being stopped now is lost too
-        }
-        agreed()?;
-        update.install(file).map_err(|e| {
-            #[cfg(windows)]
-            panel::back(&app);
-            failed(e)
-        })?;
-        restart(&app);
-        Ok(())
+        let settled = || WATCH.get().is_none_or(|watch| watch.settled(STOPS));
+        let install = || {
+            let image = bundle_type() == Some(BundleType::AppImage);
+            WRITING.fetch_or(image, Ordering::Relaxed);
+            let done = update.install(file);
+            WRITING.fetch_and(!image, Ordering::Relaxed);
+            done.map_err(|e| refused(e, here.is_some_and(|it| it.exists())))
+        };
+        swap(settled, || agreed(lost, stopped()), install, open)
     })
     .await?
+}
+
+/// Nothing that is being stopped is cut off, and what it adds to the stopped rows is counted.
+fn swap(
+    settled: impl Fn() -> bool,
+    agreed: impl FnOnce() -> Result<(), Fail>,
+    install: impl FnOnce() -> Result<(), Fail>,
+    open: impl FnOnce(),
+) -> Result<(), Fail> {
+    if !settled() {
+        return Err(Fail::new("busy", ""));
+    }
+    agreed()?;
+    install()?;
+    // the system may have asked for a password, and that takes time
+    settled();
+    open();
+    Ok(())
 }
 
 /// More can be stopped while it downloads.
@@ -166,12 +241,20 @@ fn agreed(lost: usize, now: usize) -> Result<(), Fail> {
     })
 }
 
-/// Windows ends HeldBy inside of `install`: what `run` does at the end is done here.
-fn close(app: &AppHandle) {
+/// What `run` does at the end, where HeldBy ends without it.
+fn end(app: &AppHandle) {
     panel::vanish(app);
     if let Some(watch) = WATCH.get() {
-        watch.finish();
+        watch.settled(STOPS);
         watch.quit();
+    }
+}
+
+/// For the end of HeldBy: waits while there is no whole AppImage.
+pub fn hold() {
+    let end = Instant::now() + WRITE;
+    while WRITING.load(Ordering::Relaxed) && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(20));
     }
 }
 
@@ -205,7 +288,8 @@ async fn fetch(update: &Update) -> Result<Vec<u8>, Fail> {
 fn failed(e: Error) -> Fail {
     use std::io::ErrorKind::{PermissionDenied, ReadOnlyFilesystem};
     let code = match &e {
-        Error::Reqwest(_) | Error::Network(_) => "update_net",
+        // `Network` is an answer too: that GitHub does not give the file now
+        Error::Reqwest(_) => "update_net",
         Error::ReleaseNotFound
         | Error::Serialization(_)
         | Error::TargetNotFound(_)
@@ -216,20 +300,44 @@ fn failed(e: Error) -> Fail {
         | Error::SignedVersionMismatch { .. }
         | Error::MissingSignedVersion => "update_key",
         Error::TempDirNotOnSameMountPoint => "update_place",
-        Error::Io(e) if matches!(e.kind(), PermissionDenied | ReadOnlyFilesystem) => "update_place",
+        Error::Io(e) if e.kind() == ReadOnlyFilesystem => "update_place",
+        // also when the person said no to the system
+        Error::Io(e) if e.kind() == PermissionDenied => "update_denied",
         Error::PreviousAppNotRestored(at) => return Fail::new("update_moved", at.display()),
         _ => "update",
     };
-    eprintln!("update: {e}");
     Fail::new(code, e)
 }
 
-/// Not in development: there the updater would replace the folder of the build.
+/// Why the installation failed. `there`: HeldBy is still where it was opened.
+fn refused(e: Error, there: bool) -> Fail {
+    match &e {
+        Error::Io(why) if why.kind() == std::io::ErrorKind::NotFound && !there => {
+            Fail::new("update_gone", "")
+        }
+        _ => failed(e),
+    }
+}
+
+/// What the installation replaces.
+fn here<R: Runtime>(app: &AppHandle<R>) -> Option<std::path::PathBuf> {
+    #[cfg(target_os = "linux")]
+    if let Some(image) = tauri::Manager::env(app).appimage {
+        return Some(image.into());
+    }
+    let _ = app;
+    std::env::current_exe().ok()
+}
+
+/// Not in development: there the updater would replace the folder of the build. Nor what a package manager without an updater of ours has put there.
 fn installed() -> bool {
     #[cfg(target_os = "macos")]
     return bundle().is_some();
     #[cfg(not(target_os = "macos"))]
-    tauri::utils::platform::bundle_type().is_some()
+    {
+        use BundleType::{AppImage, Deb, Nsis, Rpm};
+        matches!(bundle_type(), Some(Nsis | Deb | Rpm | AppImage))
+    }
 }
 
 /// The app that this runs from.
@@ -256,7 +364,7 @@ mod tests {
     use super::*;
     use serde_json::json;
     use std::io::{BufRead, BufReader, Write};
-    use std::sync::{atomic::AtomicUsize, atomic::Ordering::SeqCst, Arc};
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
     use tauri::test::{mock_builder, mock_context, noop_assets, MockRuntime};
 
     // A key that was thrown away. `GOOD` and `OLD` are by it, for the versions 0.2.0 and 0.1.5, `OTHER` is by another one.
@@ -395,16 +503,21 @@ mod tests {
         assert_eq!(code("http://127.0.0.1:1/latest.json"), "update_net");
         let io = |kind: std::io::ErrorKind| Error::Io(kind.into());
         for (e, code) in [
-            (Error::Network("404".into()), "update_net"),
+            // GitHub answered, so nobody is offline
+            (Error::Network("403".into()), "update"),
             (Error::TargetsNotFound(vec![]), "update_look"),
             (Error::TempDirNotOnSameMountPoint, "update_place"),
             (io(std::io::ErrorKind::ReadOnlyFilesystem), "update_place"),
-            (io(std::io::ErrorKind::PermissionDenied), "update_place"),
+            (io(std::io::ErrorKind::PermissionDenied), "update_denied"),
             (io(std::io::ErrorKind::StorageFull), "update"),
+            (io(std::io::ErrorKind::NotFound), "update"),
             (Error::PackageInstallFailed, "update"),
         ] {
             assert_eq!(failed(e).code, code);
         }
+        let missing = || io(std::io::ErrorKind::NotFound);
+        assert_eq!(refused(missing(), false).code, "update_gone");
+        assert_eq!(refused(missing(), true).code, "update");
         let moved = failed(Error::PreviousAppNotRestored("/old/HeldBy.app".into()));
         assert_eq!(
             (moved.code, &*moved.detail),
@@ -441,7 +554,13 @@ mod tests {
         now.end(&broken);
         now.put_off();
         assert!(now.later && now.fail.is_none());
-        // it was taken back
+        // it was taken back, as seen by a press
+        assert!(now.start());
+        now.end(&Err(Fail::new("update_none", "")));
+        assert!(now.ready.is_empty() && now.fail.is_some());
+        now.put_off();
+        now.found(Some("0.3.0".into()));
+        // or an hour later
         now.found(None);
         assert_eq!(
             now,
@@ -466,7 +585,101 @@ mod tests {
             assert_eq!(asks.as_ref().unwrap_err().ask, Yes::Warned);
             told.start();
             told.end(&asks);
-            assert_eq!((told.busy, &told.fail), (false, &None));
+            // both windows ask, as the one that pressed may be closed
+            assert_eq!((told.busy, &told.fail, told.more), (false, &None, true));
         }
+        told.put_off();
+        assert!(!told.more);
+    }
+
+    #[test]
+    fn a_stop_is_over_and_counted_before_anything_is_replaced() {
+        let run = |settled: bool, asks: bool, fails: bool| {
+            let did = std::cell::RefCell::new(vec![]);
+            let step = |name: &'static str| did.borrow_mut().push(name);
+            let result = swap(
+                || {
+                    step("settled");
+                    settled
+                },
+                || {
+                    step("count");
+                    agreed(0, asks as usize)
+                },
+                || {
+                    step("install");
+                    if fails {
+                        return Err(Fail::new("update_denied", ""));
+                    }
+                    Ok(())
+                },
+                || step("open"),
+            );
+            (did.take(), result.err().map(|fail| (fail.code, fail.ask)))
+        };
+        let all = vec!["settled", "count", "install", "settled", "open"];
+        assert_eq!(run(true, false, false), (all.clone(), None));
+        let cut = |n: usize, code, ask| (all[..n].to_vec(), Some((code, ask)));
+        assert_eq!(run(false, false, false), cut(1, "busy", Yes::No));
+        assert_eq!(run(true, true, false), cut(2, "update", Yes::Warned));
+        assert_eq!(run(true, false, true), cut(3, "update_denied", Yes::No));
+        // as long as Docker may take, and it looks before and after
+        assert!(STOPS > docker::ACT + docker::LOOK);
+    }
+
+    /// The only test that uses the state of the app itself.
+    #[test]
+    fn it_can_be_pressed_again_however_it_ends() {
+        NOW.lock().unwrap().able = true;
+        let install = |sign: &str, version: &str| {
+            let (url, _) = hub(version, sign, FILE);
+            let app = app(KEY, &format!("{url}/latest.json"));
+            let (close, open) = (|| panic!("it closed"), || panic!("it opened"));
+            let result = wait(carry_out(app.handle(), 0, close, open));
+            let now = now();
+            assert!(!now.busy);
+            assert_eq!(result.as_ref().err(), now.fail.as_ref());
+            (now.fail.unwrap().code, now.ready)
+        };
+        assert_eq!(install(OTHER, "0.2.0"), ("update_key", "0.2.0".into()));
+        // ours, and no app at all: the plugin itself refuses to install it
+        assert_eq!(install(GOOD, "0.2.0"), ("update", "0.2.0".into()));
+        assert_eq!(install(GOOD, "0.1.0"), ("update_none", "".into()));
+
+        let app = app(KEY, "https://127.0.0.1:1");
+        let broken = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            change(app.handle(), Updates::start);
+            let _busy = Busy {
+                app: app.handle(),
+                result: Err(Fail::new("update", "")),
+            };
+            panic!("this panic is part of the test");
+        }));
+        assert!(broken.is_err());
+        assert_eq!((now().busy, now().fail.unwrap().code), (false, "update"));
+    }
+
+    #[test]
+    fn the_end_waits_for_a_whole_file() {
+        let began = Instant::now();
+        hold();
+        assert!(began.elapsed() < Duration::from_millis(100));
+        WRITING.store(true, Ordering::Relaxed);
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_millis(300));
+            WRITING.store(false, Ordering::Relaxed);
+        });
+        hold();
+        assert!((300..3000).contains(&began.elapsed().as_millis()));
+    }
+
+    /// What nobody can update must not be made, and release.yml looks for the others.
+    #[test]
+    fn windows_gets_one_installer() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let targets = &config["bundle"]["targets"];
+        let want = json!(["app", "dmg", "nsis", "deb", "rpm", "appimage", "pacman"]);
+        assert_eq!(targets, &want);
     }
 }

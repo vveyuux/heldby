@@ -234,7 +234,7 @@
 
   // What had the focus may be gone after a change. Then the part it was in has it.
   $effect.pre(() => {
-    void [all, more, opened, picked, asking, told()]
+    void [all, more, opened, picked, asking, told(), updates.ready]
     const at = document.activeElement
     const home = at?.closest<HTMLElement>('[tabindex="-1"]')
     if (home) void tick().then(() => document.activeElement === document.body && !at!.isConnected && (home.isConnected ? home : box)?.focus({ preventScroll: true }))

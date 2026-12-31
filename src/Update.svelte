@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { installUpdate, putOffUpdate, type Fail } from './api.ts'
+  import { installUpdate, putOffUpdate } from './api.ts'
   import { t } from './i18n.svelte.ts'
   import { press, steadily } from './steady.ts'
   import { updates } from './update.svelte.ts'
@@ -17,7 +17,7 @@
   const id = $props.id()
 
   let asked = $state(false)
-  const asks = $derived(asked && stopped > 0 && !updates.busy)
+  const asks = $derived((asked || updates.more) && stopped > 0 && !updates.busy)
   /** Another number is another question, and so another button. */
   const go = $derived(`update:${id}:${asks ? stopped : ''}`)
   $effect(() => {
@@ -29,12 +29,7 @@
     if (stopped && !asks) return steadily(() => (asked = true))
     const lost = asks ? stopped : 0
     asked = false
-    try {
-      await installUpdate(lost)
-    } catch (fail) {
-      // More was stopped meanwhile. Any other reason comes with `updates`.
-      if ((fail as Fail | null)?.ask === 'warned') steadily(() => (asked = true))
-    }
+    await installUpdate(lost).catch(() => {}) // `updates` says why
   }
 </script>
 
@@ -53,7 +48,9 @@
   {#if later}
     <button class="gh" data-id="later:{id}" aria-disabled={updates.busy} {...press(`later:${id}`, () => void (updates.busy || putOffUpdate().catch(() => {})))}>{t('Later')}</button>
   {/if}
-  <button class="go" data-id={go} aria-disabled={updates.busy} {...press(go, install)}>{t(asks ? 'Update anyway' : 'Update')}</button>
+  {#if updates.ready}
+    <button class="go" data-id={go} aria-disabled={updates.busy} {...press(go, install)}>{t(asks ? 'Update anyway' : 'Update')}</button>
+  {/if}
 </div>
 
 <style>

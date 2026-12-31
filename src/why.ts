@@ -136,6 +136,18 @@ export const why: Record<string, Record<Language, string>> = {
     en: "HeldBy can't replace itself in the folder it is in. Move it to another one, such as Applications, open it from there and try again.",
     th: 'HeldBy เปลี่ยนตัวเองใน folder ที่อยู่ตอนนี้ไม่ได้ ย้ายไปที่อื่น เช่น Applications เปิดจากตรงนั้น แล้วลองใหม่',
   },
+  update_denied: {
+    en: "HeldBy wasn't allowed to replace itself. Press Update again and allow it, or move HeldBy to a folder of your own and open it from there.",
+    th: 'HeldBy ไม่ได้รับอนุญาตให้เปลี่ยนตัวเอง กดอัปเดตอีกครั้งแล้วอนุญาต หรือย้าย HeldBy ไปไว้ใน folder ของคุณเอง แล้วเปิดจากตรงนั้น',
+  },
+  update_gone: {
+    en: "HeldBy isn't where it was when you opened it. Quit it, open it from its new place and try again.",
+    th: 'HeldBy ไม่ได้อยู่ที่เดิมตอนเปิดแล้ว ออกจากแอป เปิดจากที่ใหม่ แล้วลองอีกครั้ง',
+  },
+  update_none: {
+    en: 'This version was taken back, so there is nothing to install. HeldBy tells you when the next one is there.',
+    th: 'เวอร์ชันนี้ถูกถอนออกไปแล้ว เลยไม่มีอะไรให้ติดตั้ง ถ้ามีตัวใหม่ HeldBy จะบอก',
+  },
   update_moved: {
     en: 'The update stopped halfway, and the app is now in {detail}. Put it back where it was before you quit HeldBy.',
     th: 'อัปเดตหยุดไปกลางทาง ตอนนี้ตัวแอปอยู่ที่ {detail} ย้ายกลับไปไว้ที่เดิมก่อนออกจาก HeldBy',

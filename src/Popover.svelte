@@ -14,7 +14,7 @@
   import { fill, pour, thud } from './sound.ts'
   import { moved, ok, steadily } from './steady.ts'
   import Update from './Update.svelte'
-  import { told } from './update.svelte.ts'
+  import { told, updates } from './update.svelte.ts'
 
   type Props = { now: Snapshot | null; copy: (id: string, text?: string) => ReturnType<ComponentProps<typeof Row>['oncopy']> }
   let { now, copy }: Props = $props()
@@ -216,7 +216,7 @@
     run()
   }
   $effect.pre(() => {
-    void [button, told()]
+    void [button, told(), updates.ready]
     const at = document.activeElement
     if (foot?.contains(at) || at?.closest('.new')) void tick().then(() => at!.isConnected || input.focus())
   })

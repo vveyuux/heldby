@@ -86,7 +86,7 @@
   let settings = { language: null, shortcut: 'Ctrl+Alt+P', autostart: false, sound: true, theme: null, tint: 'Ember', logo: 'Loose night', icon: location.search.includes('check=settings') ? 'Lift night Rose' : 'Loose night Ember' }
   if (location.search.includes('check=palette')) localStorage.setItem('version', '0.0.9')
   if (location.search.includes('check=hand')) Storage.prototype.getItem = () => { throw Error('not allowed') }
-  let update = { able: true, ready: '', later: false, busy: false, fail: null }
+  let update = { able: true, ready: '', later: false, busy: false, fail: null, more: false }
   // On the small screen an event comes first, and then an answer that was read before it.
   const late = location.search.includes('popover')
   const answers = {
@@ -107,7 +107,7 @@
     credits: () => window.__credits,
     updates: () => update,
     find_update: () => null,
-    put_off_update: () => __rust.update({ later: true, fail: null }),
+    put_off_update: () => __rust.update({ later: true, fail: null, more: false }),
     line: ({ id }) => ({ text: 'npm run dev', whole: !entries.find((e) => e.id === id)?.cmd.includes('cut') }),
   }
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} }

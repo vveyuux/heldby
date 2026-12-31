@@ -321,6 +321,7 @@ pub fn run() {
         // Also after a Quit in the Dock, or when the system ends the app: Windows gives 5 seconds then.
         tauri::RunEvent::Exit => {
             panel::leave(app);
+            update::hold();
             if let Some(watch) = WATCH.get() {
                 watch.quit();
             }

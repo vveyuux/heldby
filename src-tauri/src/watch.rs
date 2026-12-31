@@ -431,12 +431,21 @@ impl Watch {
         self.state().restartable()
     }
 
-    /// Waits until the last stop is done with everything, for as long as `stop` can need. For a quit, with the windows gone.
+    /// For a quit, with the windows gone: waits until a dev server and its helpers are closed. What is slower was asked to close, and nobody forces it then.
     pub fn finish(&self) {
-        let end = Instant::now() + SWEEP;
-        while self.state().settling(Instant::now()) && Instant::now() < end {
+        self.settled(SWEEP);
+    }
+
+    /// Waits until no stop is on its way, but not longer than this. False = one still is.
+    pub fn settled(&self, limit: Duration) -> bool {
+        let end = Instant::now() + limit;
+        while self.state().settling(Instant::now()) {
+            if Instant::now() >= end {
+                return false;
+            }
             std::thread::sleep(Duration::from_millis(50));
         }
+        true
     }
 
     /// Empties the logs. What still runs goes on writing.
@@ -491,5 +500,31 @@ mod tests {
         let mut looks = locked(&got).clone();
         looks.dedup();
         assert!(looks.len() > 2, "{looks:?}");
+    }
+
+    /// A stop that takes longer than a quit waits for.
+    #[test]
+    fn a_slow_stop_is_waited_for() {
+        // the row of this test itself: nothing here sends a signal
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let number = port.local_addr().unwrap().port();
+        let dir = tempfile::tempdir().unwrap();
+        let names = dir.path().join("names.json");
+        let watch = Watch::new(names, dir.path(), || View::Closed, |_| ());
+        let rows = watch.snapshot().ok().unwrap().entries.into_iter();
+        let mut rows = rows.flat_map(|e| if e.many.is_empty() { vec![e] } else { e.many });
+        let id = rows.find(|e| e.ports.contains(&number)).unwrap().id;
+        assert!(watch.settled(Duration::ZERO));
+        assert!(watch.tell(|s, now| s.press(&id, now)).is_ok());
+        assert!(!watch.settled(Duration::from_millis(100)));
+        let (slow, long) = (watch.clone(), SWEEP + Duration::from_millis(500));
+        let end = std::thread::spawn(move || {
+            std::thread::sleep(long);
+            slow.tell(|s, now| s.done(&id, Err(Fail::new("slow", "")), now));
+        });
+        let began = Instant::now();
+        assert!(watch.settled(long * 4));
+        assert!(began.elapsed() >= SWEEP);
+        end.join().unwrap();
     }
 }

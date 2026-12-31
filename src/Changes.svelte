@@ -22,7 +22,7 @@
 
   let looking = $state(false)
   let found = $state<'nothing' | Fail | null>(null)
-  let card: HTMLElement
+  let card = $state<HTMLElement>()!
   async function check() {
     if (looking) return
     looking = true
@@ -33,10 +33,12 @@
       found = fail as Fail
     }
     looking = false
-    // The button is gone when there is one, and Enter must not land on the one that installs.
-    await tick()
-    if (document.activeElement === document.body) card.focus()
   }
+  // One button comes for the other then, and Enter must not land on it.
+  $effect.pre(() => {
+    void updates.ready
+    if (card?.closest('dialog')!.contains(document.activeElement)) void tick().then(() => document.activeElement === document.body && card.focus())
+  })
   onMount(() => void (look && updates.able && !updates.ready && check()))
 
   const kinds = [
@@ -65,12 +67,12 @@
       </section>
     {/each}
   </div>
-  {#if updates.busy || updates.fail || updates.ready}
+  {#if updates.busy || updates.ready}
     <div class="card low"><Update {stopped} open /></div>
   {:else if updates.able}
     <div class="card low check">
       <div role="status">
-        {#if looking}{t('Checking')}{:else if found === 'nothing'}{t('This is the newest version.')}{:else if found}<Why fail={found} />{/if}
+        {#if looking}{t('Checking')}{:else if found === 'nothing'}{t('This is the newest version.')}{:else if found || updates.fail}<Why fail={(found || updates.fail)!} />{/if}
       </div>
       <button class="gh" aria-disabled={looking} onclick={check}>{t('Check for updates')}</button>
     </div>

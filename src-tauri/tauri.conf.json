@@ -49,7 +49,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["app", "dmg", "nsis", "deb", "rpm", "appimage", "pacman"],
     "category": "DeveloperTool",
     "macOS": {
       "minimumSystemVersion": "14.5"

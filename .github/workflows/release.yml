@@ -7,11 +7,11 @@ on:
   push:
     tags: ['v*']
 
+# Only the steps that work on the release are given the token that can write.
 permissions:
-  contents: write
+  contents: read
 
 env:
-  GH_TOKEN: ${{ github.token }}
   RELEASES: repos/${{ github.repository }}/releases
 
 jobs:
@@ -19,10 +19,14 @@ jobs:
   draft:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: write
     outputs:
       id: ${{ steps.draft.outputs.id }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Check that the tag is the version of the app
         run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./src-tauri/tauri.conf.json').version")"
       # Nothing goes out half signed: no HeldBy could be updated then, or macOS would ask everybody for their folders again.
@@ -37,6 +41,8 @@ jobs:
           [ -n "$CERTIFICATE" ] || { echo "::error::The secret MAC_SIGNING_CERTIFICATE is missing. Without it macOS asks everybody for their folders again after the update."; BAD=1; }
           [ -z "$BAD" ]
       - id: draft
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           ID=$(gh api --paginate "$RELEASES" --jq ".[] | select(.tag_name == \"$GITHUB_REF_NAME\") | .id" | head -n 1)
           [ -n "$ID" ] || ID=$(gh api "$RELEASES" -f tag_name="$GITHUB_REF_NAME" -F draft=true --jq .id)
@@ -55,8 +61,12 @@ jobs:
           - os: ubuntu-22.04
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xdg-utils
       - uses: pnpm/action-setup@v4
@@ -98,7 +108,8 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$LOCK" "$KEYCHAIN" > /dev/null
           security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
           echo "APPLE_SIGNING_IDENTITY=HeldBy Signing" >> "$GITHUB_ENV"
-      - uses: tauri-apps/tauri-action@v1
+      # Not by its tag, which can be moved: it sees a key that can never be replaced.
+      - uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1.0.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_BUNDLER_DMG_IGNORE_CI: true # or the icons in the Mac installer lie anywhere
@@ -117,21 +128,28 @@ jobs:
   ready:
     needs: [draft, release]
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
+    permissions:
+      contents: write
     env:
       ID: ${{ needs.draft.outputs.id }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - name: Check that every system can update
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           LIST=$(gh api "$RELEASES/$ID/assets?per_page=100" --jq '.[] | select(.name == "latest.json") | .id')
           gh api "$RELEASES/assets/$LIST" -H 'Accept: application/octet-stream' > latest.json
-          jq -e --arg version "${GITHUB_REF_NAME#v}" '.version == $version and ((["darwin-aarch64", "darwin-x86_64", "linux-x86_64", "windows-x86_64"] - (.platforms | keys)) == [])' latest.json
-          node .github/signed.mjs latest.json
+          node .github/signed.mjs latest.json "${GITHUB_REF_NAME#v}"
       - name: Give it its name and notes
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           node --experimental-strip-types .github/notes.mjs > notes.md
           gh api -X PATCH "$RELEASES/$ID" -f tag_name="$GITHUB_REF_NAME" -f name="HeldBy $GITHUB_REF_NAME" -F body=@notes.md --jq .html_url
