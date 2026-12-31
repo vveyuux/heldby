@@ -1,4 +1,5 @@
 // No check: `pnpm screens readme` takes the pictures of the README. They become docs/*.webp with ffmpeg:
+// The PNGs are in node_modules/.cache/screens. These are for the dark theme, and the light one needs the same:
 //   ffmpeg -i readme-board-dark-en-window.png -c:v libwebp -quality 90 window-dark.webp
 //   the same for look, with -vf crop=1004:680, and for readme-popover-dark-en-small.png
 //   ffmpeg -framerate 25 -i readme-popover-dark-en-stop-%03d.png -c:v libwebp_anim -quality 80 -loop 0 stop-dark.webp

@@ -22,7 +22,7 @@
     kind: 'Project',
     face: { kind: 'Letter', is: name[0].toUpperCase() },
     cmd: 'node server.js',
-    dir: `/Users/ann/code/${name}`,
+    dir: `/Users/ann/code/${o.project && o.project !== name ? `${o.project}/` : ''}${name}`,
     started: now - 18 * minute,
     mem: 96e6,
     old: false,
