@@ -54,6 +54,11 @@ test('what stands on a button is called the same in the text', () => {
   )
 })
 
+test('both languages give the same numbers', () => {
+  const numbers = (line) => (line.replace(/\[[^\]]*\]/g, '').match(/\d+/g) ?? []).sort() // a label can have one of its own
+  help.en.forEach(({ id, text }, n) => text.forEach((line, i) => assert.deepEqual(numbers(help.th[n].text[i]), numbers(line), `${id} ${i}`)))
+})
+
 // When one of these fails, the text has to change too.
 test('the numbers in the text are those of the code', () => {
   for (const [id, says, file, is] of [

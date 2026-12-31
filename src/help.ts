@@ -13,16 +13,16 @@ export const help: Record<Language, Topic[]> = {
       name: 'Start here',
       text: [
         'Type the number of the port you need. HeldBy shows which program holds it, and Enter stops that one.',
-        'HeldBy lives in the menu bar of a Mac, and in the tray on Windows and Linux. A click on its icon opens the small screen, where you type. The button at the top right of it opens the big window, which shows how much memory each program takes.',
+        'HeldBy lives in the menu bar of a Mac, and in the tray on Windows and Linux. A click on its icon opens the small screen, where you type. If your Linux has no tray, start HeldBy again to open it. The button at the top right of it opens the big window, which shows how much memory each program takes.',
         'A stopped program stays in the list, but pale. Its switch starts it again, as long as HeldBy runs.',
-        '[Older than a day] in the big window lists the dev servers that you may have forgotten. One press stops them all.',
+        '[Older than a day] in the big window lists the dev servers that you may have forgotten. One press stops them, except those with a warning that you have to read first.',
       ],
     },
     {
       id: 'owner',
       name: 'How it knows who holds a port',
       text: [
-        'It asks your computer. The system knows which program waits at each port, and tells HeldBy without a password.',
+        'It asks your computer, without a password. The system tells which of your programs waits at each port. For a program of another user, it may only say that the port is in use.',
         'HeldBy then reads how that program was started, in which folder, how long ago and how much memory it takes. The folder says which project it is.',
         'It looks again every 2 seconds, as long as one of its screens is open.',
         'Only programs that wait at a port are listed, not those that are just connected to one. Ports for UDP are not in the list.',
@@ -33,8 +33,8 @@ export const help: Record<Language, Topic[]> = {
       name: 'What the thickness means',
       text: [
         'The thicker the band in the big window, the more memory the program takes. A stopped one has no band.',
-        'The number in a row counts the program and all that stops with it. So it is about what you get back.',
-        '[This computer] is the sum of the programs you see, not all the memory in use. Rows that are folded away, as under [3 more], only count once you open them.',
+        'The number in a row counts the program and what HeldBy stops together with it. So it is about what you get back.',
+        '[This computer] is the sum of the programs you see, not all the memory in use. The rows under [3 more] only count once you open them.',
       ],
     },
     {
@@ -63,9 +63,9 @@ export const help: Record<Language, Topic[]> = {
       name: 'How it stops only that one',
       text: [
         'HeldBy stops the program that holds the port, and what belongs to it. A browser that has the page open is not touched.',
-        'It looks once more right before it stops anything. If another program has the port by then, nothing is stopped, and the row says so.',
+        'It looks once more right before it stops anything. If another program has the port by then, nothing is stopped, and HeldBy tells you so.',
         'One command such as `npm run dev` often runs several programs. HeldBy stops them together. The terminal and the editor you started it from stay open.',
-        'If others would close too, HeldBy names them first and waits for your answer.',
+        'If other programs would close too, HeldBy names them first and waits for your answer. Only small helpers from the same command, such as Tailwind, are named afterwards.',
       ],
     },
     {
@@ -73,7 +73,7 @@ export const help: Record<Language, Topic[]> = {
       name: 'Stop anyway, or force close',
       text: [
         '[Stop anyway] means: I have read the warning, stop it. [Force close] means: do not wait, end it now.',
-        '[Stop anyway] comes before anything is stopped, when others would close too, something may be lost, or it would come right back. After it, the program is stopped in the usual way: it is asked to close, and can finish what it is doing.',
+        '[Stop anyway] comes before anything is stopped, when others would close too, something may be lost, or it would come right back. After it, the program is asked to close, as usual. HeldBy does not save your work, so do that before you press.',
         '[Force close] comes when a program was asked and still runs after 10 seconds, or when it cannot be asked at all. It ends at once, and what is not saved is lost.',
         'Dev servers such as Vite or Next.js are the exception. They get 3 seconds and are then forced without a question. On Windows they are forced at once, as it has no way to ask them.',
       ],
@@ -114,6 +114,7 @@ export const help: Record<Language, Topic[]> = {
       text: [
         'HeldBy runs the same command in the same folder, with the same environment. Passwords and keys in that environment stay in memory only.',
         'The environment is the list of settings that a program gets when it starts. HeldBy never writes it to a file and never shows it. When HeldBy quits, the list is gone, and so are the stopped rows.',
+        'A Mac app with a window is different. macOS opens it, as if you had clicked it in the Dock.',
         'If another program has the port by now, HeldBy says which one and starts nothing.',
         'If one command had opened several programs, the switch may bring back only this one. The row then says so, and has the command for all of them when HeldBy knows it.',
         'Some rows have a button that copies the command instead of a switch. HeldBy could not read all it needs, so run that one in a terminal.',
@@ -134,7 +135,7 @@ export const help: Record<Language, Topic[]> = {
       name: 'When you quit HeldBy',
       text: [
         'What runs keeps running, also what HeldBy started again. What you stopped can no longer be started from here.',
-        'Closing the window does not quit. HeldBy stays in the menu bar or the tray, and you quit from the menu of that icon. If stopped programs would be lost, it asks you first.',
+        'Closing the window does not quit. HeldBy stays in the menu bar or the tray, and you quit from the menu of that icon. If you would lose stopped programs that still have a switch, it asks you first. Rows that only have a command to copy go without a question.',
         'Quit in the Dock of a Mac does not ask, and neither does shutting down. The stopped rows are then lost. Start what you still need before that.',
       ],
     },
@@ -153,7 +154,7 @@ export const help: Record<Language, Topic[]> = {
       name: 'What macOS asks you',
       text: [
         'macOS may ask if HeldBy can read your Documents, Desktop or Downloads. That can happen when a project is in one of them.',
-        'HeldBy reads a folder there for .NET programs, to find the name of the project file. A server that you start again from HeldBy reads its own files there, and macOS asks in the name of HeldBy.',
+        'HeldBy reads a folder there for .NET programs, to find the name of the project file. A server that you start again from HeldBy reads its own files there, and macOS may ask for that in the name of HeldBy.',
         'If you say no, you can still see and stop programs as before. But a server that you start again there may not run, as it cannot read its files.',
         'macOS can also ask about devices on your network, when a server that you started again talks to one. You can change your answers in System Settings, under Privacy & Security.',
       ],
@@ -164,7 +165,7 @@ export const help: Record<Language, Topic[]> = {
       text: [
         'Your settings, the names you gave to projects and the icon you chose. They are files on this computer.',
         'They are in `{config}`: `settings.json`, `names.json`, `icon.png` and `tray.png`. If you delete them while HeldBy is closed, it starts with the settings and names it had at first.',
-        '[Open with the computer] is kept by the system. The colors of projects are kept by the windows of the app. What HeldBy started again has a file for its output.',
+        '[Open with the computer] is kept by the system. The colors of projects are kept by the windows of the app. What HeldBy started again has a file for its output, and one small file remembers which programs still write to theirs.',
       ],
     },
     {
@@ -193,16 +194,16 @@ export const help: Record<Language, Topic[]> = {
       name: 'เริ่มตรงนี้',
       text: [
         'พิมพ์เลข port ที่อยากใช้ HeldBy จะบอกว่าโปรแกรมไหนใช้อยู่ กด Enter แล้วตัวนั้นก็หยุด',
-        'HeldBy อยู่บนแถบเมนูของ Mac ส่วน Windows กับ Linux อยู่ใน tray คลิกที่ icon แล้วจอเล็กจะเปิดขึ้นมาให้พิมพ์ ปุ่มมุมขวาบนของจอเล็กจะเปิดหน้าต่างใหญ่ ซึ่งเห็นด้วยว่าแต่ละตัวกิน RAM เท่าไร',
+        'HeldBy อยู่บนแถบเมนูของ Mac ส่วน Windows กับ Linux อยู่ใน tray คลิกที่ icon แล้วจอเล็กจะเปิดขึ้นมาให้พิมพ์ ถ้า Linux ของคุณไม่มี tray ให้เปิด HeldBy ซ้ำอีกครั้ง จอเล็กก็จะขึ้นมา ปุ่มมุมขวาบนของจอเล็กจะเปิดหน้าต่างใหญ่ ซึ่งเห็นด้วยว่าแต่ละตัวกิน RAM เท่าไร',
         'ตัวที่หยุดแล้วยังอยู่ในรายการแบบจางๆ เปิดสวิตช์แล้วมันจะรันใหม่ ทำได้จนกว่าจะออกจาก HeldBy',
-        '[เปิดค้างเกิน 1 วัน] ในหน้าต่างใหญ่ รวม dev server ที่คุณอาจลืมปิดไว้ กดทีเดียวหยุดได้หมด',
+        '[เปิดค้างเกิน 1 วัน] ในหน้าต่างใหญ่ รวม dev server ที่คุณอาจลืมปิดไว้ กดทีเดียวหยุดได้หมด ยกเว้นตัวที่มีคำเตือนให้อ่านก่อน',
       ],
     },
     {
       id: 'owner',
       name: 'รู้ได้ยังไงว่าใครใช้ port',
       text: [
-        'ถามจากเครื่องของคุณเอง ระบบรู้อยู่แล้วว่าโปรแกรมไหนเปิด port ไหน และบอก HeldBy ได้โดยไม่ต้องใส่รหัสผ่าน',
+        'ถามจากเครื่องของคุณเอง ไม่ต้องใส่รหัสผ่าน ระบบจะบอกว่าโปรแกรมไหนของคุณเปิด port ไหน แต่ถ้าเป็นของ user อื่น อาจบอกแค่ว่า port นั้นไม่ว่าง',
         'จากนั้น HeldBy จะอ่านว่าโปรแกรมนั้นเปิดด้วยคำสั่งอะไร ใน folder ไหน เปิดมานานแค่ไหน และกิน RAM เท่าไร ดูจาก folder ก็รู้ว่าเป็นของโปรเจกต์ไหน',
         'ถ้าเปิดจอของ HeldBy อยู่ แอปจะอ่านใหม่ทุก 2 วินาที',
         'ในรายการมีเฉพาะโปรแกรมที่เปิด port รออยู่ ตัวที่แค่ต่อเข้าไปหาจะไม่ขึ้น และไม่รวม port แบบ UDP',
@@ -213,8 +214,8 @@ export const help: Record<Language, Topic[]> = {
       name: 'แถบหนาหรือบาง บอกอะไร',
       text: [
         'แถบในหน้าต่างใหญ่ยิ่งหนา โปรแกรมนั้นยิ่งกิน RAM มาก ตัวที่หยุดแล้วจะไม่มีแถบ',
-        'เลขในแต่ละแถวนับรวมทุกตัวที่จะหยุดไปด้วยกัน เลยพอบอกได้ว่าหยุดแล้วจะได้ RAM คืนเท่าไร',
-        '[เครื่องนี้] คือผลรวมของโปรแกรมที่เห็นอยู่ ไม่ใช่ RAM ทั้งหมดที่เครื่องใช้ ส่วนแถวที่พับไว้ เช่นใน [อีก 3 ตัว] จะนับก็ต่อเมื่อกางออกมาแล้ว',
+        'เลขในแต่ละแถวนับโปรแกรมนั้นรวมกับตัวที่ HeldBy จะหยุดไปพร้อมกัน เลยพอบอกได้ว่าหยุดแล้วจะได้ RAM คืนเท่าไร',
+        '[เครื่องนี้] คือผลรวมของโปรแกรมที่เห็นอยู่ ไม่ใช่ RAM ทั้งหมดที่เครื่องใช้ ส่วนแถวใน [อีก 3 ตัว] จะนับก็ต่อเมื่อกางออกมาแล้ว',
       ],
     },
     {
@@ -234,7 +235,7 @@ export const help: Record<Language, Topic[]> = {
         'คีย์ลัดต้องกดค้างสองปุ่มแล้วกดอีกปุ่ม หนึ่งในสองปุ่มที่ค้างต้องเป็น Ctrl หรือ ⌘ บน Mac หรือ Win บน Windows ถ้าใช้น้อยกว่านี้จะไปทับการพิมพ์หรือ copy ในแอปอื่น',
         'Linux ที่ใช้ Wayland ไม่ให้แอปตั้งคีย์ลัดเอง ใน [ตั้งค่า] จะมีคำสั่งให้แทน เอาไปเพิ่มเป็นคีย์ลัดในตั้งค่าคีย์บอร์ดของเครื่อง',
         'ในจอเล็กจะพิมพ์ชื่อโปรเจกต์ก็ได้ ถ้าตรงกันหลายตัว กด Enter แล้วจะยังไม่หยุดอะไร ต้องกดลูกศรเลือกก่อน',
-        'ในหน้าต่างใหญ่ กด Ctrl หรือ ⌘ กับ K พิมพ์ `3000` เพื่อไปที่แถวนั้น หรือ `หยุด 3000` เพื่อหยุดเลย',
+        'ในหน้าต่างใหญ่ กด Ctrl หรือ ⌘ กับ K พิมพ์ `3000` เพื่อไปที่แถวนั้น หรือ `หยุด 3000` เพื่อหยุดตัวนั้น',
       ],
     },
     {
@@ -243,9 +244,9 @@ export const help: Record<Language, Topic[]> = {
       name: 'หยุดยังไงไม่ให้โดนตัวอื่น',
       text: [
         'HeldBy หยุดแค่โปรแกรมที่ถือ port นั้น กับตัวที่เป็นส่วนหนึ่งของมัน browser ที่เปิดหน้าเว็บนั้นค้างไว้ไม่โดนไปด้วย',
-        'ก่อนหยุดจะเช็คอีกรอบ ถ้าตอนนั้น port เปลี่ยนไปเป็นของโปรแกรมอื่นแล้ว HeldBy จะไม่หยุดอะไรเลย และบอกไว้ในแถว',
+        'ก่อนหยุดจะเช็คอีกรอบ ถ้าตอนนั้น port เปลี่ยนไปเป็นของโปรแกรมอื่นแล้ว HeldBy จะไม่หยุดอะไรเลย และจะบอกให้รู้',
         'คำสั่งเดียวอย่าง `npm run dev` มักเปิดหลายโปรแกรมพร้อมกัน HeldBy จะหยุดให้ทั้งชุด ส่วน terminal กับ editor ที่คุณใช้เปิดมันยังอยู่เหมือนเดิม',
-        'ถ้าหยุดแล้วตัวอื่นจะดับตาม HeldBy จะบอกชื่อก่อน แล้วรอให้คุณตัดสินใจ',
+        'ถ้าหยุดแล้วโปรแกรมอื่นจะดับตาม HeldBy จะบอกชื่อก่อน แล้วรอให้คุณตัดสินใจ มีแค่ตัวช่วยเล็กๆ จากคำสั่งเดียวกัน เช่น Tailwind ที่จะบอกทีหลัง',
       ],
     },
     {
@@ -253,7 +254,7 @@ export const help: Record<Language, Topic[]> = {
       name: '“หยุดเลย” กับ “บังคับปิด”',
       text: [
         '[หยุดเลย] คืออ่านคำเตือนแล้ว ให้หยุดได้ ส่วน [บังคับปิด] คือไม่ต้องรอแล้ว ปิดเดี๋ยวนี้',
-        '[หยุดเลย] ขึ้นมาก่อนจะหยุดอะไร เวลาที่ตัวอื่นจะดับตาม อาจมีอะไรหาย หรือหยุดแล้วมันจะกลับมาเอง กดแล้วก็หยุดแบบปกติ คือขอให้โปรแกรมปิดตัวเอง มันจึงยังมีเวลาทำงานที่ค้างให้เสร็จ',
+        '[หยุดเลย] ขึ้นมาก่อนจะหยุดอะไร เวลาที่ตัวอื่นจะดับตาม อาจมีอะไรหาย หรือหยุดแล้วมันจะกลับมาเอง กดแล้วก็หยุดแบบปกติ คือขอให้โปรแกรมปิดตัวเอง แต่ HeldBy ไม่ได้ save งานให้ ถ้ามีงานค้างอยู่ ให้ save ก่อนกด',
         '[บังคับปิด] ขึ้นมาเมื่อขอให้ปิดแล้ว 10 วินาทีผ่านไปยังไม่ปิด หรือเมื่อเป็นโปรแกรมที่ขอให้ปิดไม่ได้ กดแล้วดับทันที งานที่ยังไม่ save จะหาย',
         'dev server เช่น Vite หรือ Next.js จะต่างออกไป HeldBy ให้เวลา 3 วินาที แล้วบังคับปิดเลยโดยไม่ถาม ส่วนบน Windows จะบังคับปิดทันที เพราะไม่มีวิธีขอให้มันปิดเอง',
       ],
@@ -294,6 +295,7 @@ export const help: Record<Language, Topic[]> = {
       text: [
         'HeldBy รันคำสั่งเดิม ใน folder เดิม ด้วย environment เดิม รหัสผ่านกับ key ที่อยู่ในนั้นเก็บไว้ใน memory อย่างเดียว',
         'environment คือค่าต่างๆ ที่โปรแกรมได้รับตอนเปิด HeldBy ไม่เขียนลงไฟล์และไม่เอามาโชว์ พอออกจาก HeldBy ค่าพวกนี้ก็หายไป แถวที่หยุดไว้ก็หายไปด้วย',
+        'ถ้าเป็นแอป Mac ที่มีหน้าต่างจะไม่เหมือนกัน HeldBy ให้ macOS เปิดให้ เหมือนคุณคลิกเปิดจาก Dock เอง',
         'ถ้าตอนนั้นมีโปรแกรมอื่นใช้ port ไปแล้ว HeldBy จะบอกว่าตัวไหน และยังไม่เปิดอะไร',
         'ถ้าคำสั่งเดียวเคยเปิดไว้หลายโปรแกรม สวิตช์อาจเปิดกลับมาแค่ตัวนี้ตัวเดียว ในแถวจะบอกไว้ และถ้า HeldBy รู้คำสั่งที่เปิดทั้งชุด ก็จะมีให้คัดลอก',
         'บางแถวไม่มีสวิตช์ มีแต่ปุ่มคัดลอกคำสั่ง เพราะ HeldBy อ่านข้อมูลที่ต้องใช้ได้ไม่ครบ ตัวนั้นให้เอาคำสั่งไปรันใน terminal เอง',
@@ -314,8 +316,8 @@ export const help: Record<Language, Topic[]> = {
       name: 'ออกจาก HeldBy แล้วเป็นยังไง',
       text: [
         'ตัวที่รันอยู่ก็รันต่อ รวมถึงตัวที่ HeldBy เปิดให้ใหม่ ส่วนตัวที่หยุดไว้จะเปิดกลับจากตรงนี้ไม่ได้แล้ว',
-        'ปิดหน้าต่างยังไม่ใช่การออก HeldBy ยังอยู่บนแถบเมนูหรือใน tray ถ้าจะออก ให้ใช้เมนูของ icon ตรงนั้น ถ้ามีตัวที่หยุดไว้และจะเปิดกลับไม่ได้ แอปจะถามก่อน',
-        'แต่ถ้าสั่งออกจาก Dock ของ Mac หรือปิดเครื่อง แอปจะไม่ได้ถาม แถวที่หยุดไว้หายไปเลย ตัวไหนยังต้องใช้ให้เปิดกลับก่อน',
+        'ปิดหน้าต่างยังไม่ใช่การออก HeldBy ยังอยู่บนแถบเมนูหรือใน tray ถ้าจะออก ให้ใช้เมนูของ icon ตรงนั้น ถ้ามีตัวที่หยุดไว้และยังมีสวิตช์ให้เปิดกลับ แอปจะถามก่อน ส่วนแถวที่มีแค่ปุ่มคัดลอกคำสั่งจะหายไปโดยไม่ถาม',
+        'แต่ถ้าสั่งออกจาก Dock ของ Mac หรือปิดเครื่อง แอปจะไม่ถาม แถวที่หยุดไว้หายไปเลย ตัวไหนยังต้องใช้ให้เปิดกลับก่อน',
       ],
     },
     {
@@ -325,7 +327,7 @@ export const help: Record<Language, Topic[]> = {
       text: [
         '[ว่าง] แปลว่าไม่มีโปรแกรมไหนเปิด port นั้นอยู่ แต่บน Windows แค่นี้อาจยังไม่พอ',
         'Windows กัน port บางช่วงไว้ใช้เอง เช่น ให้ Hyper-V กับ WSL เลขพวกนี้ไม่อยู่ในรายการที่ HeldBy อ่าน เลยอาจขึ้นว่าว่าง',
-        'ถ้า server ของคุณไม่ได้รับอนุญาตให้ใช้ port นั้น ให้เปลี่ยนไปใช้เลขอื่น อยากรู้ว่า Windows กันเลขไหนไว้บ้าง ให้รัน `netsh interface ipv4 show excludedportrange protocol=tcp`',
+        'ถ้า server ขึ้น error ว่าไม่มีสิทธิ์ใช้ port นั้น ให้เปลี่ยนไปใช้เลขอื่น อยากรู้ว่า Windows กันเลขไหนไว้บ้าง ให้รัน `netsh interface ipv4 show excludedportrange protocol=tcp`',
       ],
     },
     {
@@ -333,7 +335,7 @@ export const help: Record<Language, Topic[]> = {
       name: 'macOS ถามอะไรบ้าง',
       text: [
         'macOS อาจถามว่าจะให้ HeldBy อ่าน Documents, Desktop หรือ Downloads ไหม เจอได้เมื่อมีโปรเจกต์อยู่ในนั้น',
-        'ถ้าเป็นโปรแกรม .NET HeldBy ต้องอ่าน folder เพื่อหาชื่อไฟล์โปรเจกต์ ส่วน server ที่คุณเปิดใหม่จาก HeldBy ก็ต้องอ่านไฟล์ของมันเอง แต่ macOS จะถามในชื่อ HeldBy',
+        'ถ้าเป็นโปรแกรม .NET HeldBy ต้องอ่าน folder เพื่อหาชื่อไฟล์โปรเจกต์ ส่วน server ที่คุณเปิดใหม่จาก HeldBy ก็ต้องอ่านไฟล์ของมันเอง แต่ macOS อาจถามในชื่อ HeldBy',
         'ถ้าไม่อนุญาต ก็ยังดูและหยุดได้ทุกตัวเหมือนเดิม แต่ server ในนั้นที่เปิดใหม่จาก HeldBy อาจรันไม่ขึ้น เพราะอ่านไฟล์ตัวเองไม่ได้',
         'ถ้า server ที่เปิดใหม่ต้องคุยกับอุปกรณ์อื่นในวงเน็ตเดียวกัน macOS ก็อาจถามด้วย เปลี่ยนคำตอบได้ใน System Settings ตรง Privacy & Security',
       ],
@@ -344,7 +346,7 @@ export const help: Record<Language, Topic[]> = {
       text: [
         'ค่าที่ตั้งไว้ ชื่อที่คุณตั้งให้โปรเจกต์ และ icon ที่เลือก เก็บเป็นไฟล์อยู่ในเครื่องนี้',
         'ไฟล์อยู่ใน `{config}` มี `settings.json`, `names.json`, `icon.png` และ `tray.png` ถ้าลบตอนที่ HeldBy ปิดอยู่ ค่าที่ตั้งไว้กับชื่อโปรเจกต์จะกลับไปเป็นแบบตอนแรก',
-        'ส่วน [เปิดพร้อมเครื่อง] ระบบเป็นคนเก็บ และสีของแต่ละโปรเจกต์เก็บอยู่กับหน้าต่างของแอป นอกนั้นก็มีไฟล์ log ของตัวที่ HeldBy เปิดให้ใหม่',
+        'ส่วน [เปิดพร้อมเครื่อง] ระบบเป็นคนเก็บ และสีของแต่ละโปรเจกต์เก็บอยู่กับหน้าต่างของแอป นอกนั้นก็มีไฟล์ log ของตัวที่ HeldBy เปิดให้ใหม่ กับไฟล์เล็กๆ ที่จำว่าตัวไหนยังเขียน log อยู่',
       ],
     },
     {

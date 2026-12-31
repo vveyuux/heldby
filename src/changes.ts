@@ -13,10 +13,10 @@ export const changes: Version[] = [
     new: [
       { en: 'Type a port or the name of a project, and Enter stops the program that holds it. The small screen opens from the menu bar or the tray, or with a shortcut.', th: 'พิมพ์เลข port หรือชื่อโปรเจกต์ แล้วกด Enter เพื่อหยุดตัวที่ใช้อยู่ จอเล็กเปิดได้จากแถบเมนู, tray หรือคีย์ลัด' },
       { en: 'The big window shows how much memory each program takes, project by project.', th: 'หน้าต่างใหญ่แสดงว่าแต่ละโปรแกรมกิน RAM เท่าไร แยกตามโปรเจกต์' },
-      { en: 'If others would close too, HeldBy says which ones before it stops anything.', th: 'ถ้าหยุดแล้วตัวอื่นจะดับตาม HeldBy จะบอกก่อนว่ามีตัวไหนบ้าง' },
+      { en: 'If other servers would close too, HeldBy says which ones before it stops anything.', th: 'ถ้าหยุดแล้ว server อื่นจะดับตาม HeldBy จะบอกก่อนว่ามีตัวไหนบ้าง' },
       { en: 'A stopped program starts again with one switch, with the same command in the same folder.', th: 'ตัวที่หยุดไปแล้ว เปิดกลับมาได้ด้วยสวิตช์เดียว ใช้คำสั่งเดิม ใน folder เดิม' },
       { en: 'Docker containers are in the same list. Stopping one leaves Docker and the others on.', th: 'container ของ Docker อยู่ในรายการเดียวกัน หยุดตัวหนึ่งแล้ว Docker กับตัวอื่นยังทำงานต่อ' },
-      { en: 'Dev servers that have been on for more than a day are listed on their own, and one press stops them.', th: 'dev server ที่เปิดค้างเกิน 1 วันมีรายการแยกให้ กดทีเดียวหยุดได้หมด' },
+      { en: 'Dev servers that have been on for more than a day are listed on their own. One press stops them, except those with a warning to read first.', th: 'dev server ที่เปิดค้างเกิน 1 วันมีรายการแยกให้ กดทีเดียวหยุดได้หมด ยกเว้นตัวที่มีคำเตือนให้อ่านก่อน' },
       { en: 'Light and dark, six colors, nine app icons, in English and Thai.', th: 'มีธีมสว่างกับมืด สี 6 แบบ icon ของแอป 9 แบบ ใช้ได้ทั้งภาษาไทยและอังกฤษ' },
     ],
   },

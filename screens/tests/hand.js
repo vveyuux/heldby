@@ -9,6 +9,8 @@ if (screen === 'board') {
     keys = () => $('.keys', box())
   ok('the page has the focus', document.hasFocus() && $('.scroll').matches(':not(:focus-visible)'))
 
+  ok('there is no dot when nothing can be remembered', !!$('header .version') && !$('header .version i'))
+
   await hand(gear)
   await z(300)
   ok('a click on the header opens the settings', !!box(), is())

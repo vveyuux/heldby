@@ -5,6 +5,7 @@ import { language, t } from './i18n.svelte.ts'
 import { flat, fresh, holders } from './pick.ts'
 import { fill } from './sound.ts'
 import { steadily } from './steady.ts'
+import { words } from './why.ts'
 
 /** A stop that was pressed here. `text` is what stood in the field when it was the field that stopped it. `from` and `last` are `looks` when it began and ended. */
 export type Job = { entries: Entry[]; port: number; text: string; began: number; ended: number; from: number; last: number }
@@ -75,8 +76,12 @@ export class Desk {
           if (this.open) this.#failed = entries.map((e) => e.id)
           this.#show()
         } else {
-          this.say(() => t("{port} isn't stopped. The reason is in its row.", { port }))
-          this.refuse(entries[0].id, fail)
+          const { id } = entries[0]
+          const changed = (fail as Fail | null)?.code === 'changed'
+          // Another program has the port now, so there may be no row to say it.
+          const lost = () => changed && !flat(this.all).some((e) => e.id === id)
+          this.say(() => (lost() ? words(fail as Fail, port, [], language.now) : t("{port} isn't stopped. The reason is in its row.", { port })), { long: Math.max(this.stay, changed ? 4000 : 0) })
+          this.refuse(id, fail)
         }
       })
     }

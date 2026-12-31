@@ -21,6 +21,35 @@ await z(1300)
   await put(eight)
 }
 
+// Another program had the port just before the stop, so its row is gone.
+{
+  const why = __language === 'th' ? 'เลยยังไม่ได้หยุดอะไร' : 'so nothing was stopped'
+  await size(880, 480)
+  await open()
+  await put(eight)
+  await z(1100)
+  const it = slow()
+  click(key(3000))
+  await z(20)
+  await put([entry(3000, 'newer', { id: '3000:new' }), ...eight.slice(1)])
+  it.no(fail('changed'))
+  await z(40)
+  ok('without its row the header says why it was not stopped', says().includes(why), says())
+  const text = $('header [role=status]')
+  ok('all of it can be read in the smallest window', text.scrollWidth <= text.clientWidth && text.scrollHeight <= text.clientHeight + 1, [text.scrollWidth, text.clientWidth, text.scrollHeight, text.clientHeight])
+  look('changed')
+  await shot('changed')
+  const still = slow()
+  click(key(5432))
+  await z(20)
+  still.no(fail('changed'))
+  await z(40)
+  ok('with its row the reason stays there', says() === said("{port} isn't stopped. The reason is in its row.", { port: 5432 }) && row(5432).innerText.includes(why), [says(), row(5432).innerText])
+  answers.stop = null
+  await size(1000, 655)
+  await put(eight)
+}
+
 // The second click lands where the first one did, whatever is there by then.
 {
   const opens = () => count('plugin:opener|open_url')

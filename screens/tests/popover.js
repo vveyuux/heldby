@@ -333,6 +333,25 @@ ok('a row that comes later has to be chosen by hand', !chosen() && !go())
   ok('or that somebody has', bar() === said('{port} is still in use by {name}', { port: 3000, name: said('another program') }), bar())
 }
 
+// Another program had the port just before the stop, so its row is gone.
+{
+  const why = __language === 'th' ? 'เลยยังไม่ได้หยุดอะไร' : 'so nothing was stopped'
+  await open()
+  await put(eight)
+  await type('3000')
+  const it = slow()
+  tap('Enter')
+  await z(20)
+  await put([entry(3000, 'newer', { id: '3000:new' }), ...eight.slice(1)])
+  it.no(fail('changed'))
+  await z(40)
+  ok('without its row the bar says why it was not stopped', bar().includes(why) && !bar().includes(said("{port} isn't stopped. The reason is in its row.", { port: 3000 })), bar())
+  const says = $('footer [role=status]')
+  ok('all of it can be read', says.scrollHeight <= says.clientHeight + 1, [says.scrollHeight, says.clientHeight])
+  look('changed')
+  await shot('changed')
+}
+
 // It could not be stopped.
 {
   await open()

@@ -41,7 +41,7 @@ export const why: Record<string, Record<Language, string>> = {
 
   // Stopping
   changed: {
-    en: 'This row changed just before the stop, so nothing was stopped. Look again, then try once more.',
+    en: 'This row changed just before the stop, so nothing was stopped. Look first, then try again.',
     th: 'โปรแกรมในแถวนี้เพิ่งเปลี่ยนไป เลยยังไม่ได้หยุดอะไร ดูอีกทีแล้วค่อยกดใหม่',
   },
   locked: {

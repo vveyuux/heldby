@@ -85,6 +85,7 @@
   const snapshot = (at = Date.now()) => ({ entries, taken: [...others, ...held().flatMap((e) => e.ports)], docker: 'ready', restartable: entries.filter((e) => e.state === 'Stopped').length, at })
   let settings = { language: null, shortcut: 'Ctrl+Alt+P', autostart: false, sound: true, theme: null, tint: 'Ember', logo: 'Loose night', icon: location.search.includes('check=settings') ? 'Lift night Rose' : 'Loose night Ember' }
   if (location.search.includes('check=palette')) localStorage.setItem('version', '0.0.9')
+  if (location.search.includes('check=hand')) Storage.prototype.getItem = () => { throw Error('not allowed') }
   // On the small screen an event comes first, and then an answer that was read before it.
   const late = location.search.includes('popover')
   const answers = {
