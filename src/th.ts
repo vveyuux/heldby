@@ -168,11 +168,11 @@ export const th = {
   'Stop {name}': 'หยุด {name}',
   'Copy command': 'คัดลอกคำสั่ง',
   Copied: 'คัดลอกแล้ว',
-  'This command may not be complete.': 'คำสั่งนี้อาจไม่ครบ',
+  'This command may not work as it is. Check it first.': 'คำสั่งนี้อาจใช้ตรงๆ ไม่ได้ ดูก่อนแล้วค่อยรัน',
   "It couldn't be copied. Select the command here and copy it yourself.": 'คัดลอกไม่สำเร็จ เลือกคำสั่งตรงนี้แล้วคัดลอกเองได้',
   "The command couldn't be read. Try again in a moment.": 'อ่านคำสั่งไม่ได้ รอแป๊บนึงแล้วลองใหม่',
   'This also closed {names}. Starting this row starts only this one.': '{names} ดับไปด้วย เปิดจากแถวนี้จะได้แค่ตัวนี้ตัวเดียว',
   'To start all of it again, copy the command and run it in {dir}': 'ถ้าอยากเปิดทั้งชุด คัดลอกคำสั่งไปรันใน {dir}',
-  'To start all of it again, copy the command and run it in {dir}. It may not be complete.': 'ถ้าอยากเปิดทั้งชุด คัดลอกคำสั่งไปรันใน {dir} แต่คำสั่งอาจไม่ครบ',
+  'To start all of it again, copy the command and run it in {dir}. It may not work as it is, so check it first.': 'ถ้าอยากเปิดทั้งชุด คัดลอกคำสั่งไปรันใน {dir} แต่คำสั่งอาจใช้ตรงๆ ไม่ได้ ดูก่อนแล้วค่อยรัน',
   'Still running, without a port: {names}': '{names} ยังรันอยู่ ไม่ได้ถือ port',
 }

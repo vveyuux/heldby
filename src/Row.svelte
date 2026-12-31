@@ -192,7 +192,7 @@
               {t(
                 rest.whole
                   ? 'To start all of it again, copy the command and run it in {dir}'
-                  : 'To start all of it again, copy the command and run it in {dir}. It may not be complete.',
+                  : 'To start all of it again, copy the command and run it in {dir}. It may not work as it is, so check it first.',
                 { dir: rest.dir },
               )}
             </p>
@@ -212,7 +212,7 @@
           <p>{t("It couldn't be copied. Select the command here and copy it yourself.")}</p>
           <code>{copy.text}</code>
         {/if}
-        {#if !copy.whole}<p>{t('This command may not be complete.')}</p>{/if}
+        {#if !copy.whole}<p>{t('This command may not work as it is. Check it first.')}</p>{/if}
       </div>
     {/if}
   </div>

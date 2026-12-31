@@ -94,7 +94,7 @@ await put([{ ...web, state: 'Stopped', cmd: 'cut', again: 'Copy' }])
 ok('a command to copy has no switch', !key(3000))
 $('.copy', row(3000)).click()
 await z(60)
-ok('it is copied, and says that it may not be all', __copied === 'npm run dev' && row(3000).innerText.includes(said('This command may not be complete.')), row(3000).innerText)
+ok('it is copied, and says that it may not be all', __copied === 'npm run dev' && row(3000).innerText.includes(said('This command may not work as it is. Check it first.')), row(3000).innerText)
 await put([{ ...web, fail: fail('came_back', { detail: 'forever' }), keeper: 'forever' }])
 button(3000, said('Stop {name}', { name: 'forever' })).click()
 ok('the one who opens it again can be stopped', last('stop_keeper').id === web.id)
@@ -147,7 +147,7 @@ for (const [name, at, rows] of [
 
 // Copying.
 const cut = { ...web, state: 'Stopped', cmd: 'cut', again: 'Copy' },
-  unsure = said('This command may not be complete.'),
+  unsure = said('This command may not work as it is. Check it first.'),
   set = { gone: ['tsup'], still: [], line: 'npm run all', whole: true, dir: '/Users/ann/code/shop' }
 await put([{ ...cut, rest: set }])
 $('.copy', row(3000)).click()

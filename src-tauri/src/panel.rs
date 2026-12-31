@@ -42,9 +42,9 @@ static BOARD: AtomicBool = AtomicBool::new(false);
 static USED: AtomicBool = AtomicBool::new(false);
 /// The big window was closed with its button, or never opened.
 static CLOSED: AtomicBool = AtomicBool::new(true);
-/// The big window leaves full screen, and closes then.
+/// Since when the big window leaves full screen, to close then.
 #[cfg(target_os = "macos")]
-static LEAVES: AtomicBool = AtomicBool::new(false);
+static LEAVES: Mutex<Option<Instant>> = Mutex::new(None);
 /// The language on the screens is Thai.
 static THAI: AtomicBool = AtomicBool::new(false);
 /// What gives an entry of a menu another text, and its text in English and in Thai.
@@ -166,12 +166,20 @@ pub fn init(app: &AppHandle, store: &mut Store) -> tauri::Result<()> {
     board.clone().on_window_event(move |event| match event {
         WindowEvent::CloseRequested { api, .. } => {
             api.prevent_close();
-            // A Mac keeps the empty black screen of a window that hides in full screen. A second press does not wait.
+            // A Mac keeps the empty black screen of a window that hides in full screen, also while it leaves that.
             #[cfg(target_os = "macos")]
-            if board.is_fullscreen().unwrap_or(false) {
-                LEAVES.store(true, Ordering::Relaxed);
-                let _ = board.set_fullscreen(false);
-                return;
+            {
+                let (mut leaves, now) = (LEAVES.lock().unwrap(), Instant::now());
+                if leaving_full_screen(*leaves, now) {
+                    return;
+                }
+                if board.is_fullscreen().unwrap_or(false) {
+                    *leaves = Some(now);
+                    drop(leaves);
+                    let _ = board.set_fullscreen(false);
+                    return;
+                }
+                *leaves = None;
             }
             close_board(board.app_handle());
         }
@@ -188,7 +196,8 @@ pub fn init(app: &AppHandle, store: &mut Store) -> tauri::Result<()> {
     {
         let handle = app.clone();
         full_screen::when_left(move || {
-            if LEAVES.swap(false, Ordering::Relaxed) {
+            let leaves = LEAVES.lock().unwrap().take();
+            if leaves.is_some() {
                 close_board(&handle);
             }
         });
@@ -205,7 +214,15 @@ pub fn init(app: &AppHandle, store: &mut Store) -> tauri::Result<()> {
         // then it shows the one it was made with
         None => store.now.icon = Settings::default().face(),
     }
-    begin(app, |start| start.by_hand = !hidden(std::env::args()));
+    if !hidden(std::env::args()) {
+        begin(app, |start| start.by_hand = true);
+        // a big window that never says it is ready must not keep the small one away
+        let app = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(3));
+            ready(&app, "board");
+        });
+    }
     Ok(())
 }
 
@@ -805,6 +822,12 @@ fn closed(app: &AppHandle) {
     }
 }
 
+/// Is it on its way out of full screen? Not for ever, so that a window that never tells the end can be closed with another press.
+#[cfg(any(test, target_os = "macos"))]
+fn leaving_full_screen(since: Option<Instant>, now: Instant) -> bool {
+    since.is_some_and(|since| now < since + Duration::from_secs(2))
+}
+
 /// Closes the big window, which is only hidden, and takes HeldBy out of the Dock.
 fn close_board(app: &AppHandle) {
     let _ = window(app, "board").and_then(|w| w.hide());
@@ -819,7 +842,7 @@ fn close_board(app: &AppHandle) {
 pub fn open_board(app: &AppHandle, show: Option<&str>) {
     START.lock().unwrap().by_hand = false; // one of the two is enough
     #[cfg(target_os = "macos")]
-    LEAVES.store(false, Ordering::Relaxed);
+    LEAVES.lock().unwrap().take();
     let open = || {
         let began = clock();
         #[cfg(target_os = "macos")]
@@ -1116,6 +1139,14 @@ mod tests {
         // after an update the big window has opened itself
         let itself: Step = |start| start.by_hand = false;
         assert_eq!(opens(&[made, small, itself, big]), [false; 4]);
+    }
+
+    #[test]
+    fn a_second_press_waits_for_the_end_of_full_screen() {
+        let since = Instant::now();
+        let waits = |ms| leaving_full_screen(Some(since), since + Duration::from_millis(ms));
+        assert!(waits(0) && waits(1900) && !waits(2000));
+        assert!(!leaving_full_screen(None, since));
     }
 
     /// That AppKit sends it can only be seen by hand.
