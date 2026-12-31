@@ -49,6 +49,15 @@ const ENGINES: &[(&[&str], &[&str])] = &[
     (&["podman"], &["gvproxy", "vfkit", "krunkit"]),
 ];
 
+/// The long options of `docker run` and `podman run` that take no value.
+#[rustfmt::skip]
+const SWITCHES: &[&str] = &[
+    "detach", "disable-content-trust", "env-host", "help", "http-proxy", "init", "interactive",
+    "no-healthcheck", "no-hostname", "no-hosts", "oom-kill-disable", "passwd", "privileged",
+    "publish-all", "quiet", "read-only", "read-only-tmpfs", "replace", "rm", "rmi", "rootfs",
+    "sig-proxy", "tls-verify", "tty", "use-api-socket",
+];
+
 pub fn list(limit: Duration) -> Docker {
     program().map_or(Docker::Missing, |docker| list_with(&docker, told(), limit))
 }
@@ -149,28 +158,48 @@ enum Fit {
     Guess,
 }
 
-// shortcut: the words after the image are read as options of `docker run` too, list its flags when that names a wrong one
 fn opened(c: &Container, p: &Proc) -> Option<Fit> {
     let (docker, word) = chain::opens(p)?;
     let args = &chain::program(p).words;
-    // the clock of the virtual machine can be a little behind
-    if word == "run" && c.started != 0 && p.started > c.started + 5 {
-        return None;
-    }
     // after its word -p is a port
-    let before = &args[..args.iter().position(|a| a == word)?];
+    let (before, after) = args.split_at(args.iter().position(|a| a == word)?);
     if docker.ends_with("-compose") || before.iter().any(|a| a == "compose") {
         return composed(c, p, before);
     }
-    let has = |x: &str| !x.is_empty() && args.iter().any(|a| a == x);
+    if word == "run" {
+        let after = &after[1..];
+        let image = image(after).unwrap_or(after.len());
+        // what follows the image is for the program inside
+        if let Some(name) = option(&after[..image], &["--name"]) {
+            return (name == c.name).then_some(Fit::Name);
+        }
+        // The clock of the virtual machine can be a little behind. A container of compose has a folder: the image that compose built gives any other only the name of its project.
+        let late = c.started != 0 && p.started > c.started + 5;
+        let same = !c.image.is_empty() && after.get(image) == Some(&c.image);
+        return (same && !late && c.dir.is_none()).then_some(Fit::Near);
+    }
     let id = |a: &String| a.len() >= 12 && c.id.starts_with(a);
-    match (word, option(args, &["--name"])) {
-        ("run", Some(name)) => (name == c.name).then_some(Fit::Name),
-        ("run", None) => (c.project.is_none() && has(&c.image)).then_some(Fit::Near),
-        ("start", _) if has(&c.name) => Some(Fit::Name),
-        ("start", _) => args.iter().any(id).then_some(Fit::Exact),
+    match word {
+        "start" if !c.name.is_empty() && args.contains(&c.name) => Some(Fit::Name),
+        "start" => args.iter().any(id).then_some(Fit::Exact),
         _ => None,
     }
+}
+
+/// Where the image is in what follows `docker run`: the first word that is no option and no value of one.
+fn image(args: &[String]) -> Option<usize> {
+    let takes = |option: &str| match option.strip_prefix("--") {
+        Some(name) => !name.contains('=') && !SWITCHES.contains(&name),
+        // -itp 80:80, but not -it and not -p80:80
+        None => option.trim_start_matches(|c| "-ditqP".contains(c)).len() == 1,
+    };
+    let mut value = false;
+    args.iter().position(|arg| {
+        let option = arg.starts_with('-');
+        let found = !option && !value;
+        value = option && takes(arg);
+        found
+    })
 }
 
 /// The same for a compose command with these options.
@@ -618,6 +647,24 @@ mod tests {
         assert!(opened(&sql, &format!("docker start -a {}", sql.id), "/x"));
         assert!(opened(&sql, "podman run --name=shop-sql other", "/x"));
         assert!(!opened(&redis, "docker run --name other redis:8", "/x"));
+        // what follows the image is for the program inside
+        for cmd in [
+            "docker run redis:8 redis-server --name other",
+            "docker run -it --rm redis:8 --name other",
+            "docker run -dp 6379:6379 redis:8 --name other",
+            "docker run -p6379:6379 --init redis:8 --name other",
+        ] {
+            assert!(opened(&redis, cmd, "/x"), "{cmd}");
+        }
+        for cmd in [
+            "docker run myapp --name quick_fox",
+            "docker run -it --rm myapp --name quick_fox",
+            "docker run --rm myapp redis:8",
+            "docker run --hostname redis:8 myapp",
+            "docker run --hostname redis:8 --name other redis:8",
+        ] {
+            assert!(!opened(&redis, cmd, "/x"), "{cmd}");
+        }
         for ends in [
             "docker logs -f quick_fox",
             "docker exec -it quick_fox sh",
@@ -628,6 +675,12 @@ mod tests {
         // a container of compose was not opened by a run of the same image
         let db = container("shop-db-1", "redis:8", Some("/x/shop"));
         assert!(!opened(&db, "docker run -p 6380:6379 redis:8", "/x/shop"));
+        // but one of an image that compose built has the label of its project
+        let built = Container {
+            project: Some("shop".into()),
+            ..container("quick_fox", "shop-web", None)
+        };
+        assert!(opened(&built, "docker run -p 80:80 shop-web", "/x"));
         // the word is not its name here
         let db = Container {
             id: format!("db{:062x}", 1),
@@ -718,14 +771,14 @@ mod tests {
     fn a_run_is_older_than_its_container() {
         let c = container("quick_fox", "redis:8", None);
         let at = |started, cmd: &str| opener(&c, &scan(vec![proc(7, None, started, cmd, "/x")]));
-        for cmd in ["docker run redis:8", "docker run --name quick_fox x"] {
-            assert_eq!(at(99, cmd), Some(7));
-            // the clock of the virtual machine can be a little behind
-            assert_eq!(at(102, cmd), Some(7));
-            assert_eq!(at(120, cmd), None);
+        assert_eq!(at(99, "docker run redis:8"), Some(7));
+        // the clock of the virtual machine can be a little behind
+        assert_eq!(at(102, "docker run redis:8"), Some(7));
+        assert_eq!(at(120, "docker run redis:8"), None);
+        // a name says enough
+        for cmd in ["docker run --name quick_fox x", "docker start -a quick_fox"] {
+            assert_eq!(at(120, cmd), Some(7), "{cmd}");
         }
-        // this one only looks at a container that runs already
-        assert_eq!(at(120, "docker start -a quick_fox"), Some(7));
         let unknown = Container { started: 0, ..c };
         let run = scan(vec![proc(7, None, 120, "docker run redis:8", "/x")]);
         assert_eq!(opener(&unknown, &run), Some(7));
