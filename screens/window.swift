@@ -13,10 +13,14 @@ let text = { (path: String) in try! String(contentsOfFile: path, encoding: .utf8
     .write(to: URL(fileURLWithPath: "\(given[6])\(name).png"))
 }
 
-/// `await shot('name')` in a check.
-class Shots: NSObject, WKScriptMessageHandlerWithReply {
+/// `await shot('name')` in a check, and `size`, which gives the window another height.
+class Asked: NSObject, WKScriptMessageHandlerWithReply {
   func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) async -> (Any?, String?) {
-    await picture("-\(message.body)")
+    if message.name == "size" {
+      window.setContentSize(NSSize(width: size.width, height: message.body as! Double))
+    } else {
+      await picture("-\(message.body)")
+    }
     return (true, nil)
   }
 }
@@ -26,7 +30,9 @@ app.setActivationPolicy(.prohibited)
 let setup = WKWebViewConfiguration()
 setup.websiteDataStore = .nonPersistent()
 setup.userContentController.addUserScript(WKUserScript(source: text(given[5]), injectionTime: .atDocumentStart, forMainFrameOnly: true))
-setup.userContentController.addScriptMessageHandler(Shots(), contentWorld: .page, name: "shot")
+for name in ["shot", "size"] {
+  setup.userContentController.addScriptMessageHandler(Asked(), contentWorld: .page, name: name)
+}
 let view = WKWebView(frame: size, configuration: setup)
 // Behind other windows WebKit stops the animations, and nothing would ever open.
 let occlusion = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")

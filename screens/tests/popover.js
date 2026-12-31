@@ -719,6 +719,53 @@ await z(60)
   const [a, b] = [$('li.selected').getBoundingClientRect(), $('.list').getBoundingClientRect()]
   ok('the arrows keep the row in sight', a.top >= b.top && a.bottom <= b.bottom, [a, b])
 }
+
+// A low screen, as of a cheap laptop: the list gives way, not the bar.
+{
+  const whole = () => {
+    const [box, bar, list, hero] = ['main', 'footer', '.list', '.hero'].map((s) => $(s).getBoundingClientRect())
+    return box.height <= innerHeight && bar.bottom <= innerHeight && bar.height === 52 && hero.height > 150 && list.bottom <= bar.top && list.top >= hero.bottom
+  }
+  const all = () => ['main', 'footer', '.list', '.hero'].map((s) => $(s).getBoundingClientRect().toJSON()).concat(innerHeight)
+  R.room = 560
+  await open()
+  await put(R.many)
+  await z(400)
+  ok('the bar is whole on a low screen', innerHeight === 544 && whole() && !!go(), all())
+  ok('and the list scrolls', $('.list').clientHeight === 322 - (583 - 544) && $('.list').scrollHeight > 3000, $('.list').clientHeight)
+  look('low screen')
+  await shot('low')
+  for (let i = 0; i < 12; i++) tap('ArrowDown')
+  await z(60)
+  const [a, b] = [$('li.selected').getBoundingClientRect(), $('.list').getBoundingClientRect()]
+  ok('the chosen row is in sight there too', a.top >= b.top && a.bottom <= b.bottom && whole(), [a, b])
+  await type('3101')
+  await z(500)
+  ok('it gets small', innerHeight === 310 && whole(), all())
+  await type('')
+  await z(500)
+  ok('and as high as it can be again', innerHeight === 544 && whole(), all())
+
+  // The next time it opens on another screen: Rust makes the window ready before it is seen.
+  for (const [room, high] of [[1000, 583], [560, 544], [500, 484]]) {
+    R.emit('hidden')
+    await z(300)
+    R.room = room
+    await R.resize()
+    await z(50)
+    ok(`right from the start with ${room} free`, innerHeight === high && whole(), all())
+    const n = count('fit')
+    R.emit('shown', Date.now())
+    await z(300)
+    ok(`and still so when it is open with ${room} free`, innerHeight === high && whole(), all())
+    ok('it asks once more, as only now its screen is sure', count('fit') > n)
+  }
+  R.room = 636
+  await R.resize()
+  await webkit.messageHandlers.size.postMessage(620)
+  R.room = 0
+}
+
 await open()
 await put([])
 await z(300)

@@ -1,6 +1,6 @@
 const { entry, fail, of } = R,
   row = (port) => $$('li').find((l) => parseInt($('b', l).textContent) === port),
-  box = $('ul').parentElement,
+  box = $('ul').closest('section'),
   key = (port) => $('[role=switch]', row(port)),
   button = (port, text) => $$('.note button', row(port)).find((b) => b.innerText.includes(text)),
   put = async (rows, ms = 60) => {

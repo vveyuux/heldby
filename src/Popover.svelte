@@ -323,24 +323,28 @@
 
   /** How high the list gets: eight rows. */
   const LIST = 322
-  /** Has to be called when the page changes while it is hidden, as nothing watches it then. */
-  let measure = () => {}
-  /** The window has to be as high as what is in it: what is below stays free to click. It grows before the rows do, and shrinks after them. */
+  /** Has to be called when the page changes while it is hidden, as nothing watches it then. `again`: also when the height is the same. */
+  let measure = (_again = false) => {}
+  /** Asks for a window as high as all that is in it: what is below stays free to click. It grows before the rows do, and shrinks after them.
+   * On a low screen Rust gives less, and then the list gives way. */
   function fits(el: HTMLElement) {
     let [sent, timer] = [0, 0]
     const send = (height: number) => {
       if (height !== sent) void fit((sent = height)).catch(quiet)
     }
-    const rows = el.querySelector<HTMLElement>('.list')!
-    measure = () => {
+    const box = el.querySelector<HTMLElement>('.list')!
+    const rows = box.querySelector('div')!
+    measure = (again = false) => {
+      if (again) sent = 0
+      const rest = el.offsetHeight - box.offsetHeight
       const parts = [...rows.querySelectorAll('li:not([inert]) > *, :scope > p')]
-      const soon = el.offsetHeight - rows.offsetHeight + Math.min(LIST, parts.reduce((all, part) => all + part.scrollHeight, 10))
+      const soon = rest + Math.min(LIST, parts.reduce((all, part) => all + part.scrollHeight, 10))
       if (soon > sent) send(soon)
       clearTimeout(timer)
-      timer = setTimeout(() => send(Math.ceil(el.getBoundingClientRect().height)), 200)
+      timer = setTimeout(() => send(Math.ceil(rest + Math.min(LIST, rows.getBoundingClientRect().height))), 200)
     }
-    const watch = new ResizeObserver(measure)
-    watch.observe(el)
+    const watch = new ResizeObserver(() => measure())
+    watch.observe(rows)
     return () => watch.disconnect()
   }
 
@@ -351,6 +355,7 @@
       since = { at, looks }
       known = !!now && fresh(now.at, at, 0, Date.now())
       el.focus()
+      measure(true) // only an open window is surely on its screen
       // Some systems open a window without giving it the keys.
       setTimeout(() => (away = open && !document.hasFocus()), 400)
     })
@@ -363,7 +368,7 @@
       waiting = true
       forget()
       el.focus()
-      void tick().then(measure)
+      void tick().then(() => measure())
     })
     measure()
     void ready()
@@ -432,44 +437,46 @@
     onpointerover={(e) => (over = (e.target as Element).closest<HTMLElement>('[data-id]')?.dataset.id ?? null)}
     onpointerleave={() => (over = null)}
   >
-    <ul style:--fold={folding ? '0.18s' : null}>
-      {#each lines as { e: entry, hit } (entry.id)}
-        {#if !q && entry === hidden[0]}
-          <li>
-            <button class="more" aria-expanded={more} onclick={(e) => e.detail < 2 && (more = !more)}>
-              {t('{n} more', { n: hidden.length })}
-              <svg viewBox="0 0 16 16" aria-hidden="true"><path d={more ? 'M4 6.5l4 4 4-4' : 'M6.5 4l4 4-4 4'} /></svg>
-            </button>
-          </li>
-        {/if}
-        <Row
-          {entry}
-          {all}
-          {hit}
-          {q}
-          art={art(entry)}
-          selected={picked === entry.id}
-          open={entry.many.length ? isOpen(entry) : undefined}
-          onpick={() => {
-            choose(picked === entry.id ? null : entry.id)
-            if (entry.many.length) toggle(entry)
-          }}
-          ontoggle={() => void (entry.state === 'Running' ? halt([entry]) : run(entry))}
-          onyes={(yes) => {
-            input.focus()
-            if (entry.state === 'Starting') cancel(entry.id, yes).catch((fail) => refuse(entry.id, fail))
-            else void halt([entry], '', yes)
-          }}
-          onkeeper={() => {
-            input.focus()
-            stopKeeper(entry.id).catch((fail) => refuse(entry.id, fail))
-          }}
-          oncancel={() => cancel(entry.id).catch((fail) => refuse(entry.id, fail))}
-          oncopy={(text) => copy(entry.id, text)}
-        />
-      {/each}
-    </ul>
-    {#if blank}<p>{blank}</p>{/if}
+    <div>
+      <ul style:--fold={folding ? '0.18s' : null}>
+        {#each lines as { e: entry, hit } (entry.id)}
+          {#if !q && entry === hidden[0]}
+            <li>
+              <button class="more" aria-expanded={more} onclick={(e) => e.detail < 2 && (more = !more)}>
+                {t('{n} more', { n: hidden.length })}
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d={more ? 'M4 6.5l4 4 4-4' : 'M6.5 4l4 4-4 4'} /></svg>
+              </button>
+            </li>
+          {/if}
+          <Row
+            {entry}
+            {all}
+            {hit}
+            {q}
+            art={art(entry)}
+            selected={picked === entry.id}
+            open={entry.many.length ? isOpen(entry) : undefined}
+            onpick={() => {
+              choose(picked === entry.id ? null : entry.id)
+              if (entry.many.length) toggle(entry)
+            }}
+            ontoggle={() => void (entry.state === 'Running' ? halt([entry]) : run(entry))}
+            onyes={(yes) => {
+              input.focus()
+              if (entry.state === 'Starting') cancel(entry.id, yes).catch((fail) => refuse(entry.id, fail))
+              else void halt([entry], '', yes)
+            }}
+            onkeeper={() => {
+              input.focus()
+              stopKeeper(entry.id).catch((fail) => refuse(entry.id, fail))
+            }}
+            oncancel={() => cancel(entry.id).catch((fail) => refuse(entry.id, fail))}
+            oncopy={(text) => copy(entry.id, text)}
+          />
+        {/each}
+      </ul>
+      {#if blank}<p>{blank}</p>{/if}
+    </div>
   </section>
 
   <footer bind:this={foot}>
@@ -503,6 +510,15 @@
 <style>
   main {
     position: relative;
+    display: flex;
+    flex-direction: column;
+    max-height: 100vh;
+  }
+
+  header,
+  .hero,
+  footer {
+    flex: none;
   }
 
   header {
@@ -655,6 +671,8 @@
   }
 
   .list {
+    flex: 0 1 auto; /* all but the list keeps its height */
+    min-height: 0;
     max-height: 322px; /* LIST */
     margin-top: 3px;
     overflow-y: scroll; /* the bar always has its place, so the rows never change their width */

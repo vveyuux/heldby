@@ -69,6 +69,11 @@
     })
   })
 
+  /** How high the page wants its window. As in Rust, it gets that or as much as is free, with a gap of 8 above and below. */
+  let wish = 0
+  const resize = async () => {
+    if (__rust.room) await webkit.messageHandlers.size.postMessage(Math.min(wish, __rust.room - 16))
+  }
   const calls = []
   const heard = {}
   const functions = {}
@@ -87,6 +92,7 @@
     },
     snapshot: () => (late ? new Promise((done) => setTimeout(done, 300, { ...snapshot(), entries: [entry(9999, 'late')] })) : snapshot()),
     // The first start opens the small screen as soon as the page listens.
+    fit: ({ height }) => ((wish = height), resize()),
     ready: () => emit('shown', Date.now()),
     icon: ({ slug }) => icons[slug] ?? null,
     app_icon: () => picture,
@@ -116,6 +122,9 @@
     sounds: 0,
     asleep: false,
     still: false,
+    /** How much of the screen is free. Without it the window stays as it is. */
+    room: 0,
+    resize,
     /** The computer has no sound. */
     silent: false,
     frames: () => frames,
