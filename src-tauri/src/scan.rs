@@ -73,6 +73,8 @@ impl Scan {
         self.procs
             .get(&p.parent?)
             .filter(|m| m.started < p.started || m.started == p.started && m.parent != Some(p.pid))
+            // 0 = Windows did not let us open it, so its age is unknown
+            .filter(|m| !cfg!(windows) || m.started != 0)
     }
 
     pub fn kids(&self, pid: u32) -> Vec<u32> {
@@ -325,17 +327,20 @@ fn with_system<T>(read: impl FnOnce(&mut System) -> T) -> Result<T, Fail> {
 }
 
 pub fn alive(pid: u32, started: u64) -> bool {
-    let pid = Pid::from_u32(pid);
+    let (pid, me) = (Pid::from_u32(pid), Pid::from_u32(std::process::id()));
     with_system(|sys| {
         sys.refresh_processes_specifics(
-            ProcessesToUpdate::Some(&[pid]),
+            ProcessesToUpdate::Some(&[pid, me]),
             true,
             ProcessRefreshKind::nothing().without_tasks(),
         );
-        sys.process(pid)
-            .is_some_and(|p| p.start_time() == started && !ended(p))
+        // without ourselves the list was not read, and that is no proof that it stopped
+        sys.process(me).is_none()
+            || sys
+                .process(pid)
+                .is_some_and(|p| p.start_time() == started && !ended(p))
     })
-    .unwrap_or(true) // not readable is not proof that it stopped
+    .unwrap_or(true)
 }
 
 /// It finished, but the system still lists it.
@@ -404,7 +409,7 @@ fn proc(p: &Process, same_user: bool, is_app: &impl Fn(u32, &Path) -> bool) -> P
         .unwrap_or(p.name())
         .to_os_string();
     let (argv, env) = arguments(p);
-    let argv = if argv.is_empty() && exe.is_none() {
+    let argv = if argv.first().is_none_or(|a| a.is_empty()) && exe.is_none() {
         vec![name.clone()]
     } else {
         argv
@@ -482,7 +487,6 @@ fn cwd(p: &Process) -> Option<PathBuf> {
 /// The command and the environment. sysinfo skips empty arguments, and on a Mac it then takes the environment for arguments.
 #[cfg(target_os = "macos")]
 fn arguments(p: &Process) -> (Vec<OsString>, Vec<OsString>) {
-    use std::os::unix::ffi::OsStringExt;
     let mut buf = vec![0u8; 1 << 20]; // kern.argmax, the most a command can be
     let mut len = buf.len();
     let mut mib = [
@@ -500,18 +504,27 @@ fn arguments(p: &Process) -> (Vec<OsString>, Vec<OsString>) {
             0,
         )
     } != 0;
-    if failed || len < 4 {
+    if failed {
         return Default::default();
     }
-    // argc, the path that was run, zeros, then argc arguments, then the environment
-    let argc = i32::from_ne_bytes([buf[0], buf[1], buf[2], buf[3]]);
-    let rest = &buf[4..len];
+    procargs(&buf[..len])
+}
+
+/// argc, the path that was run, padding, then argc arguments, then the environment.
+#[cfg(any(target_os = "macos", all(test, unix)))]
+fn procargs(buf: &[u8]) -> (Vec<OsString>, Vec<OsString>) {
+    use std::os::unix::ffi::OsStringExt;
+    let Some((argc, rest)) = buf.split_first_chunk() else {
+        return Default::default();
+    };
     let path = rest.iter().position(|b| *b == 0).unwrap_or(rest.len());
-    let zeros = rest[path..].iter().take_while(|b| **b == 0).count();
-    let mut parts = rest[path + zeros..]
+    // Only the padding up to 8 bytes: more zeros are empty arguments, and skipping them would count the environment as arguments.
+    let start = ((path + 8) / 8 * 8).min(rest.len());
+    let mut parts = rest[start..]
         .split(|b| *b == 0)
         .map(|part| OsString::from_vec(part.to_vec()));
-    let argv = parts.by_ref().take(argc.max(0) as usize).collect();
+    let argc = i32::from_ne_bytes(*argc).max(0) as usize;
+    let argv = parts.by_ref().take(argc).collect();
     (argv, parts.take_while(|part| !part.is_empty()).collect())
 }
 
@@ -550,16 +563,20 @@ fn clean(mut argv: Vec<OsString>, exe: &Path) -> (Vec<OsString>, bool) {
         );
     };
     let path = Path::new(&first);
+    let path = path.strip_prefix(".").unwrap_or(path);
     let (ran, real) = (stem(&first), stem(&exe.to_string_lossy()));
     // such as `nginx: master process /usr/sbin/nginx`
     let title = first
         .rfind(['/', '\\'])
         .is_some_and(|end| first[..end].contains(' '));
-    let whole = !title
+    // such as the title `node`, which leaves zeros where the arguments were
+    let blanked = argv.len() > 1 && argv[1..].iter().all(|a| a.is_empty());
+    let same_name = !title
         && !ran.is_empty()
-        && (ran == real || SHELLS.contains(&&*ran) && SHELLS.contains(&&*real))
-        || exe.ends_with(path.strip_prefix(".").unwrap_or(path))
-        || path.is_absolute() && path.is_file();
+        && (ran == real || SHELLS.contains(&&*ran) && SHELLS.contains(&&*real));
+    let same_file =
+        !path.as_os_str().is_empty() && exe.ends_with(path) || path.is_absolute() && path.is_file();
+    let whole = !blanked && (same_name || same_file);
     if !whole {
         argv.truncate(1);
     }
@@ -688,7 +705,7 @@ pub fn run(program: &Path, args: &[&str], limit: Duration) -> Result<String, Mis
     let mut child = command.spawn().map_err(|e| Miss::Failed(e.to_string()))?;
     let out = read_all(child.stdout.take().unwrap());
     let err = read_all(child.stderr.take().unwrap());
-    // Not a join: something the program left behind can keep the pipe open.
+    // Not a join: a program that ended but whose child keeps the pipe open is reported as Late.
     if let (Ok(out), Ok(err)) = (out.recv_timeout(left()), err.recv_timeout(left())) {
         while !left().is_zero() {
             match child.try_wait() {
@@ -784,8 +801,52 @@ Aktive Verbindungen
             cleaned(&[title, "HOME=/x"], "/usr/sbin/nginx"),
             (vec![title.into()], false)
         );
+        // blanked to one word, the rest of the command is lost
+        let blanked = (vec!["node".into()], false);
+        assert_eq!(cleaned(&["node", "", ""], "/x/bin/node"), blanked);
+        assert!(cleaned(&["node", "", "x"], "/x/bin/node").1);
+        assert!(cleaned(&["node"], "/x/bin/node").1);
+        assert!(!cleaned(&[".", "x"], "/x/bin/node").1);
+        assert!(!cleaned(&["./", "x"], "/x/bin/node").1);
         // nothing is known about the file, so nothing proves the command
         assert_eq!(cleaned(&["node", "x"], ""), (vec!["node".into()], false));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_blanked_command_lets_no_env_in() {
+        let read = |argc: i32, rest: &[u8]| {
+            let (argv, env) = procargs(&[&argc.to_ne_bytes(), rest].concat());
+            let text = |v: Vec<OsString>| -> Vec<String> {
+                v.into_iter().map(|a| a.into_string().unwrap()).collect()
+            };
+            (text(argv), text(env))
+        };
+        let is = |argv: &[&str], env: &[&str]| {
+            let text = |v: &[&str]| v.iter().map(|a| a.to_string()).collect::<Vec<_>>();
+            (text(argv), text(env))
+        };
+        // the path is padded to 8 bytes with at least one zero
+        let path = b"/x/node\0";
+        let longer = b"/xy/node\0\0\0\0\0\0\0\0";
+        for path in [&path[..], &longer[..]] {
+            let with = |args: &[u8]| read(3, &[path, args].concat());
+            assert_eq!(
+                with(b"node\0a\0\0A=1\0B=2\0\0C=3\0"),
+                is(&["node", "a", ""], &["A=1", "B=2"])
+            );
+            assert_eq!(
+                with(b"\0/x/a.js\0b\0A=1\0"),
+                is(&["", "/x/a.js", "b"], &["A=1"])
+            );
+            assert_eq!(with(b"\0\0\0A=1\0"), is(&["", "", ""], &["A=1"]));
+        }
+        assert_eq!(read(3, b""), is(&[""], &[]));
+        assert_eq!(read(3, b"/x/no"), is(&[""], &[]));
+        assert_eq!(read(3, b"/xy/node\0"), is(&[""], &[]));
+        assert_eq!(read(3, b"/x/node\0node\0a"), is(&["node", "a"], &[]));
+        assert_eq!(read(-1, b"/x/node\0"), is(&[], &[]));
+        assert_eq!(procargs(&[1, 0]), Default::default());
     }
 
     #[test]
@@ -918,6 +979,9 @@ Aktive Verbindungen
         assert_eq!(s.parent(&s.procs[&2]).map(|p| p.pid), Some(1));
         assert!(s.parent(&s.procs[&4]).is_none());
         assert!(s.parent(&s.procs[&5]).is_none());
+        // on Windows 0 means it could not be opened
+        let s = scan(vec![proc(1, None, 0), proc(2, Some(1), 5)]);
+        assert_eq!(s.parent(&s.procs[&2]).is_none(), cfg!(windows));
         // Windows gave the pid of a dead parent to its grandchild within one second
         let s = scan(vec![proc(1, Some(2), 5), proc(2, Some(1), 5)]);
         assert!(s.parent(&s.procs[&1]).is_none() && s.parent(&s.procs[&2]).is_none());

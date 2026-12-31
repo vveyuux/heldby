@@ -52,19 +52,25 @@ fn reads_folder_command_and_env_without_admin() {
 #[test]
 fn a_renamed_process_shows_no_env() {
     let dir = tempdir().unwrap();
-    let port = free_port().to_string();
-    let script = format!("process.title = 'npm run dev'; require('net').createServer().listen({port}, () => console.log('ready'))");
-    let (server, _) = node(dir.path(), &["-e", &script], &[("HELDBY_T", "x")]);
-    let s = scan().ok().unwrap();
-    let proc = &raw(&s, server.0.id()).proc;
-    assert!(!proc.whole);
-    // not assert_eq: a failure would print the environment
-    assert!(
-        proc.cmd == ["npm run dev"],
-        "the command has {} parts",
-        proc.cmd.len()
-    );
-    assert!(proc.env.is_empty());
+    for (title, shown) in [
+        ("npm run dev", "npm run dev"),
+        ("", "node"),
+        ("node", "node"),
+    ] {
+        let port = free_port().to_string();
+        let script = format!("process.title = '{title}'; require('net').createServer().listen({port}, () => console.log('ready'))");
+        let (server, _) = node(dir.path(), &["-e", &script], &[("HELDBY_T", "x")]);
+        let s = scan().ok().unwrap();
+        let proc = &raw(&s, server.0.id()).proc;
+        assert!(!proc.whole, "title {title:?}");
+        // not assert_eq: a failure would print the environment
+        assert!(
+            proc.cmd == [shown],
+            "title {title:?}: the command has {} parts",
+            proc.cmd.len()
+        );
+        assert!(proc.env.is_empty());
+    }
 }
 
 #[test]
