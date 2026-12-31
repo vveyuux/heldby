@@ -8,6 +8,7 @@
     "build": "vite build",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "test": "node --experimental-strip-types --test src/*.test.mjs",
+    "screens": "node --experimental-strip-types screens/run.mjs",
     "tauri": "tauri"
   },
   "devDependencies": {

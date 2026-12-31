@@ -40,7 +40,7 @@
       radial-gradient(90% 46% at 50% 100%, color-mix(in oklab, var(--hi) 85%, #fff), transparent),
       linear-gradient(var(--base), color-mix(in oklab, var(--base) 86%, var(--deep)) 55%, var(--base));
     mask: var(--shape) 0 0 / 100% 100%;
-    font: 600 calc(12.5px * var(--size)) / 1 'Geist Variable', sans-serif;
+    font: 600 calc(12.5px * var(--size)) / 1 'Geist Variable', Anuphan, sans-serif;
     transition: filter 0.2s, opacity 0.2s;
   }
 

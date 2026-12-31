@@ -1,10 +1,221 @@
 @import '@fontsource-variable/geist';
+@import '@fontsource-variable/geist-mono';
+@import '@fontsource/anuphan/thai-400.css';
+@import '@fontsource/anuphan/thai-500.css';
 
 :root {
   color-scheme: light dark;
-  font: 14px/1.45 system-ui, sans-serif;
+  --ink: light-dark(#1b1c1a, #f3f3ef);
+  --name: light-dark(#3a3b36, #cfd0ca);
+  --mid: light-dark(#4a4b45, #a3a49e);
+  --low: light-dark(#55564f, #8f9089);
+  --line: light-dark(#00000012, #ffffff12);
+  --ok: light-dark(#17703a, #55c878);
+  --warn: light-dark(#855400, #e3a72f);
+  --on: light-dark(#232421, #e9e9e4);
+  --knob: light-dark(#f7f7f4, #161716);
+  --offknob: light-dark(#85867f, #8d8e87);
+  /* The projects, see hue(). A canvas reads them from here too. */
+  --p0: light-dark(#2867cc, #4f90ef);
+  --p1: light-dark(#6c58d4, #978af0);
+  --p2: light-dark(#128592, #2fb0bd);
+  --p3: light-dark(#b0447f, #d67fb4);
+  --apps: light-dark(#75766f, #a9aaa3);
+  font: 400 13px/1.4 'Geist Variable', 'Anuphan', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  color: var(--ink);
+}
+
+/* A tint is one colour: the button that acts, and a breath of it on every surface. */
+:root,
+[data-tint] {
+  --shell: light-dark(color-mix(in oklab, var(--tint) calc(var(--amt) * 0.8), #d2d3cc), color-mix(in oklab, var(--tint) calc(var(--amt) * 0.8), #0d0e0d));
+  --card: light-dark(color-mix(in oklab, var(--tint) calc(var(--amt) * 0.6), #f7f7f4), color-mix(in oklab, var(--tint) calc(var(--amt) * 0.6), #171817));
+  --well: light-dark(color-mix(in oklab, var(--tint) calc(var(--amt) * 0.8), #e9e9e4), color-mix(in oklab, var(--tint) calc(var(--amt) * 0.8), #1f201e));
+  --pick: light-dark(color-mix(in oklab, var(--tint) var(--amt), #e6e6e0), color-mix(in oklab, var(--tint) var(--amt), #262724));
+  --tile: light-dark(color-mix(in oklab, var(--tint) var(--amt), #e4e4de), color-mix(in oklab, var(--tint) var(--amt), #272825));
+  --tile2: light-dark(color-mix(in oklab, var(--tint) var(--amt), #d9d9d2), color-mix(in oklab, var(--tint) var(--amt), #31322e));
+  --offbg: light-dark(color-mix(in oklab, var(--tint) var(--amt), #d3d4cd), color-mix(in oklab, var(--tint) var(--amt), #32332f));
+  --focus: light-dark(var(--ink), var(--tint)); /* by day a tint is too close to the card for a ring */
+  --go: var(--tint);
+}
+
+:root,
+[data-tint='Ember'] {
+  --tint: #ff6a2b;
+  --amt: 0%;
+  --ongo: #1c0b02;
+}
+
+[data-tint='Ocean'] {
+  --tint: #5c9dff;
+  --amt: 9%;
+  --ongo: #03132e;
+}
+
+[data-tint='Forest'] {
+  --tint: #3cc282;
+  --amt: 9%;
+  --ongo: #02170c;
+}
+
+[data-tint='Grape'] {
+  --tint: #a98bff;
+  --amt: 9%;
+  --ongo: #12062e;
+}
+
+[data-tint='Rose'] {
+  --tint: #ff7fb2;
+  --amt: 9%;
+  --ongo: #2d0617;
+}
+
+[data-tint='Mono'] {
+  --tint: light-dark(#2b2c29, #e9e9e4);
+  --amt: 0%;
+  --ongo: light-dark(#f7f7f4, #161716);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+/* Anuphan has no kerning for Thai, and Thai marks stack above and below the letters. */
+:lang(th) {
+  font-kerning: none;
+  letter-spacing: 0 !important;
+}
+
+*,
+::before,
+::after {
+  box-sizing: border-box;
 }
 
 body {
   margin: 0;
+  overflow: hidden;
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+button,
+input {
+  margin: 0;
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* As wide as the edge of a list, which has none on this side. */
+::-webkit-scrollbar {
+  width: 5px;
+}
+
+::-webkit-scrollbar-track {
+  margin: 14px;
+}
+
+::-webkit-scrollbar-thumb {
+  border-right: 2px solid transparent;
+  border-radius: 99px;
+  background: light-dark(#85867f, #63645e) padding-box;
+}
+
+/* Labels, times and memory. */
+.m {
+  font: 400 10.5px/1.4 'Geist Mono Variable', 'Anuphan', ui-monospace, monospace;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--low);
+}
+
+.m:lang(th) {
+  font-size: 12px;
+  text-transform: none;
+}
+
+.shell {
+  border-radius: 22px;
+  padding: 4px;
+  background: var(--shell);
+}
+
+.card {
+  border-radius: 18px;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--line) inset;
+}
+
+/* Every button but the one that acts. */
+.gh {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 99px;
+  background: var(--tile);
+  box-shadow: 0 0 0 1px light-dark(#0000000d, #ffffff0f) inset;
+  font-size: 12.5px;
+  font-weight: 450;
+  white-space: nowrap;
+  transition: transform 0.12s;
+}
+
+.gh:hover {
+  background: var(--tile2);
+}
+
+.gh:active {
+  transform: scale(0.96);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition: none !important;
+  }
+}
+
+:root[data-still] *,
+:root[data-still] *::before,
+:root[data-still] *::after {
+  transition: none !important;
+}
+
+/* New colors spread from the control that was pressed, see spread(). */
+::view-transition {
+  pointer-events: none; /* so quick clicks still land */
+}
+
+::view-transition-old(root) {
+  animation: none;
+}
+
+::view-transition-new(root) {
+  animation: spread 260ms cubic-bezier(0.3, 0.4, 0.6, 0.9);
+}
+
+@keyframes spread {
+  from {
+    clip-path: circle(0 at var(--x) var(--y));
+  }
+
+  to {
+    clip-path: circle(var(--far) at var(--x) var(--y));
+  }
 }

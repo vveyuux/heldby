@@ -118,7 +118,7 @@ export async function ticks(icon: Icon, g: Grid): Promise<Tick[]> {
 
 /** The first letter of a name, cut the same way. */
 export async function letterTicks(letter: string, g: Grid): Promise<Tick[]> {
-  const font = `500 ${ROUGH / 2}px 'Geist Variable', sans-serif`
+  const font = `500 ${ROUGH / 2}px 'Geist Variable', Anuphan, sans-serif`
   await document.fonts.load(font, letter).catch(() => {})
   return cut((to) => {
     to.font = font

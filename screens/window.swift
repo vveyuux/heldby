@@ -1,0 +1,57 @@
+// window <url> <width> <height> <light|dark> <mock.js> <where pictures go, without .png> <check.js>
+// Opens one screen in the WebView of this Mac. Nobody sees it, and it never takes the focus.
+import Cocoa
+import WebKit
+
+let given = CommandLine.arguments
+let size = NSRect(x: 0, y: 0, width: Double(given[2])!, height: Double(given[3])!)
+let text = { (path: String) in try! String(contentsOfFile: path, encoding: .utf8) }
+
+@MainActor func picture(_ name: String) async {
+  guard let shot = try? await view.takeSnapshot(configuration: nil) else { return }
+  try? NSBitmapImageRep(data: shot.tiffRepresentation!)!.representation(using: .png, properties: [:])!
+    .write(to: URL(fileURLWithPath: "\(given[6])\(name).png"))
+}
+
+/// `await shot('name')` in a check.
+class Shots: NSObject, WKScriptMessageHandlerWithReply {
+  func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) async -> (Any?, String?) {
+    await picture("-\(message.body)")
+    return (true, nil)
+  }
+}
+
+let app = NSApplication.shared
+app.setActivationPolicy(.prohibited)
+let setup = WKWebViewConfiguration()
+setup.websiteDataStore = .nonPersistent()
+setup.userContentController.addUserScript(WKUserScript(source: text(given[5]), injectionTime: .atDocumentStart, forMainFrameOnly: true))
+setup.userContentController.addScriptMessageHandler(Shots(), contentWorld: .page, name: "shot")
+let view = WKWebView(frame: size, configuration: setup)
+// Behind other windows WebKit stops the animations, and nothing would ever open.
+let occlusion = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
+if view.responds(to: occlusion) {
+  typealias Set = @convention(c) (AnyObject, Selector, Bool) -> Void
+  unsafeBitCast(view.method(for: occlusion), to: Set.self)(view, occlusion, false)
+}
+let window = NSWindow(contentRect: size, styleMask: [.borderless], backing: .buffered, defer: false)
+window.appearance = NSAppearance(named: given[4] == "dark" ? .darkAqua : .aqua)
+window.alphaValue = 0
+window.ignoresMouseEvents = true
+window.contentView = view
+window.orderBack(nil)
+
+@MainActor func run() async {
+  view.load(URLRequest(url: URL(string: given[1])!))
+  for _ in 0..<150 { // a slow computer takes longer
+    try? await Task.sleep(for: .milliseconds(200))
+    if (try? await view.evaluateJavaScript("!!document.querySelector('main')")) as? Bool == true { break }
+  }
+  var said = ""
+  do { said = try await view.callAsyncJavaScript(text(given[7]), contentWorld: .page) as? String ?? "" } catch { said = "THROW \(error)" }
+  print(said)
+  if said.contains("FAIL ") || said.contains("THROW ") { await picture("") }
+  exit(0)
+}
+Task { await run() }
+app.run()
