@@ -1,6 +1,6 @@
 // node scripts/budget.mjs [HeldBy.app] [--long] : how fast and how light HeldBy is on this Mac, and is that within the limits?
 // It needs a build of its own, see docs/speed.md. Nobody sees or hears that one, and it never takes the keys.
-// About three minutes, as only one thing can be measured at a time. --long looks at the memory instead, and takes eight.
+// About three minutes, as only one thing can be measured at a time. --long looks at the memory instead, and takes about seven.
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -99,9 +99,9 @@ async function board() {
   return (await drawn)[0] - at
 }
 
-/** A small server on the port, in a folder that is no project. */
+/** A small server on the port, in a folder that is no project. It ends with this script, however that ends. */
 async function serve() {
-  server = spawn(process.execPath, ['-e', `require('http').createServer().listen(${port}, () => console.log(1))`], { cwd: folder, stdio: ['ignore', 'pipe', 'inherit'] })
+  server = spawn(process.execPath, ['-e', `process.stdin.resume().on('end', process.exit); require('http').createServer().listen(${port}, () => console.log(1))`], { cwd: folder, stdio: ['pipe', 'pipe', 'inherit'] })
   server.gone = once(server, 'exit').then(() => Date.now())
   await once(server.stdout, 'data')
 }
@@ -241,6 +241,15 @@ async function old() {
   tell('Memory, big window open for 5 minutes', await memory(), 'MB')
 }
 
+async function clean() {
+  await quit()
+  server?.kill()
+  await wait(500) // the pages end after the app
+  forget()
+  rmSync(folder, { recursive: true, force: true })
+}
+for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => void clean().finally(() => process.exit(1)))
+
 forget()
 mkdirSync(join(library[0], ID), { recursive: true })
 writeFileSync(join(library[0], ID, 'settings.json'), '{"sound":false}')
@@ -248,10 +257,6 @@ try {
   console.log(`${''.padEnd(49)}${'middle'.padStart(10)}${'slowest'.padStart(10)}`)
   await (long ? old() : short())
 } finally {
-  await quit()
-  server?.kill()
-  await wait(500) // the pages end after the app
-  forget()
-  rmSync(folder, { recursive: true, force: true })
+  await clean()
 }
 process.exit(failed ? 1 : 0)

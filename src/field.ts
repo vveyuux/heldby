@@ -29,9 +29,8 @@ export function field(canvas: HTMLCanvasElement) {
 
   let parts: Part[] = []
   let mb = 2
-  /** Every place of a tick in the colour of an empty one, drawn once. */
+  /** Every place of a tick in the colour of an empty one, drawn again after every look, as the system can drop what was in it. */
   const empty = document.createElement('canvas')
-  let blank = ''
   let [frame, last, clock] = [0, 0, 0]
   /** The light that runs along when a row goes. */
   let wave = WIDTH * 2
@@ -40,8 +39,6 @@ export function field(canvas: HTMLCanvasElement) {
   let calm = false
 
   function grid(color: string) {
-    if (color === blank) return
-    blank = color
     empty.width = canvas.width // which also clears it
     empty.height = canvas.height
     const pen = empty.getContext('2d')!

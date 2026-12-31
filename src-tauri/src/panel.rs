@@ -782,7 +782,9 @@ pub fn open_board(app: &AppHandle, show: Option<&str>) {
 pub fn open(app: &AppHandle) -> View {
     let small = window(app, "board").is_ok_and(|w| w.is_minimized().unwrap_or(false));
     let closed = CLOSED.load(Ordering::Relaxed);
-    let used = USED.load(Ordering::Relaxed);
+    // the system may not have told that it has the focus
+    let has = |w: WebviewWindow| w.is_focused().unwrap_or(false);
+    let used = USED.load(Ordering::Relaxed) || window(app, "board").is_ok_and(has);
     let board = view(closed, seen(app, "board"), small, used);
     let open = matches!(board, View::Open | View::Idle);
     BOARD.store(open, Ordering::Relaxed);

@@ -247,8 +247,11 @@ impl Watch {
     /// Stops these rows in one press. The error is the first of them.
     pub fn stop(self: &Arc<Self>, ids: &[String], yes: Yes) -> Result<(), Fail> {
         // as in a window that was not in use until this press
-        if self.state().aged(Instant::now()) {
-            if ids.iter().any(|id| id.starts_with("docker:")) {
+        let docker = ids.iter().any(|id| id.starts_with("docker:"));
+        let mut shown = None;
+        if self.state().aged(docker, Instant::now()) {
+            shown = Some(self.state().entries());
+            if docker {
                 self.read_docker();
             }
             let _ = self.look();
@@ -259,7 +262,11 @@ impl Watch {
             let one = ids.first();
             let yes = one.map_or(Yes::No, |id| s.agreed(id, yes, now));
             for id in ids {
-                match s.press(id, now) {
+                let row = match &shown {
+                    Some(shown) => s.press_seen(id, shown, now),
+                    None => s.press(id, now),
+                };
+                match row {
                     Ok(row) => rows.push(row),
                     Err(fail) => fails.push(fail),
                 }

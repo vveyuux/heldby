@@ -22,6 +22,8 @@ const AFTER: Duration = Duration::from_secs(2);
 const ASKS: Duration = Duration::from_secs(60);
 /// Between two questions to Docker while nothing changes.
 const DOCKER: Duration = Duration::from_secs(10);
+/// How long everything is read after something has changed: the memory of a new server grows, and helpers end later than their server. Docker is asked once more in it.
+const MOVES: Duration = Duration::from_secs(13);
 /// Between two whole looks while the window is open and nobody uses it. Whether the ports are the same is read as often as ever.
 const CALM: Duration = Duration::from_secs(60);
 /// A row this old is read again before it is stopped. In a window that is in use none is.
@@ -91,6 +93,8 @@ pub struct State {
     broken: bool,
     /// The last one.
     look: Option<Look>,
+    /// When a look last found other ports than the one before.
+    moved: Option<Instant>,
     /// Counts what rows are made from.
     turn: u64,
     /// The one that `rows` were made from: its programs, each by itself.
@@ -192,6 +196,7 @@ impl State {
             names: names.unwrap_or_default(),
             file,
             look: None,
+            moved: None,
             turn: 0,
             shown: None,
             rows: vec![],
@@ -231,6 +236,10 @@ impl State {
     /// Takes a look at the ports, unless there is a later one.
     pub fn read(&mut self, scan: Scan, began: Instant, at: u64) {
         if self.look.as_ref().is_none_or(|look| look.began < began) {
+            let ports = |scan: &Scan| (scan.taken.clone(), scan.ports.clone());
+            if self.look.as_ref().map(|look| ports(&look.scan)) != Some(ports(&scan)) {
+                self.moved = Some(began);
+            }
             let scan = Arc::new(scan);
             self.look = Some(Look { scan, began, at });
             self.turn += 1;
@@ -432,7 +441,7 @@ impl State {
     }
 
     /// The rows of now, each program by itself.
-    fn entries(&self) -> Vec<Entry> {
+    pub fn entries(&self) -> Vec<Entry> {
         let Some(look) = &self.shown else {
             return vec![];
         };
@@ -552,6 +561,20 @@ impl State {
         } else {
             Yes::No
         }
+    }
+
+    /// Like `press`, when the rows were read again since the person saw them as in `shown`.
+    pub fn press_seen(
+        &mut self,
+        id: &str,
+        shown: &[Entry],
+        now: Instant,
+    ) -> Result<(Entry, Option<Container>), Fail> {
+        self.may_stop()?;
+        if !self.as_shown(id, shown) {
+            return Err(Fail::new("changed", ""));
+        }
+        self.press(id, now)
     }
 
     /// Begins to stop a row, and gives it as the screen shows it.
@@ -795,17 +818,30 @@ impl State {
         open || self.ended.is_some_and(|at| now < at + AFTER)
     }
 
-    /// The last look, when that is enough as long as the ports are the same: nothing that was pressed is on its way.
+    /// The last look, when that is enough as long as the ports are the same: nothing was stopped or started, and no port has changed for a while.
     pub fn calm(&self, now: Instant) -> Option<Arc<Scan>> {
-        let moves = self.settling(now) || self.kept.iter().any(|k| k.is(Is::Starting));
+        let on_its_way = |k: &Kept| k.is(Is::Starting) || k.is(Is::Stopping);
+        let mut pressed = self.kept.iter();
+        let moves = self.moved.is_some_and(|at| now < at + MOVES)
+            || pressed.any(|k| on_its_way(k) || now < k.since + MOVES);
         let look = self.look.as_ref().filter(|look| now < look.began + CALM);
         look.filter(|_| !moves).map(|look| look.scan.clone())
     }
 
-    pub fn aged(&self, now: Instant) -> bool {
-        self.look
-            .as_ref()
-            .is_none_or(|look| now > look.began + AGED)
+    /// Are the rows older than they can be in a window that is in use? docker = also those of the containers.
+    pub fn aged(&self, docker: bool, now: Instant) -> bool {
+        let old = |at: Option<Instant>, limit| at.is_none_or(|at| now > at + limit);
+        old(self.look.as_ref().map(|look| look.began), AGED) || docker && old(self.listed, MOVES)
+    }
+
+    /// Is this row what it was in `shown`, in all that decides how it is stopped and what closes with it?
+    fn as_shown(&self, id: &str, shown: &[Entry]) -> bool {
+        let find = |rows: &[Entry]| {
+            let e = rows.iter().find(|e| e.id == id)?;
+            Some((e.group.clone(), e.ports.clone(), e.locked, e.dev, e.db))
+        };
+        let old = find(shown);
+        old.is_some() && old == find(&self.entries())
     }
 
     /// Is it time to ask Docker? Yes = it is asked now.
@@ -1096,6 +1132,71 @@ mod tests {
     }
 
     const SYSTEM: (u16, Is, &str) = (22, Is::Running, "");
+
+    #[test]
+    fn an_unused_window_rests_only_when_nothing_moves() {
+        let mut w = World::new();
+        fn calm(w: &World, secs: f64) -> bool {
+            w.s.calm(w.at(secs)).is_some()
+        }
+        let two = |w: &World| vec![(w.node(1), &[3000][..]), (w.node(2), &[3001][..])];
+        w.look(0.0, two(&w));
+        // long enough to ask Docker once more, which is asked every 10 seconds
+        assert!(!calm(&w, 12.0) && calm(&w, 14.0));
+        assert!(calm(&w, 59.0) && !calm(&w, 61.0));
+        w.look(61.0, two(&w));
+        assert!(calm(&w, 61.1));
+        // a new port, also one that nobody holds as far as anyone knows
+        w.look(62.0, vec![(w.node(1), &[3000]), (w.node(2), &[3001, 3002])]);
+        w.look(64.0, vec![(w.node(1), &[3000]), (w.node(2), &[3001, 3002])]);
+        assert!(!calm(&w, 74.0) && calm(&w, 76.0));
+        // a stop, whose helpers may end later than its port
+        w.stop(80.0, 1, 3000, vec![(w.node(2), &[3001, 3002])]);
+        w.look(82.0, vec![(w.node(2), &[3001, 3002])]);
+        assert!(!calm(&w, 84.0) && !calm(&w, 92.0) && calm(&w, 94.0));
+        // a stop that did not work, and a start that is on its way
+        w.press(100.0, &id(2)).unwrap();
+        assert!(!calm(&w, 120.0));
+        w.done(120.0, &id(2), Err(ask("slow", Yes::Force)));
+        assert!(!calm(&w, 132.0) && calm(&w, 134.0));
+        w.s.open(&id(1), w.at(135.0)).ok().unwrap();
+        assert!(!calm(&w, 139.0) && !calm(&w, 141.9));
+    }
+
+    #[test]
+    fn how_old_a_row_may_be_when_it_is_pressed() {
+        let mut w = World::new();
+        assert!(w.s.aged(false, w.at(0.0)));
+        w.look(0.0, vec![(w.node(1), &[3000])]);
+        w.docker(0.0, Docker::Ready(vec![container("cache", 6379)]));
+        assert!(!w.s.aged(true, w.at(2.9)) && w.s.aged(false, w.at(3.1)));
+        // Docker is asked every 10 seconds in a window that is in use
+        w.look(12.0, vec![(w.node(1), &[3000])]);
+        assert!(!w.s.aged(true, w.at(12.5)));
+        // the focus is back, and Docker has not answered yet
+        w.look(50.0, vec![(w.node(1), &[3000])]);
+        assert!(!w.s.aged(false, w.at(50.1)) && w.s.aged(true, w.at(50.1)));
+    }
+
+    #[test]
+    fn a_row_that_is_another_one_after_a_new_look_is_not_stopped() {
+        let mut w = World::new();
+        w.look(0.0, vec![(w.node(1), &[3000]), (w.node(2), &[3001])]);
+        let shown = w.s.entries();
+        let same = |w: &World| [1, 2, 3].map(|pid| w.s.as_shown(&id(pid), &shown));
+        w.look(60.0, vec![(w.node(1), &[3000]), (w.node(2), &[3001])]);
+        assert_eq!(same(&w), [true, true, false]);
+        // more memory is no other row, another port is
+        let mut one = w.node(1);
+        one.mem = 5000;
+        w.look(61.0, vec![(one, &[3000]), (w.node(2), &[3001, 9229])]);
+        assert_eq!(same(&w), [true, false, false]);
+        // it went to a folder that is no project, so another chain belongs to it
+        let mut one = w.node(1);
+        one.cwd = Some("/".into());
+        w.look(62.0, vec![(one, &[3000]), (w.node(2), &[3001])]);
+        assert_eq!(same(&w), [false, true, false]);
+    }
 
     #[test]
     fn a_project_can_have_another_name() {
