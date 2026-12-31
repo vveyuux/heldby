@@ -76,7 +76,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ID: ${{ needs.draft.outputs.id }}
         run: |
-          [ "$(gh api "$RELEASES/$ID" --jq .draft)" = true ] || { echo "::error::$GITHUB_REF_NAME is published, and people may be downloading it. Change the version and push a new tag."; exit 1; }
+          [ "$(gh api "$RELEASES/$ID" --jq .draft)" = true ] || { echo "::error::$GITHUB_REF_NAME is published and people may be downloading it, or GitHub did not answer. Look at the release first. If it is published, change the version and push a new tag."; exit 1; }
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
