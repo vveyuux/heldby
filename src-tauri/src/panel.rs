@@ -42,6 +42,9 @@ static BOARD: AtomicBool = AtomicBool::new(false);
 static USED: AtomicBool = AtomicBool::new(false);
 /// The big window was closed with its button, or never opened.
 static CLOSED: AtomicBool = AtomicBool::new(true);
+/// The big window leaves full screen, and closes then.
+#[cfg(target_os = "macos")]
+static LEAVES: AtomicBool = AtomicBool::new(false);
 /// The language on the screens is Thai.
 static THAI: AtomicBool = AtomicBool::new(false);
 /// What gives an entry of a menu another text, and its text in English and in Thai.
@@ -61,6 +64,45 @@ mod mac {
                 is_floating_panel: true,
                 hides_on_deactivate: false
             }
+        }
+    }
+}
+
+/// Tauri tells every new size on the way, but not when a window has left full screen.
+#[cfg(target_os = "macos")]
+mod full_screen {
+    use objc2::rc::Retained;
+    use objc2::runtime::NSObject;
+    use objc2::{define_class, msg_send, sel, AnyThread, DefinedClass};
+    use objc2_foundation::{ns_string, NSNotification, NSNotificationCenter};
+
+    define_class!(
+        #[unsafe(super(NSObject))]
+        #[name = "HeldByFullScreen"]
+        #[ivars = Box<dyn Fn()>]
+        struct Listener;
+
+        impl Listener {
+            #[unsafe(method(left:))]
+            fn left(&self, _: &NSNotification) {
+                self.ivars()()
+            }
+        }
+    );
+
+    /// Does this each time a window has left full screen, on the main thread.
+    pub fn when_left(then: impl Fn() + 'static) {
+        let it = Listener::alloc().set_ivars(Box::new(then));
+        // SAFETY: `init` is that of NSObject, and `left:` takes the notification
+        unsafe {
+            let it: Retained<Listener> = msg_send![super(it), init];
+            NSNotificationCenter::defaultCenter().addObserver_selector_name_object(
+                &it,
+                sel!(left:),
+                Some(ns_string!("NSWindowDidExitFullScreenNotification")),
+                None,
+            );
+            std::mem::forget(it); // it listens until HeldBy ends
         }
     }
 }
@@ -124,14 +166,14 @@ pub fn init(app: &AppHandle, store: &mut Store) -> tauri::Result<()> {
     board.clone().on_window_event(move |event| match event {
         WindowEvent::CloseRequested { api, .. } => {
             api.prevent_close();
-            let _ = board.hide();
-            BOARD.store(false, Ordering::Relaxed);
-            CLOSED.store(true, Ordering::Relaxed);
-            let _ = board.emit_to("board", "hidden", ());
+            // A Mac keeps the empty black screen of a window that hides in full screen. A second press does not wait.
             #[cfg(target_os = "macos")]
-            let _ = board
-                .app_handle()
-                .set_activation_policy(tauri::ActivationPolicy::Accessory);
+            if board.is_fullscreen().unwrap_or(false) {
+                LEAVES.store(true, Ordering::Relaxed);
+                let _ = board.set_fullscreen(false);
+                return;
+            }
+            close_board(board.app_handle());
         }
         // It can come back by itself: from the Dock, or after Cmd+H. And while nobody used it, not all of it was read.
         WindowEvent::Focused(on) => {
@@ -143,7 +185,15 @@ pub fn init(app: &AppHandle, store: &mut Store) -> tauri::Result<()> {
         _ => {}
     });
     #[cfg(target_os = "macos")]
-    menu(app)?;
+    {
+        let handle = app.clone();
+        full_screen::when_left(move || {
+            if LEAVES.swap(false, Ordering::Relaxed) {
+                close_board(&handle);
+            }
+        });
+        menu(app)?;
+    }
 
     // Another app may own these keys, and Wayland gives none: HeldBy works without them.
     #[cfg(not(feature = "budget"))]
@@ -755,9 +805,21 @@ fn closed(app: &AppHandle) {
     }
 }
 
+/// Closes the big window, which is only hidden, and takes HeldBy out of the Dock.
+fn close_board(app: &AppHandle) {
+    let _ = window(app, "board").and_then(|w| w.hide());
+    BOARD.store(false, Ordering::Relaxed);
+    CLOSED.store(true, Ordering::Relaxed);
+    let _ = app.emit_to("board", "hidden", ());
+    #[cfg(target_os = "macos")]
+    let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+}
+
 /// Opens the big window, and tells its page what to show in it. Only then is HeldBy in the Dock.
 pub fn open_board(app: &AppHandle, show: Option<&str>) {
     START.lock().unwrap().by_hand = false; // one of the two is enough
+    #[cfg(target_os = "macos")]
+    LEAVES.store(false, Ordering::Relaxed);
     let open = || {
         let began = clock();
         #[cfg(target_os = "macos")]
@@ -1054,6 +1116,25 @@ mod tests {
         // after an update the big window has opened itself
         let itself: Step = |start| start.by_hand = false;
         assert_eq!(opens(&[made, small, itself, big]), [false; 4]);
+    }
+
+    /// That AppKit sends it can only be seen by hand.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_end_of_full_screen_is_heard() {
+        use objc2_foundation::{ns_string, NSNotificationCenter};
+        let heard = std::rc::Rc::new(std::cell::Cell::new(0));
+        let count = heard.clone();
+        full_screen::when_left(move || count.set(count.get() + 1));
+        let center = NSNotificationCenter::defaultCenter();
+        for name in ["NSWindowDidEnterFullScreenNotification", "x"] {
+            let name = objc2_foundation::NSString::from_str(name);
+            unsafe { center.postNotificationName_object(&name, None) };
+        }
+        assert_eq!(heard.get(), 0);
+        let name = ns_string!("NSWindowDidExitFullScreenNotification");
+        unsafe { center.postNotificationName_object(name, None) };
+        assert_eq!(heard.get(), 1);
     }
 
     #[test]
