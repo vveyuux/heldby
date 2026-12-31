@@ -189,6 +189,8 @@ fn opened(c: &Container, p: &Proc) -> Option<Fit> {
 /// Where the image is in what follows `docker run`: the first word that is no option and no value of one.
 fn image(args: &[String]) -> Option<usize> {
     let takes = |option: &str| match option.strip_prefix("--") {
+        // nothing after a bare -- is an option
+        Some("") => false,
         Some(name) => !name.contains('=') && !SWITCHES.contains(&name),
         // -itp 80:80, but not -it and not -p80:80
         None => option.trim_start_matches(|c| "-ditqP".contains(c)).len() == 1,
@@ -653,6 +655,8 @@ mod tests {
             "docker run -it --rm redis:8 --name other",
             "docker run -dp 6379:6379 redis:8 --name other",
             "docker run -p6379:6379 --init redis:8 --name other",
+            "docker run -- redis:8",
+            "docker run --rm -- redis:8 --name other",
         ] {
             assert!(opened(&redis, cmd, "/x"), "{cmd}");
         }

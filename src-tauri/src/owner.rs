@@ -9,7 +9,7 @@ use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
 // No Debug: a command can have a password in it.
 #[derive(Serialize, Clone)]
@@ -17,7 +17,7 @@ pub struct Entry {
     /// `docker:<id>`, `<pid>:<started>`, `port:<port>` when nobody knows whose it is, or `group:<name>`.
     pub id: String,
     pub ports: Vec<u16>,
-    /// Empty when nobody knows whose it is.
+    /// Can be empty when nobody knows whose it is.
     pub name: String,
     /// The path of the project, `compose:<project>` or `apps`. It never changes, `project` is the name to show.
     pub group: String,
@@ -121,7 +121,15 @@ struct Place {
 /// Which folders are projects, as long as something runs in them.
 struct Roots {
     homes: Vec<PathBuf>,
-    kept: Mutex<HashMap<(PathBuf, bool), Option<Place>>>,
+    kept: Mutex<Kept>,
+}
+
+#[derive(Default)]
+struct Kept {
+    /// By `cwd` and `dotnet`. None is only kept for .NET, whose folders are read: any other can become a project at any time.
+    places: HashMap<(PathBuf, bool), Option<Place>>,
+    /// What held a port the last time.
+    seen: HashSet<(u32, u64)>,
 }
 
 fn roots() -> &'static Roots {
@@ -141,15 +149,42 @@ impl Roots {
         }
     }
 
+    fn kept(&self) -> MutexGuard<'_, Kept> {
+        self.kept.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     fn place(&self, cwd: &Path, dotnet: bool) -> Option<Place> {
-        let kept = || self.kept.lock().unwrap_or_else(PoisonError::into_inner);
         let key = (cwd.to_path_buf(), dotnet);
-        if let Some(place) = kept().get(&key) {
+        if let Some(place) = self.kept().places.get(&key) {
             return place.clone();
         }
         let place = self.look(cwd, dotnet);
-        kept().insert(key, place.clone());
+        if place.is_some() || dotnet {
+            self.kept().places.insert(key, place.clone());
+        }
         place
+    }
+
+    /// Of a container. What a .NET program found in this folder counts too, but the folder is not read for it.
+    fn compose(&self, dir: &Path) -> Option<Place> {
+        let known = self.kept().places.get(&(dir.to_path_buf(), true)).cloned();
+        known.flatten().or_else(|| self.place(dir, false))
+    }
+
+    /// Forgets the folders that nothing runs in, and that one was no project when something new runs there.
+    fn forget(&self, raws: &[Raw], containers: &[Container]) {
+        let id = |raw: &Raw| (raw.proc.pid, raw.proc.started);
+        let kept = &mut *self.kept();
+        let before = std::mem::replace(&mut kept.seen, raws.iter().map(id).collect());
+        let new = raws.iter().filter(|raw| !before.contains(&id(raw)));
+        let new: HashSet<&Path> = new.filter_map(|raw| raw.proc.cwd.as_deref()).collect();
+        let here = raws.iter().filter_map(|raw| raw.proc.cwd.as_deref());
+        let here: HashSet<&Path> = here
+            .chain(containers.iter().filter_map(|c| c.dir.as_deref()))
+            .collect();
+        kept.places.retain(|(cwd, _), place| {
+            here.contains(&**cwd) && (place.is_some() || !new.contains(&**cwd))
+        });
     }
 
     fn look(&self, cwd: &Path, dotnet: bool) -> Option<Place> {
@@ -218,6 +253,7 @@ fn rows(
         Docker::Ready(all) => all,
         _ => &[],
     };
+    roots.forget(&scan.raws, containers);
     let raws = scan.raws.iter().map(|raw| {
         let place = raw.proc.cwd.as_ref();
         let place = place.and_then(|cwd| roots.place(cwd, dotnet(&raw.proc, scan)));
@@ -232,6 +268,7 @@ fn rows(
         let mut by = held.clone();
         by.any(|(raw, _, by)| by.is_some() && same(c, raw))
             // docker-proxy belongs to root, so on Linux nobody can say who holds it
+            // shortcut: a program of the user on the same number hides the container, compare the addresses when that happens to someone
             || cfg!(target_os = "linux") && held.next().is_none() && scan.taken.contains(&port)
     };
     let containers = containers.iter().map(|c| {
@@ -258,12 +295,6 @@ fn rows(
     let hidden = scan.taken.difference(&known);
     rows.extend(hidden.map(|port| nobody(format!("port:{port}"), vec![*port], String::new())));
 
-    let here = raws.iter().filter_map(|(raw, ..)| raw.proc.cwd.as_deref());
-    let here: HashSet<&Path> = here
-        .chain(containers.iter().filter_map(|(c, _)| c.dir.as_deref()))
-        .collect();
-    let mut kept = roots.kept.lock().unwrap_or_else(PoisonError::into_inner);
-    kept.retain(|(cwd, _), _| here.contains(&**cwd));
     sorted(folded(sorted(rows)))
 }
 
@@ -350,11 +381,11 @@ fn contained(
         ..row
     };
     let memory = image.split(['/', ':', '-']).any(|w| MEMORY.contains(&w));
-    // An image that compose built gives the name of its project to every container, but no folder.
-    if let (Some(project), Some(dir), false) = (&c.project, &c.dir, memory) {
+    if let (Some(project), false) = (&c.project, memory) {
+        let dir = c.dir.as_deref();
         row.kind = Kind::Project;
-        row.dir = dir.to_string_lossy().into();
-        (row.group, row.project) = match roots.place(dir, false) {
+        row.dir = dir.map_or("".into(), |dir| dir.to_string_lossy().into());
+        (row.group, row.project) = match dir.and_then(|dir| roots.compose(dir)) {
             Some(place) => (place.root.to_string_lossy().into(), last(&place.root)),
             None => (format!("compose:{project}"), project.clone()),
         };
@@ -394,7 +425,7 @@ fn running(
             (Kind::System, Some(why))
         }
         // of another user, or HeldBy itself
-        None if stops.is_empty() => (Kind::App, Some("other_user")),
+        None if stops.is_empty() => (Kind::Unknown, Some("other_user")),
         None if project => (Kind::Project, None),
         None => (Kind::App, None),
     };
@@ -813,9 +844,17 @@ mod tests {
         me.pid = std::process::id();
         for p in [other, me] {
             let row = w.one(vec![(p, &[3000])]);
+            assert_eq!((row.kind, &*row.group), (Kind::Unknown, "apps"));
             assert_eq!((row.locked, row.again), (Some("other_user"), Again::No));
             assert!(!row.dev && !row.old);
         }
+        // without its file nobody can say that this one is of the system
+        let mut service = w.proc(1, 0, "svchost.exe", "");
+        (service.same_user, service.started) = (false, 0);
+        (service.exe, service.cwd) = (None, None);
+        let row = w.one(vec![(service, &[135])]);
+        assert_eq!((row.locked, row.kind), (Some("other_user"), Kind::Unknown));
+        assert_eq!(row.name, "svchost");
         let mut windows = w.proc(1, 0, "System", "");
         (windows.pid, windows.same_user) = (4, false);
         (windows.exe, windows.cwd) = (None, None);
@@ -853,7 +892,7 @@ mod tests {
         let c = container("Claude Code", "shop-ai", &[6000]);
         let rows = w.with(held, &Docker::Ready(vec![c]));
         let many: Vec<usize> = rows.iter().map(|e| e.many.len()).collect();
-        assert_eq!(many, [0, 17, 0]);
+        assert_eq!(many, [17, 0, 0]);
     }
 
     #[test]
@@ -884,14 +923,64 @@ mod tests {
         for dir in [w.at("bare"), w.home.clone(), "/gone/x".into()] {
             assert_eq!(of(db(dir)).1, alone);
         }
-        // not from compose, although compose built the image
+        // Supabase names a project without a folder
         let mut run = db(w.at("shop"));
         run.dir = None;
+        assert_eq!(of(run.clone()).1, alone);
+        run.project = None;
         assert_eq!(of(run).1, apps);
         // keeps its work in memory
         for image in ["jupyter/base-notebook", "rayproject/ray:2"] {
             let c = compose("lab", image, &[6379], w.at("shop"));
             assert_eq!(of(c).1, apps, "{image}");
+        }
+    }
+
+    #[test]
+    fn a_solution_and_its_compose_are_one_project() {
+        let w = World::new(&["shop/Shop.sln"]);
+        let db = || compose("shop-db", "redis:8", &[6379], w.at("shop"));
+        let groups = |held| {
+            let rows = w.with(held, &Docker::Ready(vec![db()]));
+            rows.into_iter().map(|e| e.group).collect::<Vec<_>>()
+        };
+        // no folder is read for a container
+        assert_eq!(groups(vec![(backend(&w), &[6379])]), ["compose:shop"]);
+        let mut held = vec![
+            (backend(&w), &[6379][..]),
+            (w.proc(1, 0, "dotnet run", "shop"), &[5000]),
+        ];
+        assert_eq!(groups(held.clone()), [w.text("shop"), w.text("shop")]);
+        held.reverse();
+        assert_eq!(groups(held), [w.text("shop"), w.text("shop")]);
+    }
+
+    #[test]
+    fn a_folder_can_become_a_project() {
+        let w = World::new(&["new/", "late/", "api/"]);
+        // an agent stays there all day
+        let mut held = vec![(w.proc(1, 0, "claude", "new"), &[5001][..])];
+        assert_eq!(w.one(held.clone()).kind, Kind::App);
+        std::fs::write(w.at("new/package.json"), "").unwrap();
+        std::fs::create_dir(w.at("new/.git")).unwrap();
+        held.push((w.proc(2, 0, "node server.js", "new"), &[3000]));
+        let rows = w.all(held);
+        assert_eq!((rows[0].kind, &*rows[0].name), (Kind::Project, "new"));
+        assert!(rows[0].dev);
+        assert_eq!(rows[0].group, w.text("new"));
+        // nor does it take a new program
+        let late = || vec![(w.proc(5, 0, "node server.js", "late"), &[3000][..])];
+        assert_eq!(w.one(late()).kind, Kind::App);
+        std::fs::write(w.at("late/package.json"), "").unwrap();
+        assert_eq!(w.one(late()).kind, Kind::Project);
+        // but a folder of .NET is only read again for something new
+        let mut held = vec![(w.proc(3, 0, "dotnet run", "api"), &[5000][..])];
+        assert_eq!(w.one(held.clone()).kind, Kind::App);
+        std::fs::write(w.at("api/Api.csproj"), "").unwrap();
+        assert_eq!(w.one(held.clone()).kind, Kind::App);
+        held.push((w.proc(4, 0, "dotnet run", "api"), &[5002]));
+        for row in w.all(held) {
+            assert_eq!((row.kind, &*row.name), (Kind::Project, "api"));
         }
     }
 
