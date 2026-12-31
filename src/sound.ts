@@ -3,15 +3,17 @@ let rest = 0
 
 /** Grains, not beeps. */
 function play(at: number, long: number, shape: (tone: OscillatorNode, loud: GainNode, from: number) => void) {
-  audio ??= new AudioContext()
-  void audio.resume()
-  clearTimeout(rest)
-  rest = setTimeout(() => void audio!.suspend(), 2000) // an open one keeps the sound of the computer awake
-  const [tone, loud, from] = [audio.createOscillator(), audio.createGain(), audio.currentTime + at]
-  shape(tone, loud, from)
-  tone.connect(loud).connect(audio.destination)
-  tone.start(from)
-  tone.stop(from + long)
+  try {
+    audio ??= new AudioContext()
+    void audio.resume().catch(() => {})
+    clearTimeout(rest)
+    rest = setTimeout(() => void audio!.suspend().catch(() => {}), 2000) // an open one keeps the sound of the computer awake
+    const [tone, loud, from] = [audio.createOscillator(), audio.createGain(), audio.currentTime + at]
+    shape(tone, loud, from)
+    tone.connect(loud).connect(audio.destination)
+    tone.start(from)
+    tone.stop(from + long)
+  } catch {} // a computer without sound
 }
 
 const grain = (at: number, pitch: number, volume: number) =>

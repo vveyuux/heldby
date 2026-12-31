@@ -30,6 +30,7 @@ export const th = {
   '↵ opens it': 'กด ↵ เพื่อกางออก',
   'Stopping {name}': 'กำลังปิด {name}',
   'Stopping {n} programs': 'กำลังปิด {n} ตัว',
+  'Port {port} is free': '{port} ว่าง',
   '{port} is free': '{port} ว่างแล้ว',
   '{port} is free, {size} back': '{port} ว่างแล้ว คืน {size}',
   '{n} stopped, {size} back': 'หยุดแล้ว {n} ตัว คืน {size}',

@@ -38,6 +38,9 @@
     many: [],
     ...o,
   })
+  /** What Rust sends for a port when it cannot read whose it is. */
+  const nobody = (port) =>
+    entry(port, '?', { id: `port:${port}`, name: '', kind: 'Unknown', cmd: '', dir: '', started: 0, mem: null, dev: false, locked: 'other_user', again: 'No' })
   const fail = (code, o = {}) => ({ code, detail: '', ports: [], also: [], ask: 'no', more: [], ...o })
   const of = (project) => ({ group: `/Users/ann/code/${project}`, project })
   const set = (is) => ({ face: { kind: 'Set', is } })
@@ -104,6 +107,7 @@
     /** A check can put its own answer here, also a promise. */
     answers,
     entry,
+    nobody,
     fail,
     of,
     eight,
@@ -112,6 +116,8 @@
     sounds: 0,
     asleep: false,
     still: false,
+    /** The computer has no sound. */
+    silent: false,
     frames: () => frames,
     /** The next look at the ports finds these. */
     show(next, at, taken = [22]) {
@@ -122,7 +128,10 @@
   }
 
   // Nothing is heard, only counted.
-  const part = () => ({ connect: (to) => to, start: () => __rust.sounds++, stop() {}, frequency: ramp, gain: ramp })
+  const part = () => {
+    if (__rust.silent) throw Error('no sound')
+    return { connect: (to) => to, start: () => __rust.sounds++, stop() {}, frequency: ramp, gain: ramp }
+  }
   const ramp = { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} }
   window.AudioContext = class {
     currentTime = 0

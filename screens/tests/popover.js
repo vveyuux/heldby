@@ -1,4 +1,4 @@
-const { entry, fail, of, eight, answers } = R,
+const { entry, nobody, fail, of, eight, answers } = R,
   field = $('input'),
   row = (port) => $$('li[data-id]').find((l) => parseInt($('b', l).textContent) === port && !l.inert),
   key = (port) => $('[role=switch]', row(port)),
@@ -109,6 +109,7 @@ await type('3001')
   ok('all digits are as wide', wide('1111') === wide('0000'), [wide('1111'), wide('0000')])
   field.value = '3001'
 }
+ok('nobody just left it', bar().toLowerCase() === said('Port {port} is free', { port: 3001 }).toLowerCase(), bar())
 ok('a free number', pill() === said('Free') && $('.list').innerText.includes('3001') && !go(), [pill(), $('.list').innerText])
 look('free')
 await z(250)
@@ -405,6 +406,13 @@ ok('a row that comes later has to be chosen by hand', !chosen() && !go())
   await put([entry(2999, 'admin', of('admin')), ...eight])
   click(key(3000))
   ok('a row that was pushed down takes no click', count('stop') === n)
+  click($('.pick', row(2999)))
+  await z(10)
+  ok('and the one that came there is not chosen', !chosen(), chosen())
+  $('.pick', row(2999)).click()
+  await z(10)
+  ok('but the keyboard chooses at once', chosen() === '2999', chosen())
+  $('.pick', row(2999)).click()
   await z(1000)
   await put([entry(2999, 'admin', of('admin')), ...eight, entry(60000, 'wiki')])
   click(key(3000))
@@ -446,6 +454,7 @@ ok('a row that comes later has to be chosen by hand', !chosen() && !go())
   ok('Enter opens it and stops nothing', lines().length === 19 && count('stop') === n, lines().length)
   look('unfolded')
   const pick = $('.pick', row(52100))
+  await z(1050)
   click(pick, 1)
   click(pick, 2)
   await z(20)
@@ -460,7 +469,7 @@ ok('a row that comes later has to be chosen by hand', !chosen() && !go())
 
 // What belongs to the system.
 {
-  const system = [entry(5000, 'ControlCenter', { kind: 'System', locked: 'airplay' }), entry(88, 'port 88', { kind: 'Unknown', locked: 'other_user' })]
+  const system = [entry(5000, 'ControlCenter', { kind: 'System', locked: 'airplay' }), nobody(88)]
   await open()
   await put([...eight.slice(0, 3), ...system])
   ok('the system is folded away', lines().length === 3 && $('.more').innerText.includes(said('{n} more', { n: 2 })), $('.list').innerText)
@@ -473,9 +482,122 @@ ok('a row that comes later has to be chosen by hand', !chosen() && !go())
   look('more, open')
   await z(250)
   await shot('more-open')
-  $('.more').click()
+  click($('.more'), 1)
+  await z(20)
+  click($('.more'), 2)
+  await z(20)
+  ok('a double click folds it once', lines().length === 3, lines().length)
   await type('5000')
   ok('it is found all the same', lines().join() === '5000' && !go() && !$('.more') && /AirPlay/.test(row(5000).innerText), $('.list').innerText)
+}
+
+// A port, and nobody can say whose it is.
+{
+  const who = __language === 'th' ? 'ไม่รู้เจ้าของ' : 'Unknown owner',
+    old = /\d (DAYS|วัน)/i
+  answers.stop = null
+  await open()
+  await put([...eight, nobody(22)])
+  await type('22')
+  ok('a row without an owner says so, and no age', row(22).innerText.includes(who) && !old.test($('.line', row(22)).innerText), row(22).innerText)
+  ok('also above it', $('.value').innerText.includes(who), $('.value').innerText)
+  look('nobody')
+  await z(250)
+  await shot('nobody')
+  await type('3000')
+  tap('Enter')
+  await z(20)
+  await put([...off([3000]), nobody(3000), entry(3000, 'my-blog', { ...of('blog'), id: 'twin' })])
+  ok('and in the bar', bar() === said('{port} is still in use by {name}', { port: 3000, name: `${who}, my-blog` }), bar())
+  await put([{ ...web, fail: fail('shared', { detail: 'turbo', ports: [22], ask: 'warned' }) }, nobody(22)])
+  ok('and in a warning', row(3000).innerText.includes(`${who} 22`), row(3000).innerText)
+}
+
+// The window never gets higher than it has to be: what is below stays free to click.
+{
+  const system = Array.from({ length: 30 }, (_, i) => entry(700 + i, `daemon-${i}`, { kind: 'System', locked: 'system' }))
+  await open()
+  await put([web, entry(3001, 'admin'), ...system])
+  await type('3000')
+  await z(500)
+  const from = R.calls.length
+  await type('300')
+  await z(700)
+  const asked = R.calls.slice(from).flatMap(([cmd, args]) => (cmd === 'fit' ? args.height : []))
+  ok('no height is higher than the last one', asked.length > 0 && Math.max(...asked) === asked.at(-1), asked)
+}
+
+// The Enter and the arrows of an input method are not for the list.
+{
+  await open()
+  await put(eight)
+  await type('3000')
+  const n = count('stop'),
+    other = (key) => document.activeElement.dispatchEvent(Object.defineProperty(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }), 'keyCode', { value: 229 }))
+  other('Enter')
+  ok('its Enter stops nothing', count('stop') === n)
+  await type('shop')
+  other('ArrowDown')
+  await z(20)
+  ok('its arrows choose nothing', !chosen(), chosen())
+}
+
+// Without sound a stop is still a stop.
+{
+  R.silent = true
+  await open()
+  await put(eight)
+  await type('3000')
+  tap('Enter')
+  await z(20)
+  await put(off([3000]))
+  ok('no sound is not a stop that failed', bar() === said('{port} is free, {size} back', { port: 3000, size: '412 MB' }) && !__err.length, [bar(), __err])
+  R.silent = false
+}
+
+// A stop that ended just before it was closed.
+{
+  await open()
+  await put(eight)
+  await type('3000')
+  tap('Enter')
+  await z(20)
+  await open()
+  const sounds = R.sounds
+  ok('is not told when it opens again', !bar().includes('3000'), bar())
+  await put(off([3000]))
+  ok('nor heard', R.sounds === sounds && !bar().includes('3000'), [bar(), R.sounds - sounds])
+}
+
+// Another program holds the number too. Rust looks after the end of the stop, and only then answers.
+{
+  const twin = entry(3000, 'my-blog', { ...of('blog'), id: 'twin' })
+  await open()
+  await put([...eight, twin])
+  await type('3000')
+  tap('ArrowDown')
+  await z(20)
+  const it = slow()
+  tap('Enter')
+  await z(20)
+  await put([{ ...web, state: 'Stopping' }, ...eight.slice(1), twin])
+  await put([...off([3000]), twin])
+  it.end()
+  await z(20)
+  ok('it says at once who still has it', bar() === said('{port} is still in use by {name}', { port: 3000, name: 'my-blog' }), bar())
+  await put([...eight, twin])
+  await type('')
+  $('.pick', row(3000)).click()
+  await z(20)
+  const more = slow()
+  tap('Enter')
+  await z(20)
+  await put([{ ...web, state: 'Stopping' }, ...eight.slice(1), twin])
+  more.end()
+  await z(20)
+  ok('but not from a look of before the end', bar() === said('Stopping {name}', { name: 3000 }), bar())
+  await put([...off([3000]), twin])
+  answers.stop = null
 }
 
 // Starting again.
@@ -505,6 +627,26 @@ ok('a row that comes later has to be chosen by hand', !chosen() && !go())
   key(3000).click()
   await put(eight)
   ok('and only then', bar() !== told, bar())
+  await open()
+  await put(gone)
+  $('.pick', row(3000)).click()
+  await z(20)
+  key(3000).click()
+  await put([{ ...web, id: 'new' }, ...rest5])
+  ok('its new process is no surprise', !bar().includes(said('{port} just changed. Choose it again.', { port: 3000 })), bar())
+}
+
+// A start right after a stop does not bring the button for the old ones back early.
+{
+  answers.stop = null
+  await open()
+  await put(off([5173]))
+  await z(1050)
+  click(key(3000))
+  await put(off([3000, 5173]))
+  key(5173).click()
+  await z(20)
+  ok('the result of a stop stays when another one starts', !go() && bar().startsWith('3000'), bar())
 }
 
 // Without the focus.
@@ -529,6 +671,9 @@ ok('a row that comes later has to be chosen by hand', !chosen() && !go())
   key(8080).focus()
   tap('4')
   ok('typing goes to the field', document.activeElement === field)
+  field.blur()
+  tap('4')
+  ok('also after something was selected', document.activeElement === field, document.activeElement.tagName)
   const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
   row(8080).dispatchEvent(down)
   ok('a click does not take the keys', down.defaultPrevented)

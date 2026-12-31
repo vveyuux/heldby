@@ -4,7 +4,7 @@
   import { cancel, fit, onHidden, onShown, openBoard, ready, start, stop, stopKeeper, stopMany, type Entry, type Fail, type Snapshot, type Yes } from './api.ts'
   import { art } from './faces.svelte.ts'
   import { field } from './field.ts'
-  import { list, size } from './format.ts'
+  import { called, list, size } from './format.ts'
   import { grains, letters } from './grains.ts'
   import { language, t } from './i18n.svelte.ts'
   import { look } from './look.svelte.ts'
@@ -109,13 +109,13 @@
     if (chosen) {
       const now = { Running: '', Starting: t('starting'), Stopping: t('stopping'), Stopped: t('stopped') }[chosen.state]
       const more = chosen.many.length ? (isOpen(chosen) ? '' : t('↵ opens it')) : now
-      return chosen.name + (more && ` · ${more}`)
+      return called(chosen, language.now) + (more && ` · ${more}`)
     }
     if (said) return said.text()
     const ports = jobs.flatMap((job) => (job.entries.length > 1 ? job.entries.map((e) => `${e.ports[0]}`) : `${job.port}`))
     if (ports.length > 3) return t('Stopping {n} programs', { n: ports.length })
     if (ports.length) return t('Stopping {name}', { name: list(ports, language.now) })
-    if (found.free) return t('{port} is free', { port: found.free })
+    if (found.free) return t('Port {port} is free', { port: found.free })
     return seen.length ? t('↑↓ to choose') : ''
   })
   /** A button is another one when it stops something else. */
@@ -153,10 +153,8 @@
     waiting = false
     try {
       await (entries.length > 1 ? stopMany(entries.map((e) => e.id)) : stop(entries[0].id, yes))
-      Object.assign(job, { ended: Date.now(), last: looks })
-      steadily(settle)
     } catch (fail) {
-      steadily(() => {
+      return steadily(() => {
         jobs = jobs.filter((one) => one !== job)
         if (entries.length > 1) say(() => t("Some didn't stop. The reason is in their rows."))
         else {
@@ -165,6 +163,8 @@
         }
       })
     }
+    Object.assign(job, { ended: Date.now(), last: looks })
+    steadily(settle)
   }
 
   /** Shows why in the row, and the row. */
@@ -174,17 +174,19 @@
   }
   const reveal = (id: string) => document.querySelector(`li[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' })
 
-  /** Tells how a stop went. The port has to be gone from a look at the ports that is later than the press. One that is still there counts only when the look is later than the end. */
+  /** Tells how a stop went. The port has to be gone from a look at the ports that is later than the press. One that is still there counts only when the look is later than the end, as it is when the row does not run any more. */
   function settle() {
+    if (!open) return forget()
     for (const job of jobs.filter((one) => one.ended)) {
       const { entries, port } = job
       const held = entries.length > 1 ? undefined : [port, ...entries[0].ports].find((p) => now!.taken.includes(p))
-      const [after, count] = held === undefined ? [job.began, job.from] : [job.ended, job.last]
+      const row = flat(now!.entries).find((e) => e.id === entries[0].id)
+      const runs = row?.state === 'Running' || row?.state === 'Stopping'
+      const [after, count] = held !== undefined && runs ? [job.ended, job.last] : [job.began, job.from]
       if (!fresh(now!.at, after, looks - count, Date.now())) continue
       jobs = jobs.filter((one) => one !== job)
-      if (!open) continue
       const back = sum(entries)
-      const names = held === undefined ? [] : [...new Set(holders(all, held).map((e) => e.name))]
+      const names = held === undefined ? [] : [...new Set(holders(all, held).map((e) => called(e, language.now)))]
       say(() => {
         if (held !== undefined) return t('{port} is still in use by {name}', { port: held, name: names.join(', ') || t('another program') })
         if (entries.length > 1) return t('{n} stopped, {size} back', { n: entries.length, size: mem(back) })
@@ -196,6 +198,9 @@
       folding = false
     }
   }
+
+  /** A stop that ended while nobody looked is not news the next time. */
+  const forget = () => void (jobs = jobs.filter((job) => !job.ended))
 
   /** The letters fly to the ticks of the row, and those fly to the number of the memory. All of it takes 1.2 seconds. */
   function leave(entries: Entry[], mine: boolean) {
@@ -223,19 +228,21 @@
 
   async function run(entry: Entry) {
     starts = { ...starts, [entry.id]: false }
+    picked = null // it gets a new id
+    waiting = false
     try {
       await start(entry.id)
-      starts = { ...starts, [entry.id]: true }
-      if (!open) return
-      fill()
-      if (entry.dev && !told()) say(() => t("{name} runs again. Its log won't show in the old terminal.", { name: entry.name }), { long: 7000 })
     } catch (fail) {
-      steadily(() => {
+      return steadily(() => {
         const { [entry.id]: _, ...rest } = starts
         starts = rest
         refuse(entry.id, fail)
       })
     }
+    starts = { ...starts, [entry.id]: true }
+    if (!open) return
+    fill()
+    if (entry.dev && !told()) say(() => t("{name} runs again. Its log won't show in the old terminal.", { name: entry.name }), { long: 7000 })
   }
   /** Was it told once where the log goes? */
   function told() {
@@ -283,9 +290,10 @@
   const toggle = (e: Entry) => (opened = { ...opened, [e.id]: !isOpen(e) })
 
   function keys(e: KeyboardEvent) {
+    if (e.isComposing || e.keyCode === 229) return // of an input method, WebKit does not always say so
     const free = e.target === input || e.target === document.body
     if (e.key === 'Enter') {
-      if (!free || e.repeat || e.isComposing) return
+      if (!free || e.repeat) return
       waiting = false
       if (chosen?.many.length) toggle(chosen)
       else if (target) void halt([target], typed)
@@ -298,7 +306,7 @@
       if (!row) return
       choose(row.id)
       reveal(row.id)
-    } else if (!free && e.key.length === 1 && e.key !== ' ' && !e.metaKey && !e.ctrlKey && !e.altKey) input.focus()
+    } else if (e.target !== input && e.key.length === 1 && e.key !== ' ' && !e.metaKey && !e.ctrlKey && !e.altKey) input.focus()
   }
 
   /** For the buttons in the bar. The field gets the keys back, as the button goes away. */
@@ -325,7 +333,7 @@
     }
     const rows = el.querySelector<HTMLElement>('.list')!
     measure = () => {
-      const parts = [...rows.querySelectorAll('li:not([inert]) > *, p')]
+      const parts = [...rows.querySelectorAll('li:not([inert]) > *, :scope > p')]
       const soon = el.offsetHeight - rows.offsetHeight + Math.min(LIST, parts.reduce((all, part) => all + part.scrollHeight, 10))
       if (soon > sent) send(soon)
       clearTimeout(timer)
@@ -353,6 +361,7 @@
       picked = over = said = null
       opened = {}
       waiting = true
+      forget()
       el.focus()
       void tick().then(measure)
     })
@@ -398,7 +407,7 @@
       </label>
       <div class="value">
         <span class="m">{t(by.length ? 'Held by' : 'Memory in use')}</span>
-        <b bind:this={value}>{by.length ? [...new Set(by.map((e) => e.name))].join(', ') : mem(total.current)}</b>
+        <b bind:this={value}>{by.length ? [...new Set(by.map((e) => called(e, language.now)))].join(', ') : mem(total.current)}</b>
       </div>
     </div>
     <div class="ticks">
@@ -427,7 +436,7 @@
       {#each lines as { e: entry, hit } (entry.id)}
         {#if !q && entry === hidden[0]}
           <li>
-            <button class="more" aria-expanded={more} onclick={() => (more = !more)}>
+            <button class="more" aria-expanded={more} onclick={(e) => e.detail < 2 && (more = !more)}>
               {t('{n} more', { n: hidden.length })}
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d={more ? 'M4 6.5l4 4 4-4' : 'M6.5 4l4 4-4 4'} /></svg>
             </button>
@@ -466,7 +475,7 @@
   <footer bind:this={foot}>
     <span class={{ m: !!chosen || shows === 'old' || !(said || jobs.length) }} role="status">
       {#if target}
-        {target.name}{target.mem === null ? '' : ` · ${mem(target.mem)}`}
+        {called(target, language.now)}{target.mem === null ? '' : ` · ${mem(target.mem)}`}
       {:else if shows === 'old'}
         {t('{n} older than a day', { n: old.length })} · {mem(sum(old))}
       {:else}

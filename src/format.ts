@@ -15,6 +15,9 @@ export function size(bytes: number): [string, 'MB' | 'GB'] {
   return mb < 1000 ? [`${mb}`, 'MB'] : [(bytes / 1e9).toFixed(2), 'GB']
 }
 
+/** Rust sends no name when nobody can say whose it is. */
+export const called = ({ name }: { name: string }, lang: Language) => name || (lang === 'th' ? 'ไม่รู้เจ้าของ' : 'Unknown owner')
+
 export function list(names: string[], lang: Language): string {
   const last = lang === 'th' ? ' กับ ' : ' and '
   return names.length < 2 ? names.join() : names.slice(0, -1).join(', ') + last + names.at(-1)

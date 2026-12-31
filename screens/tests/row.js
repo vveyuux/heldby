@@ -254,7 +254,7 @@ const others = [
   entry(3008, 'radio', { fail: fail('came_back', { detail: long }), keeper: long }),
   entry(3009, 'wiki', { fail: fail('moved', { detail: '5174' }) }),
 ]
-const locks = ['docker', 'group', 'system', 'airplay', 'other_user', 'wsl', 'windows'].map((locked, i) => entry(5000 + i, `locked-${i}`, { locked }))
+const locks = ['docker', 'group', 'system', 'airplay', 'other_user', 'wsl', 'windows'].map((locked, i) => (locked === 'other_user' ? { ...R.nobody(5000 + i), kind: 'App' } : entry(5000 + i, `locked-${i}`, { locked })))
 for (const [name, rows] of Object.entries({ warnings: states, states: others, locked: locks })) {
   await put(rows)
   box.scrollTop = 0

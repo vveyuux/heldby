@@ -4,7 +4,7 @@
   import Cartridge from './Cartridge.svelte'
   import { colours } from './colours.svelte.ts'
   import { pieces } from './find.ts'
-  import { age, list, shade, size } from './format.ts'
+  import { age, called, list, shade, size } from './format.ts'
   import { language, t } from './i18n.svelte.ts'
   import { isPort } from './pick.ts'
   import { moved, ok } from './steady.ts'
@@ -38,13 +38,15 @@
   let { entry, all, art, selected = false, hit = true, q = '', open, onpick, ontoggle, onyes, onkeeper, oncancel, oncopy }: Props = $props()
 
   const port = $derived(`${entry.ports[0]}`)
-  const label = $derived(`${port} ${entry.name}`)
+  const name = $derived(called(entry, language.now))
+  const label = $derived(`${port} ${name}`)
   const running = $derived(entry.state === 'Running')
   const waits = $derived(entry.state === 'Starting' || entry.state === 'Stopping')
   const when = $derived.by(() => {
     if (entry.many.length) return '' // each of them has its own
     if (entry.state === 'Starting') return t('starting')
     if (entry.state === 'Stopping') return t('stopping')
+    if (running && !entry.started) return '' // nobody can say
     return running ? age(Date.now() / 1000 - entry.started, language.now) : t('stopped')
   })
   // A stop is on its way: what the row said before is over.
@@ -113,7 +115,7 @@
 >
   <div class="all">
     <div class="line">
-      <button class={{ pick: true, folds: open !== undefined }} aria-current={selected} aria-expanded={open} bind:this={pick} onclick={(e) => e.detail < 2 && onpick()}>
+      <button class={{ pick: true, folds: open !== undefined }} aria-current={selected} aria-expanded={open} bind:this={pick} onclick={(e) => ok(entry.id, e.detail, performance.now()) && onpick()}>
         <b>
           {#if isPort(q) && port.startsWith(q)}<mark>{q}</mark>{port.slice(q.length)}{:else}{port}{/if}
           {#if entry.ports.length > 1 && !entry.many.length}<small class="m">+{entry.ports.length - 1}</small>{/if}
@@ -121,7 +123,7 @@
         <span class="name">
           <Cartridge {art} dim={entry.state === 'Stopped'} />
           <span>
-            {#each pieces(entry.name, isPort(q) ? '' : q) as { part, hit }, i (i)}{#if hit}<mark>{part}</mark>{:else}{part}{/if}{/each}
+            {#each pieces(name, isPort(q) ? '' : q) as { part, hit }, i (i)}{#if hit}<mark>{part}</mark>{:else}{part}{/if}{/each}
           </span>
           {#if entry.many.length}<small class="m">×{entry.many.length}</small>{/if}
         </span>

@@ -1,5 +1,5 @@
 import type { Entry, Fail } from './api.ts'
-import { list } from './format.ts'
+import { called, list } from './format.ts'
 import type { Language } from './i18n.svelte.ts'
 
 /** What each code from Rust means: what happened, and what to do now. What the system said itself goes on a line of its own. */
@@ -159,7 +159,10 @@ export function others({ ports, also }: Fail, entry: Entry, all: Entry[], lang: 
   for (const port of ports) {
     const holders = rows.filter((e) => e.ports.includes(port))
     if (!holders.length) found.set('port', [...(found.get('port') ?? []), port])
-    for (const { id, name } of holders) if (id !== entry.id) found.set(name, [...(found.get(name) ?? []), port])
+    for (const one of holders) {
+      const name = called(one, lang)
+      if (one.id !== entry.id) found.set(name, [...(found.get(name) ?? []), port])
+    }
   }
   for (const name of also) {
     const said = name !== 'extensions' ? name : lang === 'th' ? 'extension ทั้งหมด' : 'all extensions'

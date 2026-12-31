@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { age, hue, hues, list, shade, size } from './format.ts'
+import { age, called, hue, hues, list, shade, size } from './format.ts'
 import { others, reasons, why, words } from './why.ts'
 import { th } from './th.ts'
 
@@ -9,6 +9,10 @@ test('a time has one unit, in both languages', () => {
   assert.deepEqual(said('en'), ['now', '18m', '3h', '1 day', '2 days'])
   assert.deepEqual(said('th'), ['เมื่อกี้', '18 นาที', '3 ชม.', '1 วัน', '2 วัน'])
   assert.equal(age(-3, 'en'), 'now') // the clock was set back
+})
+
+test('only a row without a name has no known owner', () => {
+  assert.deepEqual([called({ name: '' }, 'en'), called({ name: '' }, 'th'), called({ name: 'svchost' }, 'th')], ['Unknown owner', 'ไม่รู้เจ้าของ', 'svchost'])
 })
 
 test('memory never says 1000 MB, and never 0 for a program that runs', () => {
@@ -92,6 +96,8 @@ test('a warning names who else goes, once, and never the row itself', () => {
   assert.deepEqual(said({ ports: [9001] }), ['two 9001'])
   assert.deepEqual(said({ ports: [3000] }), [])
   assert.deepEqual(said({ ports: [7777] }), ['port 7777'])
+  all.push(row({ id: 'port:22', name: '', ports: [22] }))
+  assert.deepEqual([said({ ports: [22] }), said({ ports: [22] }, 'th')], [['Unknown owner 22'], ['ไม่รู้เจ้าของ 22']])
   assert.deepEqual(said({ also: ['extensions'] }), ['all extensions'])
   assert.deepEqual(said({ also: ['extensions'] }, 'th'), ['extension ทั้งหมด'])
 })
