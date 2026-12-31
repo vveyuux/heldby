@@ -43,6 +43,8 @@
   const PAGE = 8
   let words = $state('')
   const found = $derived(search(all, rows, words))
+  /** The words as they are lit, a Thai verb as a word of its own. */
+  const lit = $derived(spaced(made, words))
   /** The one that Enter does, -1 for none. */
   let at = $state(sure(made, rows, ''))
 
@@ -155,7 +157,7 @@
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
             {/if}
           </span>
-          <span class="label">{#each pieces(way.label, spaced(made, words)) as { part, hit }, n (n)}{#if hit}<mark>{part}</mark>{:else}{part}{/if}{/each}</span>
+          <span class="label">{#each pieces(way.label, lit) as { part, hit }, n (n)}{#if hit}<mark>{part}</mark>{:else}{part}{/if}{/each}</span>
           <small>{way.kind}</small>
         </div>
       {:else}

@@ -217,3 +217,19 @@ test('Thai is typed without spaces too', () => {
   goes(gold, gold[0].id, 'ปิดทอง')
   stops(gold, gold[0].id, 'หยุดปิดทอง', 'หยุด ปิดทอง')
 })
+
+test('other words for "stop all" never mean one program either', () => {
+  const rows = [other(5000, 'allure', 'reports'), other(6000, 'หมดอายุ', 'mine'), other(3000, 'x', 'other')]
+  nothing(rows, 'หยุด all', 'หยุดall', 'ปิด all', 'ปิดall', 'หยุดทั้งหมด', 'ปิดทั้งหมด', 'หยุด ทั้งหมด', 'ปิด ทั้งหมด')
+  for (const q of ['หยุดทั้งหมด shop', 'ปิดทั้งหมด shop', 'หยุด all shop']) both([web, api], q, (act) => assert.deepEqual(act, { do: 'stopAll', id: web.group }, q))
+})
+
+test('after a verb without a space only a whole name or port stops', () => {
+  const gold = [other(4000, 'ทองคำ', 'mine')] // ปิดทอง is gone
+  nothing(gold, 'ปิดทอง', 'หยุดทอง', 'ปิดทองค')
+  stops(gold, gold[0].id, 'ปิดทองคำ', 'ปิด ทอง', 'หยุดmine', 'หยุด4000')
+  const rows = [row(3000, 'เว็บ'), api]
+  stops(rows, rows[0].id, 'ปิดเว็บ')
+  for (const text of [en, thai]) assert.equal(first(rows, 'ปิดเว็', text).do, 'stop')
+  nothing(rows, 'ปิดเว็', 'หยุดทั้งsho')
+})

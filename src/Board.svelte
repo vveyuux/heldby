@@ -260,7 +260,7 @@
     await onShow((what) => {
       if (what === 'settings') {
         if (finding) then = () => (setting = true)
-        else setting ||= !renaming && !looking
+        else setting ||= free()
         finding = false
       }
       if (what !== 'quit') return
@@ -299,7 +299,7 @@
       </button>
       <!-- What this opens is not there yet. -->
       <button class="m" disabled aria-label={t('Version {version}', { version })}>{version}</button>
-      <button class="ic" aria-label={t('Settings')} onclick={() => (setting = true)}>
+      <button class="ic" aria-label={t('Settings')} onclick={() => free() && (setting = true)}>
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5h6M12.5 5h1M2.5 11h1M7.5 11h6" /><circle cx="10.5" cy="5" r="1.9" /><circle cx="5.5" cy="11" r="1.9" /></svg>
       </button>
     </header>

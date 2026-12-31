@@ -86,24 +86,27 @@ export function ways(entries: Entry[], text: (key: Text, values?: Record<string,
 }
 
 /** Other words for a command. */
-const ALSO: Partial<Record<Do, string>> = { stop: 'ปิด kill', stopAll: 'kill all ปิดทั้ง ปิด ทั้ง', start: 'เปิดใหม่', open: 'browser เบราว์เซอร์ บราวเซอร์' }
+const ALSO: Partial<Record<Do, string>> = { stop: 'ปิด kill', stopAll: 'kill all ปิดทั้ง ปิด ทั้ง หยุดทั้งหมด ปิดทั้งหมด', start: 'เปิดใหม่', open: 'browser เบราว์เซอร์ บราวเซอร์' }
 
 /** What has to be typed, in whole words, before a command that changes something is chosen. */
 const WHOLE = {
   stop: [['stop'], ['หยุด'], ['ปิด'], ['kill']],
-  stopAll: [['stop', 'all'], ['หยุดทั้ง'], ['หยุด', 'ทั้ง'], ['kill', 'all'], ['ปิดทั้ง'], ['ปิด', 'ทั้ง']],
+  stopAll: [
+    ...['stop', 'kill', 'หยุด', 'ปิด'].map((verb) => [verb, 'all']),
+    ...['หยุด', 'ปิด'].flatMap((verb) => [[`${verb}ทั้ง`], [verb, 'ทั้ง'], [`${verb}ทั้งหมด`], [verb, 'ทั้งหมด']]),
+  ],
   start: [['start'], ['เปิดใหม่'], ['เปิด', 'ใหม่']],
 }
 const split = (q: string) => q.toLowerCase().split(/\s+/).filter(Boolean)
 const asked = (what: keyof typeof WHOLE, words: string[]) => WHOLE[what].some((all) => all.every((word) => words.includes(word)))
 
-const THAI_VERBS = ['หยุดทั้ง', 'ปิดทั้ง', 'เปิดใหม่', 'หยุด', 'ปิด', 'เปิด']
+const THAI_VERBS = ['หยุดทั้งหมด', 'ปิดทั้งหมด', 'หยุดทั้ง', 'ปิดทั้ง', 'เปิดใหม่', 'หยุด', 'ปิด', 'เปิด']
 
 /** Thai is typed without spaces. A word that fits nothing and begins with a verb is the verb and the rest. */
 export const spaced = (all: Way[], q: string) =>
   split(q)
     .map((word) => {
-      const verb = THAI_VERBS.find((verb) => word !== verb && word.startsWith(verb))
+      const verb = THAI_VERBS.includes(word) ? undefined : THAI_VERBS.find((verb) => word.startsWith(verb))
       return verb && !find(all, word).length ? `${verb} ${word.slice(verb.length)}` : word
     })
     .join(' ')
@@ -142,12 +145,16 @@ const asRows = (entries: Entry[]): Entry[] =>
     many: [],
   }))
 
+/** Is this all of its name, of that of its project, or of the folder of that? */
+const isName = ({ name, project, group }: Entry, typed: string) => [name, project, group.split(/[\\/:]/).at(-1)!].some((one) => one.toLowerCase() === typed)
+
 /** Which way Enter does without a choice by hand: the first one, or -1 for none. A stop only when there is no doubt. */
 export function sure(found: Way[], entries: Entry[], q: string): number {
   if (!found.length) return -1
   const { do: what, id } = found[0].act
   if (what !== 'stop' && what !== 'stopAll' && what !== 'start') return 0
-  const words = split(spaced(found, q))
+  const question = spaced(found, q)
+  const words = split(question)
   // "stop all" with no "Stop all" to be found is not a stop of one program that begins with "all".
   if (!asked(what, words) || (what === 'stop' && asked('stopAll', words))) return -1
   if (what === 'start') return 0
@@ -156,8 +163,10 @@ export function sure(found: Way[], entries: Entry[], q: string): number {
   const rest = words.filter((word) => !isPort(word) && !verbs.includes(word))
   if (!numbers.length) {
     // The rule of the small screen, among all there is, also what cannot be stopped now.
-    const only = pick(what === 'stop' ? flat(entries) : asRows(entries), null, rest.join(' ')).pick
-    return only === id ? 0 : -1
+    const all = what === 'stop' ? flat(entries) : asRows(entries)
+    if (pick(all, null, rest.join(' ')).pick !== id) return -1
+    // A verb that had no space after it may be the start of a name that is gone, so only a whole name counts then.
+    return question === split(q).join(' ') || isName(all.find((e) => e.id === id)!, rest.join(' ')) ? 0 : -1
   }
   const row = flat(entries).find((e) => e.id === id)
   const exact = numbers.every((n) => {
