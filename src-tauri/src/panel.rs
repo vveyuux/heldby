@@ -1,7 +1,7 @@
 use crate::scan;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{mpsc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -13,7 +13,6 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 /// Autostart adds this: start in the tray and open nothing.
 pub const HIDDEN: &str = "--hidden";
-const TRAY: &str = "heldby";
 const KEYS: &str = "Ctrl+Alt+P";
 const GAP: f64 = 8.0;
 
@@ -23,6 +22,8 @@ static LEFT: Mutex<Option<Instant>> = Mutex::new(None);
 static READY: AtomicBool = AtomicBool::new(false);
 /// The start opens the small screen as soon as the page is ready.
 static WAITING: AtomicBool = AtomicBool::new(false);
+/// `focus_after_answer` runs.
+static WATCHING: AtomicBool = AtomicBool::new(false);
 
 #[cfg(target_os = "macos")]
 mod mac {
@@ -56,10 +57,13 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
     }
     let handle = app.clone();
     popover.on_window_event(move |event| match event {
-        // shortcut: after the system's permission window closes, the small screen stays until a click in it or on the icon, take the focus back when it is in the way
-        WindowEvent::Focused(false) if seen(&handle, "popover") && !asking() => {
-            hide(&handle);
-            *LEFT.lock().unwrap() = Some(Instant::now());
+        WindowEvent::Focused(false) if seen(&handle, "popover") => {
+            if asking() {
+                focus_after_answer(&handle);
+            } else {
+                hide(&handle);
+                *LEFT.lock().unwrap() = Some(Instant::now());
+            }
         }
         WindowEvent::CloseRequested { api, .. } => {
             api.prevent_close();
@@ -89,10 +93,8 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         })
         .inspect_err(|e| eprintln!("{KEYS}: {e}"));
 
-    let icon = tray(app)
-        .inspect_err(|e| eprintln!("tray: {e}"))
-        .is_ok_and(|()| shown_by_desktop());
-    if !std::env::args().any(|a| a == HIDDEN) && (first(app) || !icon) {
+    let icon = tray(app).inspect_err(|e| eprintln!("tray: {e}")).is_ok();
+    if !std::env::args().any(|a| a == HIDDEN) && (first(app) || !icon || !shown_by_desktop()) {
         WAITING.store(true, Ordering::Relaxed);
         // Windows can run the page while it still makes the windows, before this line.
         if READY.load(Ordering::Relaxed) {
@@ -113,7 +115,7 @@ pub fn ready(app: &AppHandle) {
 fn tray(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-    TrayIconBuilder::with_id(TRAY)
+    TrayIconBuilder::with_id("heldby")
         // Grey, to be seen on a light and on a dark taskbar; macOS picks its own colour.
         .icon_templated(tauri::include_image!("icons/tray.png"))
         .tooltip("HeldBy")
@@ -125,6 +127,13 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
+            // Control and a click opens the menu.
+            #[cfg(target_os = "macos")]
+            if objc2_app_kit::NSEvent::modifierFlags_class()
+                .contains(objc2_app_kit::NSEventModifierFlags::Control)
+            {
+                return;
+            }
             // Linux only tells when the button goes up.
             let press = if cfg!(target_os = "linux") {
                 MouseButtonState::Up
@@ -204,14 +213,20 @@ fn reveal(app: &AppHandle, anchor: Option<Rect>) -> tauri::Result<()> {
         .unwrap_or_default()
         .as_millis() as u64;
     let popover = window(app, "popover")?;
-    let webview: &Webview = popover.as_ref();
     if let Some(spot) = spot(app, &popover, anchor)? {
         popover.set_position(spot)?;
     }
+    focus(&popover)?;
+    app.emit_to("popover", "shown", began)
+}
+
+/// Shows the small screen and gives its page the keys.
+fn focus(popover: &WebviewWindow) -> tauri::Result<()> {
+    let webview: &Webview = popover.as_ref();
     #[cfg(target_os = "macos")]
     {
         use tauri_nspanel::ManagerExt;
-        let panel = app
+        let panel = popover
             .get_webview_panel("popover")
             .map_err(|_| tauri::Error::WindowNotFound)?;
         // Not `show_and_make_key`: it gives the keys to the view around the page, which drops them.
@@ -225,11 +240,41 @@ fn reveal(app: &AppHandle, anchor: Option<Rect>) -> tauri::Result<()> {
         popover.set_focus()?;
         webview.set_focus()?;
     }
-    app.emit_to("popover", "shown", began)
+    Ok(())
 }
 
+/// The permission window took the focus and does not give it back: without it Esc and a click outside do nothing.
+fn focus_after_answer(app: &AppHandle) {
+    if WATCHING.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || loop {
+        std::thread::sleep(Duration::from_millis(200));
+        let (send, receive) = mpsc::channel();
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            let open = seen(&handle, "popover");
+            let wait = open && asking();
+            if !wait {
+                WATCHING.store(false, Ordering::Relaxed);
+                if open {
+                    let _ = window(&handle, "popover").and_then(|w| focus(&w));
+                }
+            }
+            let _ = send.send(wait);
+        });
+        if receive.recv() != Ok(true) {
+            return;
+        }
+    });
+}
+
+/// Tells the page with `hidden`: losing the focus alone does not mean it closed.
 pub fn hide(app: &AppHandle) {
-    let _ = window(app, "popover").and_then(|w| w.hide());
+    let _ = window(app, "popover")
+        .and_then(|w| w.hide())
+        .and_then(|()| app.emit_to("popover", "hidden", ()));
 }
 
 /// Opens the big window. Only then is HeldBy in the Dock.
@@ -284,21 +329,11 @@ fn spot(
     };
     let screen = app.monitor_from_point(mouse.0, mouse.1)?.unwrap_or(main);
     let scale = screen.scale_factor();
-    let (from, whole) = (
-        screen.position().to_logical::<f64>(scale),
-        screen.size().to_logical::<f64>(scale),
-    );
-    let icon = anchor
-        .or_else(|| app.tray_by_id(TRAY)?.rect().ok()?)
-        .map(|r| LogicalRect {
-            position: r.position.to_logical::<f64>(scale),
-            size: r.size.to_logical::<f64>(scale),
-        })
-        // The keys were pressed on a screen without the icon.
-        .filter(|r| {
-            (from.x..from.x + whole.width).contains(&r.position.x)
-                && (from.y..from.y + whole.height).contains(&r.position.y)
-        });
+    // It comes from a click, so the mouse is on the screen of the icon.
+    let icon = anchor.map(|r| LogicalRect {
+        position: r.position.to_logical(scale),
+        size: r.size.to_logical(scale),
+    });
     let area = screen.work_area();
     let at = place(
         icon,

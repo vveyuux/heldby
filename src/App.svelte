@@ -3,30 +3,28 @@
   import { getCurrentWindow } from '@tauri-apps/api/window'
 
   const current = getCurrentWindow()
-  let input = $state<HTMLInputElement>()
   let typed = $state('')
   let before = $state<string[]>([])
 
   async function ready(el: HTMLInputElement) {
     el.focus()
     await current.listen('shown', () => el.focus())
+    // Not on `shown`: it can come after the first digits, and clearing then would lose them.
+    await current.listen('hidden', () => {
+      if (typed) before.push(typed)
+      typed = ''
+      el.focus()
+    })
     invoke('ready')
-  }
-
-  // Cleared when it closes: `shown` can come after the first digits, and clearing then would lose them.
-  function closed() {
-    if (typed) before.push(typed)
-    typed = ''
-    input?.focus()
   }
 </script>
 
-<svelte:window onblur={closed} onkeydown={(e) => e.key === 'Escape' && invoke('hide')} />
+<svelte:window onkeydown={(e) => e.key === 'Escape' && invoke('hide')} />
 
 {#if current.label === 'popover'}
   <label>
     Port
-    <input bind:this={input} bind:value={typed} {@attach (el) => void ready(el)} inputmode="numeric" autocomplete="off" />
+    <input bind:value={typed} {@attach (el) => void ready(el)} inputmode="numeric" autocomplete="off" />
     <output>Typed: {typed}</output>
     <output>Before: {before.join(', ')}</output>
   </label>

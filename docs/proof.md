@@ -15,7 +15,8 @@ Seen on macOS, by starting the built app and reading its windows:
 Seen on macOS, in a build with extra logging:
 
 - The small screen gets the keyboard while the other app stays in front. In one run the page had the focus 5 ms after opening began, with the cursor already in the field.
-- It stays open when a system alert takes the focus. After the alert closes it does not get the focus back by itself.
+- A system alert takes the focus: the small screen stays open and keeps what is in the field. When the alert closes, the page has the focus again within 0.1 seconds. Losing the focus after that closes it as usual.
+- Hidden while the alert is up, it stays hidden after the alert.
 
 Found on the way: `show_and_make_key` of `tauri-nspanel` gives the keys to the view around the page, which drops them. HeldBy gives them to the page itself.
 
@@ -27,6 +28,7 @@ Start with the app not running. Typed digits show under the field, and after clo
 | --- | --- | --- | --- | --- |
 | Click the icon and type `3000` at once, 10 times: "Before" shows `3000` ten times | not tried yet | not tried yet | not tried yet | not tried yet |
 | Click the icon again: it closes and does not come back | not tried yet | not tried yet | not tried yet | not tried yet |
+| Hold the button on the icon longer than 200 ms: it closes and does not come back | acts on press | acts on press | not tried yet | not tried yet |
 | Esc closes it | not tried yet | not tried yet | not tried yet | not tried yet |
 | A click outside closes it | not tried yet | not tried yet | not tried yet | not tried yet |
 | It opens over another app in full screen | not tried yet | not tried yet | not tried yet | not tried yet |
