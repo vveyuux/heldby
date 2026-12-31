@@ -118,7 +118,8 @@ export async function ticks(icon: Icon, g: Grid): Promise<Tick[]> {
 
 /** The first letter of a name, cut the same way. */
 export async function letterTicks(letter: string, g: Grid): Promise<Tick[]> {
-  const font = `500 ${ROUGH / 2}px 'Geist Variable', Anuphan, sans-serif`
+  // Alone and without its loop, as in Anuphan, a Thai ร reads as an S. The systems have a font with loops.
+  const font = `500 ${ROUGH / 2}px 'Geist Variable', Tahoma, Thonburi, 'Noto Sans Thai Looped', Anuphan, sans-serif`
   await document.fonts.load(font, letter).catch(() => {})
   return cut((to) => {
     to.font = font
