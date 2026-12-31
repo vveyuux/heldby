@@ -19,6 +19,10 @@ export function changed() {
   return before !== version
 }
 
+/** The opening screen comes until somebody pressed its button. */
+export const met = () => !!kept(undefined, 'met')
+export const meet = () => void kept('yes', 'met')
+
 export function read() {
   versions.unread = false
   kept(version)

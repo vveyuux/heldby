@@ -1018,6 +1018,7 @@ mod tests {
             raws: vec![],
             ports: held.map(|(p, on)| (p.pid, on.to_vec())).collect(),
             taken: BTreeSet::new(),
+            names: HashMap::new(),
             procs: procs.into_iter().map(|(p, _)| (p.pid, p)).collect(),
             cut: HashSet::new(),
             mine: HashMap::new(),

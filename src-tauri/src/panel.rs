@@ -107,6 +107,65 @@ mod full_screen {
     }
 }
 
+/// A window that grows, from a double click on its top or from Zoom in the menu.
+#[cfg(target_os = "macos")]
+mod grow {
+    use objc2::ffi::class_addMethod;
+    use objc2::runtime::{AnyClass, AnyObject, Bool, Imp, Sel};
+    use objc2::{class, msg_send, sel};
+    use objc2_foundation::{ns_string, NSRect};
+    use std::mem::transmute;
+
+    type SetFrame = extern "C-unwind" fn(*mut AnyObject, Sel, NSRect, Bool, Bool);
+
+    /// AppKit holds up the main thread until the window has its new size, and the page keeps the old one until then.
+    /// The animator does not, so the page grows with the window.
+    extern "C-unwind" fn set_frame(
+        this: *mut AnyObject,
+        name: Sel,
+        to: NSRect,
+        display: Bool,
+        animate: Bool,
+    ) {
+        // SAFETY: AppKit calls this on the main thread with a window, and the method of NSWindow has this shape
+        unsafe {
+            if !animate.as_bool() {
+                let own = class!(NSWindow)
+                    .instance_method(name)
+                    .unwrap()
+                    .implementation();
+                return transmute::<Imp, SetFrame>(own)(this, name, to, display, animate);
+            }
+            let context = class!(NSAnimationContext);
+            let _: () = msg_send![context, beginGrouping];
+            let now: *mut AnyObject = msg_send![context, currentContext];
+            let curve: *mut AnyObject = msg_send![class!(CAMediaTimingFunction), functionWithName: ns_string!("easeInEaseOut")];
+            let _: () = msg_send![now, setDuration: 0.35f64];
+            let _: () = msg_send![now, setTimingFunction: curve];
+            let animator: *mut AnyObject = msg_send![this, animator];
+            let _: () = msg_send![animator, setFrame: to, display: display];
+            let _: () = msg_send![context, endGrouping];
+        }
+    }
+
+    pub fn with_page(window: &tauri::WebviewWindow) -> tauri::Result<()> {
+        let it: *mut AnyObject = window.ns_window()?.cast();
+        // SAFETY: it is a window, on the main thread, and `set_frame` has the shape of the method that it takes the place of
+        unsafe {
+            let class: &AnyClass = msg_send![it, class];
+            let types = c"v@:{CGRect={CGPoint=dd}{CGSize=dd}}BB";
+            let imp = transmute::<SetFrame, Imp>(set_frame);
+            class_addMethod(
+                class as *const _ as *mut _,
+                sel!(setFrame:display:animate:),
+                imp,
+                types.as_ptr().cast(),
+            );
+        }
+        Ok(())
+    }
+}
+
 /// Someone who starts HeldBy sees the small screen. Only the start with the computer opens nothing.
 struct Start {
     /// The small screen still has to open.
@@ -163,6 +222,8 @@ pub fn init(app: &AppHandle, store: &mut Store) -> tauri::Result<()> {
         _ => {}
     });
     let board = window(app, "board")?;
+    #[cfg(target_os = "macos")]
+    grow::with_page(&board)?;
     board.clone().on_window_event(move |event| match event {
         WindowEvent::CloseRequested { api, .. } => {
             api.prevent_close();

@@ -34,6 +34,17 @@
   const stops = $derived(!!entry && (stoppable(entry) || stopping))
   /** For the two beside Stop: they are other buttons when they slide. */
   const beside = $derived(`${entry?.id}:${stops}`)
+  /** Its other ports come first, as a long folder is cut off. */
+  const about = $derived(
+    !entry
+      ? ''
+      : [
+          entry.ports.length > 1 && !entry.many.length && t('Also on {ports}', { ports: entry.ports.slice(1).join(', ') }),
+          entry.dir || (entry.id.startsWith('docker:') && t('Docker container')),
+        ]
+          .filter(Boolean)
+          .join(' · '),
+  )
   const link = $derived(`http://localhost:${port}`)
   const facts = $derived.by((): [string, string][] => {
     if (!entry) return []
@@ -121,7 +132,7 @@
           <button class="gh" data-id="start:{entry.id}" {...press(`start:${entry.id}`, () => onstart(entry))}>{t('Start again')}</button>
         {/if}
       </div>
-      <p class={{ news }}>{news || entry.dir || (entry.id.startsWith('docker:') ? t('Docker container') : '')}</p>
+      <p class={{ news }}>{news || about}</p>
       <dl style:grid-template-columns={facts.length === 3 ? 'minmax(max-content, 1fr) minmax(max-content, 1fr) minmax(0, 1.9fr)' : null}>
         {#each facts as [name, value] (name)}
           <div>

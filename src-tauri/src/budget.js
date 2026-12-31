@@ -1,5 +1,6 @@
 // For scripts/budget.mjs, see budget.rs: runs in both screens of the build that it measures.
 {
+  localStorage.setItem('met', 'yes') // no opening screen
   const { invoke, metadata, transformCallback } = __TAURI_INTERNALS__
   const { label } = metadata.currentWebview
   const say = (...words) => invoke('plugin:event|emit', { event: 'budget', payload: words.join(' ') })

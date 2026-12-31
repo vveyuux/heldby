@@ -213,7 +213,7 @@ async function short() {
   tell('CPU, big window in use', await cpu(), '%', Infinity, 2)
   tell('Memory, big window open', await memory(), 'MB')
   ask('away')
-  await rest()
+  await wait(8000) // it goes on moving for a moment, see src/awake.ts
   // a whole minute, as that is how often it reads everything then
   tell('CPU, big window without the focus', await cpu(60), '%', 1.5, 2)
 }

@@ -41,6 +41,16 @@
     return { ...(await said), copied: await written }
   }
 
+  /** Where a text is cut off, resting the pointer on it shows all of it. */
+  function whole(e: PointerEvent) {
+    for (let at = e.target as HTMLElement | null, i = 0; at instanceof HTMLElement && i < 2; at = at.parentElement, i++) {
+      const { textOverflow, webkitLineClamp } = getComputedStyle(at)
+      if (textOverflow !== 'ellipsis' && !(+webkitLineClamp > 0)) continue
+      if (at.scrollWidth > at.clientWidth || at.scrollHeight > at.clientHeight) at.title = at.innerText.replace(/\s+/g, ' ').trim()
+      else at.removeAttribute('title')
+    }
+  }
+
   /** WebKit gives no focus to a button that is clicked, nor to a choice, and then no key gets there. */
   function hold(e: MouseEvent) {
     document.documentElement.dataset.hand = ''
@@ -54,7 +64,7 @@
 </script>
 
 <!-- Only the keyboard needs a ring, see app.css. -->
-<svelte:window onmousedown={hold} onkeydowncapture={() => delete document.documentElement.dataset.hand} />
+<svelte:window onpointerover={whole} onmousedown={hold} onkeydowncapture={() => delete document.documentElement.dataset.hand} />
 
 {#if screen === 'popover'}
   <Popover bind:this={shown} {now} {fail} {copy} />

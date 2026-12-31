@@ -11,12 +11,13 @@
   import Detail from './Detail.svelte'
   import { art } from './faces.svelte.ts'
   import { flow, layout, ROW, type Over } from './flow.ts'
-  import { hue, shade, size, sum, weight } from './format.ts'
+  import { called, hue, shade, size, sum, weight } from './format.ts'
   import Help from './Help.svelte'
   import { language, t } from './i18n.svelte.ts'
   import { isDark, look } from './look.svelte.ts'
-  import { changed, versions } from './news.svelte.ts'
+  import { changed, meet, met, versions } from './news.svelte.ts'
   import Older from './Older.svelte'
+  import Opening from './Opening.svelte'
   import Palette from './Palette.svelte'
   import { flat, fresh, stoppable, tucked } from './pick.ts'
   import Rename from './Rename.svelte'
@@ -45,10 +46,31 @@
   /** Folded rows that are open. */
   let opened = $state.raw<Record<string, boolean>>({})
   let over = $state.raw<Over>(null)
+  /** What the pointer went to last. It counts once the pointer rests there, so nothing blinks on the way over the rows. */
+  let aimed: Over = null
+  let rest = 0
+  function aim(next: Over, again = false) {
+    if (!again && next?.group === aimed?.group && next?.id === aimed?.id) return
+    aimed = next
+    clearTimeout(rest)
+    rest = setTimeout(() => (over = aimed), 90)
+  }
   let renaming = $state.raw<Entry | null>(null)
   /** The window that lies over this one, besides Rename and the list of Cmd+K. */
   let pane = $state<Pane | null>(null)
   let asking = $state(false)
+  /** The opening screen, once on every computer. The ticks fall while all else comes in behind them. */
+  let opening = $state<'' | 'on' | 'leaving'>(met() ? '' : 'on')
+  const lives = $derived(desk.open && opening !== 'on')
+  function enter() {
+    if (opening !== 'on') return
+    meet()
+    pour()
+    opening = 'leaving'
+    setTimeout(() => (opening = ''), 480)
+    document.documentElement.dataset.hand = '' // no ring around the whole map
+    void tick().then(() => box?.focus({ preventScroll: true }))
+  }
   let finding = $state(false)
   /** The windows that are there, and Cmd+K offers them. */
   const panes: Partial<Record<Pane, () => void>> = $derived({
@@ -72,6 +94,12 @@
     const port = kept.ports[0]
     if (now?.taken.includes(port)) return t('{port} just changed. Choose it again.', { port })
     return [kept, ...kept.many].some((e) => e.state !== 'Running') ? '' : t('{port} closed by itself', { port })
+  })
+  /** Those that hold a port now, for the opening screen. Longer names would be too small in ticks, and Thai marks need more rows. */
+  const holding = $derived.by(() => {
+    const names = new Map(flat(main).filter((e) => e.state !== 'Stopped').map((e) => [called(e, language.now).toLocaleUpperCase(), shade(e, all, colours())]))
+    const some = [...names].filter(([text]) => /^[ -~]{1,12}$/.test(text)).slice(0, 8).map(([text, color]) => ({ text, color }))
+    return some.length ? some : ['NODE', 'DOCKER', 'PYTHON'].map((text, i) => ({ text, color: `var(--p${i})` }))
   })
   const old = $derived(flat(main).filter((e) => e.old && stoppable(e)))
   const says = $derived(desk.said && desk.clock - desk.said.at >= 3000 ? '' : desk.says)
@@ -108,6 +136,8 @@
   const total = Tween.of(() => projects.reduce((all, { mem }) => all + mem, 0), { duration: () => (prefersReducedMotion.current || !desk.open || !document.hasFocus() ? 0 : 600) })
 
   let box = $state<HTMLElement>()
+  let list: HTMLElement
+  let slide: HTMLElement
   let map = $state.raw<ReturnType<typeof flow> | null>(null)
   let height = $state(0)
   /** What stands beside the bands: a row by its id, a project by its group. */
@@ -267,11 +297,13 @@
     })
     await onHidden(() => {
       desk.open = asking = finding = false
-      desk.said = renaming = pane = over = null
+      desk.said = renaming = pane = over = aimed = null
+      clearTimeout(rest)
       then = undefined
       desk.forget()
     })
     await onShow((what) => {
+      enter()
       if (what !== 'quit') {
         if (finding) then = () => (pane = what)
         else if (free()) pane = what
@@ -283,7 +315,7 @@
       finding = false
       then = () => ask(true)
     })
-    if (changed()) await openBoard()
+    if (changed() || opening) await openBoard()
   }
   void listen().catch(quiet).then(ready).catch(quiet)
 
@@ -296,15 +328,15 @@
     finding = !finding && free()
   }
   /** No other dialog or question, and none on its way. */
-  const free = () => !renaming && !pane && !asking && !then
+  const free = () => opening !== 'on' && !renaming && !pane && !asking && !then
 </script>
 
 <!-- Not every system says when it opens this window. -->
 <svelte:document onvisibilitychange={() => document.hidden || (desk.open = true)} />
-<svelte:window onkeydown={(e) => (e.key === 'Escape' && !renaming && !pane && asking ? ask(false) : hotkey(e))} />
+<svelte:window onkeydown={(e) => (e.key === 'Escape' && !renaming && !pane && asking ? ask(false) : e.key === 'Escape' ? enter() : hotkey(e))} />
 
 <div class="window">
-  <main class="shell">
+  <main class={{ shell: true, waits: opening === 'on' }} inert={opening === 'on'}>
     <header class={{ lights: /Mac/.test(navigator.userAgent) }} data-tauri-drag-region="deep">
       <h1>{t('Ports')}</h1>
       <span class="chip">{t('{n} in use', { n: flat(main).filter((e) => e.state !== 'Stopped').length })}</span>
@@ -339,70 +371,75 @@
     <section
       class="card map"
       onpointermove={(e) => {
-        const next = point(e)
-        if (next?.group !== over?.group || next?.id !== over?.id) over = next
+        // Between two rows it is still on the last one.
+        aim(point(e) ?? (e.clientX > list.getBoundingClientRect().left ? aimed : null))
       }}
-      onpointerleave={() => (over = null)}
+      onpointerleave={() => aim(null)}
       onclick={(e) => {
         const id = (e.target as Element).closest('li, .project') ? undefined : point(e)?.id
         if (id) choose(id)
       }}
     >
-      <div class="scroll" tabindex="-1" bind:this={box} bind:clientHeight={height}>
-        <div class="land" style:height="{plan.height}px">
-          {#if desk.open}
-            <canvas
-              aria-hidden="true"
-              {@attach (el) => {
-                const it = flow(el, el.closest<HTMLElement>('.scroll')!, {
-                  still: () => prefersReducedMotion.current,
-                  night: isDark,
-                  place: (id, y) => placed[id]?.style.setProperty('translate', `0px ${y}px`),
-                })
-                map = it
-                return () => {
-                  map = null
-                  it.destroy()
-                }
-              }}
-            ></canvas>
-          {/if}
-          {#each projects as { group, name, own, mem, off, stop, stopping, slides } (group)}
-            <div class={{ project: true, dim: dim(group) }} data-group={group} tabindex="-1" {@attach place(group)}>
-              <span class="label">
-                {#if own}
-                  <button class="name" data-id={slides} aria-label={t('Rename {name}', { name })} {...press(slides, () => (renaming = own))}>{name}</button>
-                {:else}
-                  <span class="name">{name}</span>
-                {/if}
-                <span class="m">{off ? t('stopped') : mem ? weight(mem) : ''}</span>
-              </span>
-              {#if stop.length > 1}
-                {#key whole(stop)}
-                  <button class="gh" data-id={whole(stop)} {...press(whole(stop), () => desk.halt(stop))}>{t('Stop all {n}', { n: stop.length })}</button>
-                {/key}
-              {:else if stopping > 1}
-                <!-- Its place stays, or the name would slide under the second click. -->
-                <span class="gh" aria-hidden="true">{t('Stop all {n}', { n: stopping })}</span>
-              {/if}
-            </div>
-          {/each}
-          <ul>
-            {@render list(rows)}
-            {#if hidden.length}
-              <li class={{ dim: dim(OTHERS, MORE) }} data-group={OTHERS} {@attach place(MORE)}>
-                <button class="more" aria-expanded={more} onclick={(e) => e.detail < 2 && (more = !more)}>
-                  {t('{n} more', { n: hidden.length })}
-                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d={more ? 'M4 6.5l4 4 4-4' : 'M6.5 4l4 4-4 4'} /></svg>
-                </button>
-              </li>
+      <div class="scroll" tabindex="-1" bind:this={box} bind:clientHeight={height} onscroll={() => aim(aimed, true)}>
+        <div style:height="{plan.height}px">
+          <div class="sight" style:height="{height}px">
+            {#if lives}
+              <canvas
+                aria-hidden="true"
+                {@attach (el) => {
+                  const it = flow(el, el.closest<HTMLElement>('.scroll')!, {
+                    still: () => prefersReducedMotion.current,
+                    night: isDark,
+                    place: (id, y) => placed[id]?.style.setProperty('translate', `0px ${y}px`),
+                    scroll: (y) => slide.style.setProperty('translate', `0px ${y}px`),
+                  })
+                  map = it
+                  return () => {
+                    map = null
+                    it.destroy()
+                  }
+                }}
+              ></canvas>
             {/if}
-            {@render list(others)}
-          </ul>
+            <div class="slide" bind:this={slide}>
+              {#each projects as { group, name, own, mem, off, stop, stopping, slides } (group)}
+                <div class={{ project: true, dim: dim(group) }} data-group={group} tabindex="-1" {@attach place(group)}>
+                  <span class="label">
+                    {#if own}
+                      <button class="name" data-id={slides} aria-label={t('Rename {name}', { name })} {...press(slides, () => (renaming = own))}>{name}</button>
+                    {:else}
+                      <span class="name">{name}</span>
+                    {/if}
+                    <span class="m">{off ? t('stopped') : mem ? weight(mem) : ''}</span>
+                  </span>
+                  {#if stop.length > 1}
+                    {#key whole(stop)}
+                      <button class="gh" data-id={whole(stop)} {...press(whole(stop), () => desk.halt(stop))}>{t('Stop all {n}', { n: stop.length })}</button>
+                    {/key}
+                  {:else if stopping > 1}
+                    <!-- Its place stays, or the name would slide under the second click. -->
+                    <span class="gh" aria-hidden="true">{t('Stop all {n}', { n: stopping })}</span>
+                  {/if}
+                </div>
+              {/each}
+              <ul bind:this={list}>
+                {@render lines(rows)}
+                {#if hidden.length}
+                  <li class={{ dim: dim(OTHERS, MORE) }} data-group={OTHERS} {@attach place(MORE)}>
+                    <button class="more" aria-expanded={more} onclick={(e) => e.detail < 2 && (more = !more)}>
+                      {t('{n} more', { n: hidden.length })}
+                      <svg viewBox="0 0 16 16" aria-hidden="true"><path d={more ? 'M4 6.5l4 4 4-4' : 'M6.5 4l4 4-4 4'} /></svg>
+                    </button>
+                  </li>
+                {/if}
+                {@render lines(others)}
+              </ul>
+            </div>
+          </div>
         </div>
       </div>
       <div class="total">
-        <span class="m">{t('This computer')}</span>
+        <span class="m">{t('Memory of this list')}</span>
         <b>{size(total.current)[0]} <small>{size(total.current)[1]}</small></b>
       </div>
       {#if !all.length}<p>{!now && fail ? words(fail, 0, [], language.now) : t(now ? 'No port is open' : 'Looking at the ports')}</p>{/if}
@@ -413,7 +450,7 @@
         entry={chosen ?? kept}
         gone={!chosen}
         {news}
-        open={desk.open}
+        open={lives}
         {copy}
         say={(text) => desk.say(text)}
         onstop={(entry) => desk.halt([entry])}
@@ -425,8 +462,8 @@
   </main>
 </div>
 
-{#snippet list(lines: typeof rows)}
-  {#each lines as { entry, group } (entry.id)}
+{#snippet lines(some: typeof rows)}
+  {#each some as { entry, group } (entry.id)}
     <Row
       {entry}
       {all}
@@ -447,6 +484,10 @@
     />
   {/each}
 {/snippet}
+
+{#if opening && desk.open}
+  <Opening names={holding} leaving={opening === 'leaving'} onstart={enter} />
+{/if}
 
 {#if finding}
   <Palette {desk} {panes} {copy} onshow={select} onrename={(entry) => (renaming = entry)} onclose={() => (finding = false)} ongone={gone} />
@@ -480,6 +521,16 @@
     height: 100%;
     min-height: 480px;
     border-radius: 0; /* the window has its own corners */
+  }
+
+  .waits > * {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    main > * {
+      transition: opacity 0.35s;
+    }
   }
 
   header,
@@ -589,16 +640,24 @@
     border-radius: 18px;
   }
 
-  .land {
-    position: relative;
-    overflow: hidden;
+  /* It stays where it is, and only what is in it scrolls, see flow(). */
+  .sight {
+    position: sticky;
+    top: 0;
+    overflow: clip;
+  }
+
+  .slide {
+    position: absolute;
+    inset: 0;
+    will-change: transform;
   }
 
   canvas {
     position: absolute;
-    top: 0;
-    left: 0;
+    inset: 0;
     width: 100%;
+    height: 100%;
   }
 
   /* The three lines are where across() in flow.ts has them. */
@@ -711,7 +770,7 @@
   }
 
   .dim {
-    opacity: 0.32;
+    opacity: 0.55;
   }
 
   .map p {

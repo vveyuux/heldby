@@ -2288,6 +2288,7 @@ mod tests {
                 .map(|(pid, ports)| (*pid, ports.to_vec()))
                 .collect(),
             taken: BTreeSet::new(),
+            names: HashMap::new(),
             cut: HashSet::new(),
             mine: HashMap::new(),
             tree: Default::default(),

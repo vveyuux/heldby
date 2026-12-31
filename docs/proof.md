@@ -22,7 +22,7 @@ All tests passed on macOS, Windows and Ubuntu 22.04 in the CI run of commit 94ae
 | A server is still found after its folder was deleted | yes | not tested | yes |
 
 - One look takes about 15 ms on a Mac with about 690 processes, in a release build.
-- On a Mac, ports held by programs of other users are seen as taken, but without a name.
+- On a Mac, ports held by programs of other users are seen as taken. Since 2027-01-01 they have the name that `netstat` gives them: seen on macOS 26.5.2 with a VPN and with Remote Login. A Mac before macOS 15 may give no names: not tried.
 
 ## 2. Small screen
 
@@ -30,7 +30,7 @@ All tests passed on macOS, Windows and Ubuntu 22.04 in the CI run of commit 94ae
 
 Seen on macOS, by starting the built app and reading its windows:
 
-- The first start opens the small screen and keeps running. A later start opened nothing then. Since 2027-01-01 every start by hand opens the small screen: not tried yet.
+- The first start opened the small screen and kept running. Since 2027-01-01 it opens the big window with the opening screen instead: seen in the page of a release build with extra logging, not yet by hand. A later start opened nothing then. Since 2027-01-01 every start by hand opens the small screen: not tried yet.
 - Starting the app again closes the small screen when it is open and opens it when it is closed.
 - `--hidden` opens nothing, also on a first start.
 
@@ -65,6 +65,12 @@ Start with the app not running. Typed digits show under the field, and after clo
 | Cmd+H, then open it again | not tried yet | - | - | - |
 
 On Windows and Ubuntu 22.04 the unit tests passed and the installers were built, in the CI run of commit 94ae7d6. Nobody has opened the screen there yet.
+
+### Big window
+
+2027-01-01, macOS 26.5.2, in a release build with extra logging: when the window is zoomed and back, the page has a new width in every picture on the way, 19 of them in 0.35 seconds. Before, it kept the old one until the window stood still. The double click on the top of the window that asks for this: not tried in the built app.
+
+Not tried yet by hand: whether the map goes on moving in Mission Control.
 
 ## 3. Start again
 

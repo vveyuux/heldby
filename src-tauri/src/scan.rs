@@ -47,6 +47,8 @@ pub struct Scan {
     pub ports: HashMap<u32, Vec<u16>>,
     /// Every port with a listener, also when nobody knows whose it is.
     pub taken: BTreeSet<u16>,
+    /// What the system calls the holder of a port, also of one that is not ours. Only a Mac tells.
+    pub names: HashMap<u16, String>,
     /// Runners whose row HeldBy stopped.
     pub cut: HashSet<u32>,
     /// What HeldBy started again, and whether it was a dev server.
@@ -228,7 +230,7 @@ fn unread(detail: impl ToString) -> Fail {
 
 pub fn scan() -> Result<Scan, Fail> {
     let held = held()?;
-    let mut taken = taken()?;
+    let (mut taken, names) = table()?;
     let procs = procs()?;
     let mut ports: HashMap<u32, Vec<u16>> = HashMap::new();
     for (pid, port) in held {
@@ -247,6 +249,7 @@ pub fn scan() -> Result<Scan, Fail> {
         procs,
         ports,
         taken,
+        names,
         tree: Tree::default(),
     };
     Ok(chain::join(chain::raws(scan)))
@@ -321,12 +324,18 @@ pub(crate) fn held() -> Result<BTreeSet<(u32, u16)>, Fail> {
 }
 
 pub fn taken() -> Result<BTreeSet<u16>, Fail> {
+    Ok(table()?.0)
+}
+
+/// Every port with a listener, and what the system calls the holders it tells about.
+fn table() -> Result<(BTreeSet<u16>, HashMap<u16, String>), Fail> {
     #[cfg(target_os = "macos")]
-    return netstat("/usr/sbin/netstat", &["-anv", "-p", "tcp"]).map(|text| netstat_mac(&text));
+    return netstat("/usr/sbin/netstat", &["-anv", "-p", "tcp"])
+        .map(|text| (netstat_mac(&text), names_mac(&text)));
     #[cfg(windows)]
-    return netstat("netstat", &["-ano"]).map(|text| netstat_win(&text));
+    return netstat("netstat", &["-ano"]).map(|text| (netstat_win(&text), HashMap::new()));
     #[cfg(target_os = "linux")]
-    return proc_net_text().map(|text| proc_net(&text));
+    return proc_net_text().map(|text| (proc_net(&text), HashMap::new()));
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -347,6 +356,41 @@ fn netstat_mac(text: &str) -> BTreeSet<u16> {
     rows.filter(|r| r.len() > 5 && r[0].starts_with("tcp") && r[5] == "LISTEN")
         .filter_map(|r| r[3].rsplit('.').next()?.parse().ok())
         .collect()
+}
+
+/// The names in the column `process:pid`. A Mac before macOS 15 has only a pid there, and then nobody has a name.
+#[cfg(any(test, target_os = "macos"))]
+fn names_mac(text: &str) -> HashMap<u16, String> {
+    // launchd waits at the ports of these for the system. The names are those of the switches in System Settings.
+    let service = |port: u16| match port {
+        22 => "Remote Login (ssh)",
+        445 | 548 => "File Sharing",
+        3283 => "Remote Management",
+        5900 => "Screen Sharing",
+        _ => "launchd",
+    };
+    let pid = |word: &&str| {
+        let pid = word.rsplit_once(':').map_or("", |(_, pid)| pid);
+        !pid.is_empty() && pid.bytes().all(|b| b.is_ascii_digit())
+    };
+    let named = |line: &str| {
+        let row: Vec<&str> = line.split_whitespace().collect();
+        if !row.first()?.starts_with("tcp") || *row.get(5)? != "LISTEN" {
+            return None;
+        }
+        let port = row[3].rsplit('.').next()?.parse().ok()?;
+        // after four numbers, and a name can have spaces
+        let words = row.get(10..)?;
+        let name = words[..=words.iter().position(pid)?].join(" ");
+        let name = name.rsplit_once(':')?.0;
+        let name = if name == "launchd" {
+            service(port)
+        } else {
+            name
+        };
+        Some((port, name.to_string()))
+    };
+    text.lines().filter_map(named).collect()
 }
 
 // By the port 0 on the far side, because Windows translates the word LISTENING.
@@ -860,6 +904,25 @@ tcp4       0      0  192.0.2.5.50123        192.0.2.9.443          ESTABLISHED  
     }
 
     #[test]
+    fn a_mac_names_the_holders_of_others() {
+        let text = "
+Proto Recv-Q Send-Q  Local Address  Foreign Address  (state)  rxbytes  txbytes  rhiwat  shiwat  process:pid  state  options
+tcp4       0      0  127.0.0.1.4767  *.*  LISTEN  0  0  65536  65536  NetAgent:3582  00080 00000006
+tcp4       0      0  *.22            *.*  LISTEN  0  0  131072  131072  launchd:1  00180 00000006
+tcp4       0      0  *.111           *.*  LISTEN  0  0  131072  131072  launchd:1  00180 00000006
+tcp6       0      0  ::1.7000        *.*  LISTEN  0  0  131072  131072  Some App:H:77  00180 00000006
+tcp4       0      0  *.8021          *.*  LISTEN  0  0  131072  131072  412  0  00180 00000006
+tcp4       0      0  192.0.2.5.50123  192.0.2.9.443  ESTABLISHED  9000  800  1  1  Mail:9  00080 00000006
+";
+        let names = names_mac(text);
+        assert_eq!(names[&4767], "NetAgent");
+        assert_eq!(names[&22], "Remote Login (ssh)");
+        assert_eq!(names[&111], "launchd");
+        assert_eq!(names[&7000], "Some App:H");
+        assert_eq!(names.len(), 4);
+    }
+
+    #[test]
     fn netstat_on_windows_in_any_language() {
         let text = "
 Aktive Verbindungen
@@ -1099,6 +1162,7 @@ Aktive Verbindungen
             procs: procs.into_iter().map(|p| (p.pid, p)).collect(),
             ports: HashMap::new(),
             taken: BTreeSet::new(),
+            names: HashMap::new(),
             cut: HashSet::new(),
             mine: HashMap::new(),
             tree: Tree::default(),

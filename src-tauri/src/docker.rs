@@ -477,6 +477,7 @@ mod tests {
             procs: procs.into_iter().map(|p| (p.pid, p)).collect(),
             ports: HashMap::new(),
             taken: BTreeSet::new(),
+            names: HashMap::new(),
             cut: HashSet::new(),
             mine: HashMap::new(),
             tree: Default::default(),

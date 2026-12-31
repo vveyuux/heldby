@@ -1,7 +1,6 @@
 <script lang="ts">
   import { tick, type Snippet } from 'svelte'
-  import { fade } from 'svelte/transition'
-  import { prefersReducedMotion } from 'svelte/motion'
+    import { prefersReducedMotion } from 'svelte/motion'
   import { t } from './i18n.svelte.ts'
 
   type Props = {
@@ -40,7 +39,8 @@
         ongone?.()
       })
   }
-  const quick = $derived({ duration: prefersReducedMotion.current ? 0 : 130 })
+  /** What is behind it gets dark and light again with it. */
+  const quick = (_: Element, { long = prefersReducedMotion.current ? 0 : 130 }: { long?: number } = {}) => ({ duration: long, css: (t: number) => `opacity: ${t}; --lit: ${t}` })
 </script>
 
 <svelte:window onresize={() => place(box)} />
@@ -50,8 +50,8 @@
   style:--wide="{wide}px"
   aria-label={bare ? title : undefined}
   aria-labelledby={bare ? undefined : id}
-  in:fade|global={quick}
-  out:fade|global={bare ? { duration: 0 } : quick}
+  in:quick|global
+  out:quick|global={bare ? { long: 0 } : {}}
   {@attach open}
   oncancel={(e) => {
     e.preventDefault()
@@ -82,19 +82,20 @@
     border: 0;
     color: var(--ink);
     box-shadow: 0 0 0 1px light-dark(#00000024, #ffffff1c), 0 40px 80px -20px light-dark(#0006, #000e);
-    transition: opacity 0.13s;
+    transition: opacity 0.13s cubic-bezier(0, 0.8, 0.3, 1); /* it is there before the one over it is gone, or the page shines through both */
   }
 
   dialog::backdrop {
-    background: light-dark(#0000001f, #00000059);
+    background: light-dark(rgb(0 0 0 / calc(0.12 * var(--lit, 1))), rgb(0 0 0 / calc(0.35 * var(--lit, 1))));
   }
 
   .under {
     opacity: 0;
+    transition-timing-function: cubic-bezier(0.7, 0, 1, 0.2);
   }
 
-  /* One is dark enough. */
-  .under ~ :global(dialog)::backdrop {
+  /* One is dark enough, also while the upper one goes away. */
+  :global(dialog) ~ dialog::backdrop {
     background: none;
   }
 

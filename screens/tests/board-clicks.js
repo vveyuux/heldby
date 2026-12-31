@@ -179,6 +179,7 @@ await z(1300)
     await put([...eight.slice(0, 7), warned])
     await z(300)
     box.scrollTop = 1e6
+    await z(40)
     const [at, was] = [spot(key(port)), box.scrollTop]
     if (at[1] < sees.top + 10 || at[1] > sees.bottom - 10) continue
     await z(1100)

@@ -10,7 +10,7 @@ ok('eight rows, and nothing scrolls', lines().length === 8 && $('.scroll').scrol
 ok('the parts have the sizes of the design', $('.map').offsetHeight === 404 && detail.offsetHeight === 196, [$('.map').offsetHeight, detail.offsetHeight])
 ok('every row is beside its band', eight.every(({ ports: [port] }) => band(port) > 0.03), eight.map(({ ports: [port] }) => +band(port).toFixed(2)))
 ok('three buttons in the header, and the version is one', $$('header button').length === 3 && !$('header .version').disabled && $('header .version').innerText.trim() === '0.1.0', $('header').outerHTML)
-ok('nothing pops up on hover', !$$('[title]').length)
+ok('nothing pops up on hover, only what +1 stands for', $$('[title]').length === 1 && $('b small', row(8080)).title.includes('8443'), $$('[title]').map((e) => e.outerHTML))
 
 ok('no ticks behind the name of a project', $$('.project').every((p) => color(getComputedStyle($('.name', p).parentElement).backgroundColor)[3] === 1))
 

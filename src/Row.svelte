@@ -116,7 +116,7 @@
       <button class={{ pick: true, folds: open !== undefined }} aria-current={selected} aria-expanded={open} bind:this={pick} onclick={(e) => ok(entry.id, e.detail, performance.now()) && onpick()}>
         <b>
           {#if isPort(q) && port.startsWith(q)}<mark>{q}</mark>{port.slice(q.length)}{:else}{port}{/if}
-          {#if entry.ports.length > 1 && !entry.many.length}<small class="m">+{entry.ports.length - 1}</small>{/if}
+          {#if entry.ports.length > 1 && !entry.many.length}<small class="m" title={t('Also on {ports}', { ports: entry.ports.slice(1).join(', ') })}>+{entry.ports.length - 1}</small>{/if}
         </b>
         <span class="name">
           <Cartridge {art} dim={entry.state === 'Stopped'} />
@@ -263,7 +263,7 @@
   }
 
   .dim {
-    opacity: 0.32;
+    opacity: 0.55;
   }
 
   .selected {

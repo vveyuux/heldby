@@ -1,3 +1,4 @@
+import { awake } from './awake.ts'
 import { context, grid, isEmoji, letterPicture, letterTicks, load, ticks, type Tick } from './ticks.ts'
 import { linear, rgb, tones, type Art } from './tones.ts'
 
@@ -515,7 +516,6 @@ export function scene(
     if (on || since < 1.6) go()
   }
 
-  const awake = () => !document.hidden && document.hasFocus()
   function go() {
     if (!request && shown && !reduced.matches && awake()) request = requestAnimationFrame(frame)
   }
@@ -539,7 +539,7 @@ export function scene(
   const { signal } = watching
   document.addEventListener('visibilitychange', change, { signal })
   addEventListener('focus', change, { signal })
-  addEventListener('blur', change, { signal })
+  addEventListener('rest', change, { signal })
   reduced.addEventListener('change', change, { signal })
   // Without this the browser never gives the context back.
   canvas.addEventListener('webglcontextlost', (e) => e.preventDefault(), { signal })

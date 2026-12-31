@@ -18,20 +18,38 @@ await z(1300)
     return canvas.getContext('2d').getImageData((row(port).getBoundingClientRect().x - 12 - box.x) * d, (middle(row(port)) - box.y) * d, 1, 1).data[3]
   }
   ok('also the bars beside them', bright(4173) > 200 && [3000, 5432, 4175, 5173].every((p) => bright(p) < 90), [4173, 3000, 5432, 4175, 5173].map(bright))
+  // On the way over the rows nothing blinks: not between two of them, and not when the pointer only comes by.
+  {
+    const dims = () => $$('.map .dim:not(i)').length,
+      before = dims(),
+      gap = row(4173).getBoundingClientRect().bottom + 4
+    at($('.scroll'), place.x + 60, gap)
+    await z(200)
+    ok('between two rows the last one stays', dims() === before && !row(4173).matches('.dim'), [before, dims()])
+    let blinks = 0
+    const watch = new MutationObserver((all) => (blinks += all.length))
+    watch.observe($('.map .slide'), { subtree: true, attributeFilter: ['class'] })
+    for (const port of [3000, 5432, 6379, 8080]) at(pick(port), place.x + 60, middle(row(port))), await z(30)
+    ok('nor does a row light up that the pointer only passes', !blinks, blinks)
+    watch.disconnect()
+    at(pick(4173), place.x + 60, middle(row(4173)))
+    await z(300)
+  }
   const [x, y] = [place.x - 60, middle(row(3000))]
   at($('.scroll'), x, y)
-  await z(20)
+  await z(140)
   ok('the band of a row is the row', !row(3000).matches('.dim') && row(4173).matches('.dim'))
   const full = ink(x - 8, y - 6, 16, 12)
   await z(500)
   ok('the ticks dodge the pointer', ink(x - 8, y - 6, 16, 12) < 0.05, [full, ink(x - 8, y - 6, 16, 12)])
   at($('.scroll'), 300, middle($('.map')))
-  await z(20)
+  await z(140)
   ok('that of a project is the project', $$('.map li:not(.dim)').length > 0 && new Set($$('.map li:not(.dim)').map((l) => R.eight.find((e) => e.id === l.dataset.id).group)).size === 1, $$('.map li:not(.dim)').length)
   $('.scroll').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: x, clientY: y }))
   await z(20)
   ok('a click on a band chooses its row', row(3000).matches('.selected'))
   at(pick(5173), place.x + 60, middle(row(5173)))
+  await z(140)
   await put(eight.filter((e) => e !== landing))
   ok('nothing is dim for a row that went away', !$$('.map .dim:not(i)').length, $$('.map .dim').length)
   await put(eight)
@@ -45,8 +63,12 @@ await z(1300)
 {
   R.asleep = true
   dispatchEvent(new Event('blur'))
-  await z(100)
+  await z(1000)
   let n = R.frames()
+  await z(300)
+  ok('Mission Control still sees it move', R.frames() - n > 5, R.frames() - n)
+  await z(5200)
+  n = R.frames()
   await z(300)
   ok('it stands still without the focus', R.frames() === n, R.frames() - n)
   const was = band(5173)
@@ -182,11 +204,17 @@ await z(1300)
   look('sixty')
   await shot('sixty')
   {
-    // While nothing but the ticks moves, only what is in sight is drawn again.
-    const canvas = $('.map canvas'),
-      d = canvas.width / canvas.clientWidth,
-      below = canvas.getContext('2d').getImageData(0, (box.clientHeight + 60) * d, canvas.width, 200 * d).data
-    ok('what is below is drawn before it comes into sight', below.some((v, i) => i % 4 === 3 && v > 120))
+    // The browser scrolls by itself, before the next picture is ready. So nothing of the map may be in what it moves.
+    const [canvas, line] = [$('.map canvas'), row(3101)],
+      [was, there] = [canvas, line].map((e) => e.getBoundingClientRect().top)
+    box.scrollTop = 300
+    await new Promise(requestAnimationFrame)
+    await new Promise(requestAnimationFrame)
+    ok('the canvas stays, and the rows go', canvas.getBoundingClientRect().top === was && Math.abs(there - 300 - line.getBoundingClientRect().top) < 1, [was, there, line.getBoundingClientRect().top])
+    pick(3150).focus()
+    await z(100)
+    const [a, b] = [row(3150), box].map((e) => e.getBoundingClientRect())
+    ok('the keyboard brings a row into sight', a.top >= b.top - 1 && a.bottom <= b.bottom + 1, [a, b])
   }
   // Many are stopped, and one far below says no.
   {
@@ -260,6 +288,8 @@ await z(1300)
   await z(700)
   look('a long name')
   await shot('long')
+  const cut = (e) => (e.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })), e.title)
+  ok('resting the pointer on what is cut off shows all of it', cut($('.name span', row(3000))) === long && cut($$('dd', detail).at(-1)) === `npm run ${long}` && !cut($('.name span', row(5173))), [cut($('.name span', row(3000))), cut($$('dd', detail).at(-1)), cut($('.name span', row(5173)))])
   const [folder, command] = [$('.info p', detail), $$('dd', detail).at(-1)]
   ok('a long folder and command have two lines, and can be selected', [folder, command].every((e) => getComputedStyle(e).webkitUserSelect === 'text' && e.clientHeight > 30 && e.clientHeight < 40), [folder, command].map((e) => [getComputedStyle(e).webkitUserSelect, e.clientHeight]))
   for (const [width, height] of [[880, 480], [1500, 940], [560, 360]]) {

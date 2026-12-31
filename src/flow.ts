@@ -1,4 +1,5 @@
 import type { Entry } from './api.ts'
+import { awake } from './awake.ts'
 import { chance, solve } from './grains.ts'
 
 
@@ -48,30 +49,25 @@ export type Over = { group: string; id?: string } | null
 
 /** Where the bands begin, are split into projects, and end at the rows. The styles of the map in Board.svelte say the same. */
 const across = (width: number) => [170, 0.504 * width - 60, width - 286]
-/** How much more than what is in sight is drawn, above and below it, as the page scrolls before the next picture is ready. */
-const MORE = 400
-/** As long as the bands only flow, that part gets a new picture this often, in ms, and what is in sight every time. */
-const REST = 500
 /** How far the pointer pushes a tick, and from how far away. */
 const NEAR = 44
 const smooth = (t: number) => t * t * (3 - 2 * t)
 
 /** The memory of the rows as ticks that flow from the computer to its projects and on to their ports, in a box that scrolls.
- * They move only while the window has the focus. `place` puts what stands beside the bands, a row or the name of a project, at its height. */
-export function flow(canvas: HTMLCanvasElement, box: HTMLElement, { still, night, place }: { still(): boolean; night(): boolean; place(id: string, y: number): void }) {
+ * They move only while the window is awake. `place` puts what stands beside the bands, a row or the name of a project, at its height.
+ * The canvas stays in sight, and `scroll` moves all that is beside the bands. The browser would scroll that before the next picture is ready. */
+export function flow(canvas: HTMLCanvasElement, box: HTMLElement, { still, night, place, scroll }: { still(): boolean; night(): boolean; place(id: string, y: number): void; scroll(y: number): void }) {
   const pen = canvas.getContext('2d')!
   let parts: Part[] = []
   const groups = new Map<string, Group>()
-  let [height, tall] = [0, 0]
+  let tall = 0
   let over: Over = null
   let [ink, low] = ['', '']
   let [frame, last, wait] = [0, 0, 0]
-  /** When all of the canvas was drawn, how far the page was scrolled then, and whether more than the ticks moves. */
-  let [whole, scrolled, glides] = [0, -1, false]
   /** On the page, and `at` on the map. */
   const pointer = { x: 0, y: 0, at: [0, 0], here: false, near: 0 }
 
-  const live = () => !still() && !document.hidden && document.hasFocus()
+  const live = () => !still() && awake()
 
   /** One step nearer to where all of it goes, or all the way when nothing may move. Says whether there is more to come. */
   function step(time: number) {
@@ -82,13 +78,11 @@ export function flow(canvas: HTMLCanvasElement, box: HTMLElement, { still, night
     const toward = (from: number, to: number, part: number) => (Math.abs(to - from) < 0.02 ? to : from + (to - from) * part)
     pointer.near = still() ? 0 : toward(pointer.near, +pointer.here, share(0.2))
     let more = wait > 0
-    glides = !moves || more
     for (const group of groups.values()) Object.assign(group, { at: toward(group.at, group.to, glide), h: 0 })
     for (const part of parts) {
       const runs = +(!part.gone && part.line.state !== 'Stopped')
       const lit = !over || (over.id ? over.id === part.line.id : over.group === part.line.group) ? 1 : 0.13
       more ||= part.full > 0 || part.at !== part.to.at || part.lit !== lit
-      glides ||= part.full !== runs || part.lit !== lit || Math.abs(part.to.at - part.at) > 1 || Math.abs(part.to.h - part.h) > 1
       part.at = toward(part.at, part.to.at, glide)
       part.h = toward(part.h, part.to.h, glide)
       part.full = toward(part.full, runs, glide)
@@ -102,13 +96,13 @@ export function flow(canvas: HTMLCanvasElement, box: HTMLElement, { still, night
       group.lit = toward(group.lit, !over || over.group === id ? 1 : 0.25, turn)
       if (!parts.some((part) => part.line.group === id)) groups.delete(id)
     }
-    glides ||= !more // the last picture is a whole one
     return more && moves
   }
 
+  const sharp = (y: number) => Math.round(y * devicePixelRatio) / devicePixelRatio
   /** All that is beside the bands goes with them. */
   function settle() {
-    const sharp = (y: number) => Math.round(y * devicePixelRatio) / devicePixelRatio
+    scroll(-sharp(box.scrollTop))
     for (const { line, at, gone } of parts) if (!gone) place(line.id, sharp(at - ROW / 2))
     for (const [id, { at, h }] of groups) place(id, sharp(at - Math.max(3, h) / 2 - NAME))
   }
@@ -182,25 +176,14 @@ export function flow(canvas: HTMLCanvasElement, box: HTMLElement, { still, night
 
   function paint(now: number) {
     if (document.hidden) return
-    const [width, seen, sharp] = [canvas.clientWidth, box.clientHeight, devicePixelRatio]
-    const high = Math.min(height, seen + 2 * MORE)
-    const top = Math.max(0, Math.min(height - high, Math.round(box.scrollTop) - MORE))
-    const [wide, tall] = [width * sharp, high * sharp].map(Math.round)
-    const sized = canvas.width !== wide || canvas.height !== tall
-    if (sized) Object.assign(canvas, { width: wide, height: tall })
-    canvas.style.height = `${high}px`
-    canvas.style.translate = `0px ${top}px`
-    const full = sized || glides || box.scrollTop !== scrolled || now - whole > REST
-    if (full) [whole, scrolled] = [now, box.scrollTop]
+    const [width, seen, dots, top] = [canvas.clientWidth, box.clientHeight, devicePixelRatio, sharp(box.scrollTop)]
+    const [wide, high] = [width * dots, seen * dots].map(Math.round)
+    if (canvas.width !== wide || canvas.height !== high) Object.assign(canvas, { width: wide, height: high })
     const xs = across(width)
-    const range = full ? [top, top + high] : [Math.max(top, box.scrollTop - NEAR), Math.min(top + high, box.scrollTop + seen + NEAR)]
-    pen.setTransform(sharp, 0, 0, sharp, 0, 0)
+    const range = [top - NEAR, top + seen + NEAR]
+    pen.setTransform(dots, 0, 0, dots, 0, 0)
+    pen.clearRect(0, 0, width, seen)
     pen.translate(0, -top)
-    pen.save()
-    pen.beginPath()
-    pen.rect(0, range[0], width, range[1] - range[0])
-    pen.clip()
-    pen.clearRect(0, range[0], width, range[1] - range[0])
     pointer.at = inside(pointer.x, pointer.y)
     let all = 0
     for (const { part, ys } of bands()) {
@@ -213,7 +196,6 @@ export function flow(canvas: HTMLCanvasElement, box: HTMLElement, { still, night
     if (parts.length) line(xs[0], box.scrollTop + seen / 2, all, all ? ink : low)
     for (const [id, { at, h, color, lit }] of groups) line(xs[1], at, h, parts.some((part) => part.line.group === id && part.full) ? color : low, lit)
     for (const { at, h, color, full, lit, gone } of parts) if (!gone) line(xs[2], at, h, full ? color : low, Math.max(0.25, lit))
-    pen.restore()
   }
 
   function draw(now: number) {
@@ -234,7 +216,7 @@ export function flow(canvas: HTMLCanvasElement, box: HTMLElement, { still, night
   addEventListener('pointermove', (e) => void Object.assign(pointer, { x: e.clientX, y: e.clientY, here: true }), listening)
   document.documentElement.addEventListener('pointerleave', () => (pointer.here = false), listening)
   box.addEventListener('scroll', wake, listening)
-  for (const event of ['focus', 'blur']) addEventListener(event, wake, listening)
+  for (const event of ['focus', 'rest']) addEventListener(event, wake, listening)
   document.addEventListener('visibilitychange', wake, listening)
   const sized = new ResizeObserver(wake)
   sized.observe(box)
@@ -242,7 +224,6 @@ export function flow(canvas: HTMLCanvasElement, box: HTMLElement, { still, night
   return {
     /** Puts these on the map. A row that stops flows back, and what goes away gets thin first. */
     set(lines: (Line & { color: string })[], colors: Record<string, string>, plan: ReturnType<typeof layout>) {
-      height = plan.height
       // In a window of another size all of it is there at once.
       const jumps = tall !== box.clientHeight
       tall = box.clientHeight

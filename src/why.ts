@@ -179,8 +179,8 @@ export const why: Record<string, Record<Language, string>> = {
     th: 'macOS ใช้ port นี้รับภาพกับเสียงจาก AirPlay ถ้าอยากได้คืน ให้ปิด AirPlay Receiver ใน System Settings',
   },
   locked_other_user: {
-    en: "This runs as another user, so HeldBy can't see what it is or stop it. That user or an administrator can.",
-    th: 'ตัวนี้เป็นของ user อื่นในเครื่อง HeldBy เลยดูไม่ได้ว่าคืออะไรและหยุดไม่ได้ ต้องให้ user นั้นหรือคนดูแลเครื่องปิด',
+    en: "This runs as another user or as the system, so HeldBy can't stop it. That user or an administrator can.",
+    th: 'ตัวนี้เป็นของ user อื่นหรือของระบบ HeldBy เลยหยุดให้ไม่ได้ ต้องให้ user นั้นหรือคนดูแลเครื่องปิด',
   },
   locked_wsl: {
     en: "This runs inside WSL, where HeldBy can't reach. Stop it in the WSL terminal.",

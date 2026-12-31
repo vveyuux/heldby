@@ -1113,6 +1113,7 @@ mod tests {
         chain::join(chain::raws(Scan {
             raws: vec![],
             taken,
+            names: Default::default(),
             ports,
             procs: procs.into_iter().map(|(p, _)| (p.pid, p)).collect(),
             cut: HashSet::new(),

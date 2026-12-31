@@ -308,7 +308,10 @@ fn rows(
     }
     let known: BTreeSet<u16> = rows.iter().flat_map(|e| e.ports.clone()).collect();
     let hidden = scan.taken.difference(&known);
-    rows.extend(hidden.map(|port| nobody(format!("port:{port}"), vec![*port], String::new())));
+    rows.extend(hidden.map(|port| {
+        let name = scan.names.get(port).cloned().unwrap_or_default();
+        nobody(format!("port:{port}"), vec![*port], name)
+    }));
 
     rows
 }
@@ -715,6 +718,7 @@ mod tests {
         chain::join(chain::raws(Scan {
             raws: vec![],
             taken: ports.values().flatten().copied().collect(),
+            names: HashMap::new(),
             ports,
             procs: procs.into_iter().map(|(p, _)| (p.pid, p)).collect(),
             cut: HashSet::new(),
@@ -884,6 +888,11 @@ mod tests {
         let row = &rows(&w.roots, &hidden, &Docker::Missing, &BTreeMap::new(), NOW)[0];
         assert_eq!((&*row.id, row.kind), ("port:22", Kind::Unknown));
         assert_eq!((row.locked, row.again), (Some("other_user"), Again::No));
+        assert_eq!(row.name, "");
+        hidden.names = [(22, "Remote Login (ssh)".to_string())].into();
+        let row = &rows(&w.roots, &hidden, &Docker::Missing, &BTreeMap::new(), NOW)[0];
+        assert_eq!((&*row.id, &*row.name), ("port:22", "Remote Login (ssh)"));
+        assert_eq!(row.locked, Some("other_user"));
         // Windows shows the programs of others, and one of them can be HeldBy
         let mut other = w.proc(1, 0, "node server.js", "shop");
         (other.same_user, other.started) = (false, NOW - 3 * DAY);

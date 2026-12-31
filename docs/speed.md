@@ -38,7 +38,7 @@ Both versions in turns, two full runs of the old one and three of the new one. W
 | | Limit | Before | After |
 | --- | --- | --- | --- |
 | CPU, big window without the focus | 1.5 % | **4.9 to 5.0 %** | 1.2 to 1.3 % |
-| CPU, big window in use | | 74 to 77 % | 56 to 57 % |
+| CPU, big window in use | | 74 to 77 % | 56 to 57 %, later 45 % |
 | CPU, small screen open (three times in turns) | | 35 to 36 % | 21 % |
 | CPU, all closed | 0.5 % | 0.25 to 0.35 % | 0.25 to 0.30 % |
 | Memory, both opened 50 times, against once | 10 % more | **+40, +20 %** | +2, +8, **+16 %** |
@@ -51,6 +51,8 @@ Both versions in turns, two full runs of the old one and three of the new one. W
 | One look at about 820 processes | | 36 to 38 ms | 36 ms |
 | The .dmg | | 7.11 MB | 7.12 MB |
 
+"Later" is one full run on the same day, after the map had stopped to draw what is out of sight. All limits were kept in it, with 1.42 % without the focus. Other programs were running then, so the numbers can only roughly be compared.
+
 In bold: over the limit. All rows below the memory did not change: they differ less than two runs of the same version. The memory right after a window was opened or closed says little: in the old version alone it was between 221 and 471 MB from run to run, mostly by what the graphics part of WebKit held at that moment.
 
 **The memory after 50 openings is not always within its limit.** It was not seen to grow on and on, but that was only tried in the first version and with the small screen alone: 136 MB after 1 opening, 169 after 50, 165 after 150 and 160 after 300. The big window was not opened more than 50 times. WebKit seems to clean up in its own time, so the number depends on when that was, and one failed run alone says little.
@@ -58,7 +60,7 @@ In bold: over the limit. All rows below the memory did not change: they differ l
 ## What was changed
 
 1. **A big window that nobody uses reads less.** It still looks every 2 seconds for ports that came or went. All the rest, such as memory and Docker, is read once a minute, and at once when the window gets the focus. For 13 seconds after a stop, a start or a port that changed, all of it is read as before. A row that is older than 3 seconds is read again before it is stopped, and so is a container when its list is older than in a window that is in use. If the row turns out to be another one, nothing is stopped.
-2. **The map draws only what is in sight,** and the part above and below twice a second. While something slides or the page scrolls it draws all of it, as before. CPU in use from 75 to 58 %.
+2. **The map draws only what is in sight.** CPU in use from 75 to 58 %. Its canvas stays in place while the rows scroll, and both move in the same picture. When the browser still scrolled the canvas, the bar on the left jumped by up to 28 points in 11 to 18 of 150 pictures of the screen, and now in none.
 3. **The small screen draws its empty ticks once for each look at the ports,** not for every picture, and copies them in between. CPU from 36 to 30 %.
 4. **The small screen makes 30 pictures a second while only its light goes up and down,** and 60 as soon as anything moves. CPU from 25 to 21 %, in turns with the version before it.
 5. **Docker is asked once where it is, not twice.** One command less every 10 seconds, about 0.15 % of CPU.
