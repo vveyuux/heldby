@@ -28,6 +28,8 @@
         "title": "HeldBy",
         "width": 1000,
         "height": 655,
+        "minWidth": 880,
+        "minHeight": 480,
         "visible": false,
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,

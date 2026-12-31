@@ -381,60 +381,13 @@
     margin-left: 9px;
   }
 
-  /* The place to press is as high as the row and 46px wide, the switch in it is 30 by 18. */
-  .switch,
+  /* As wide as a switch. */
   .copy,
   .none {
     flex: none;
     position: relative;
     width: 46px;
     height: var(--high);
-  }
-
-  .switch::before {
-    content: '';
-    position: absolute;
-    left: 8px;
-    top: calc(var(--high) / 2 - 9px);
-    width: 30px;
-    height: 18px;
-    border-radius: 99px;
-    background: var(--on);
-    transition: background 0.2s;
-  }
-
-  .switch::after {
-    content: '';
-    position: absolute;
-    left: 22px;
-    top: calc(var(--high) / 2 - 7px);
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    background: var(--knob);
-    transition: left 0.22s cubic-bezier(0.3, 1.5, 0.5, 1), background 0.2s;
-  }
-
-  .switch[aria-checked='false']::before {
-    background: var(--offbg);
-  }
-
-  .switch[aria-checked='false']::after {
-    left: 10px;
-    background: var(--offknob);
-  }
-
-  .switch[aria-disabled='true'] {
-    opacity: 0.5;
-  }
-
-  .switch:focus-visible {
-    outline: none;
-  }
-
-  .switch:focus-visible::before {
-    outline: 2px solid var(--focus);
-    outline-offset: 2px;
   }
 
   .copy {

@@ -7,18 +7,23 @@ pub mod owner;
 pub mod panel;
 pub mod rerun;
 pub mod scan;
+pub mod settings;
 pub mod state;
 pub mod stop;
 pub mod watch;
 
 use icons::Credit;
 use scan::{Fail, Yes};
-use std::sync::{Arc, OnceLock};
-use tauri::{AppHandle, Manager};
-use tauri_plugin_autostart::MacosLauncher;
+use settings::{Settings, Store};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use tauri::{AppHandle, Emitter, Manager};
+use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
+use tauri_plugin_global_shortcut::GlobalShortcutExt;
 use watch::{Snapshot, Watch};
 
 static WATCH: OnceLock<Arc<Watch>> = OnceLock::new();
+/// Never locked on the main thread: a change waits for that one while it holds this.
+static SETTINGS: OnceLock<Mutex<Store>> = OnceLock::new();
 
 /// Begins to read the ports. Not on the main thread, which has windows to make.
 fn begin(app: AppHandle) {
@@ -37,12 +42,24 @@ fn begin(app: AppHandle) {
     });
 }
 
-/// Does this where it may take long. The page can ask before the start is over, and gets an answer also after a panic.
+/// Does this where it may take long, and gives an answer also after a panic.
+async fn apart<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Result<T, Fail> {
+    let work = tauri::async_runtime::spawn_blocking(work);
+    work.await.map_err(|_| Fail::new("broken", ""))
+}
+
+/// The page can ask before the start is over.
 async fn away<T: Send + 'static>(
     work: impl FnOnce(&Arc<Watch>) -> T + Send + 'static,
 ) -> Result<T, Fail> {
-    let work = tauri::async_runtime::spawn_blocking(|| work(WATCH.wait()));
-    work.await.map_err(|_| Fail::new("broken", ""))
+    apart(|| work(WATCH.wait())).await
+}
+
+async fn store<T: Send + 'static>(
+    work: impl FnOnce(&mut Store) -> T + Send + 'static,
+) -> Result<T, Fail> {
+    let store = || SETTINGS.wait().lock();
+    apart(move || work(&mut store().unwrap_or_else(PoisonError::into_inner))).await
 }
 
 #[tauri::command]
@@ -108,6 +125,65 @@ fn credits() -> Vec<Credit> {
     icons::credits()
 }
 
+#[tauri::command]
+async fn settings() -> Result<Settings, Fail> {
+    store(|store| store.now.clone()).await
+}
+
+/// Makes the computer follow a change of the settings.
+fn follow(app: &AppHandle, old: &Settings, new: &Settings) -> Result<(), Fail> {
+    if new.shortcut != old.shortcut {
+        panel::bind(app, Some(&old.shortcut), &new.shortcut)?;
+    }
+    if new.autostart != old.autostart {
+        let start = app.autolaunch();
+        let done = if new.autostart {
+            start.enable()
+        } else {
+            start.disable()
+        };
+        done.map_err(|e| Fail::new("not_saved", e))?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn set_settings(app: AppHandle, settings: Settings) -> Result<Settings, Fail> {
+    store(move |store| {
+        let now = store.set(settings, |old, new| follow(&app, old, new))?;
+        let _ = app.emit("settings", &now);
+        Ok(now)
+    })
+    .await?
+}
+
+#[derive(serde::Serialize)]
+struct Keys {
+    /// They open the small screen. No when another app had them first.
+    works: bool,
+    /// Wayland gives no keys to an app: this is what the system can run instead.
+    command: Option<String>,
+}
+
+#[tauri::command]
+async fn keys(app: AppHandle) -> Result<Keys, Fail> {
+    store(move |store| Keys {
+        works: app.global_shortcut().is_registered(&*store.now.shortcut),
+        command: settings::command(),
+    })
+    .await
+}
+
+#[tauri::command(async)]
+fn speak(language: String) {
+    panel::speak(language == "th");
+}
+
+#[tauri::command]
+async fn set_icon(handle: AppHandle, app: Vec<u8>, tray: Vec<u8>) -> Result<(), Fail> {
+    apart(move || panel::set_icon(&handle, app, &tray)).await?
+}
+
 #[tauri::command(async)]
 fn open_board(app: AppHandle, show: Option<String>) {
     panel::open_board(&app, show.as_deref());
@@ -165,6 +241,11 @@ pub fn run() {
             icon,
             app_icon,
             credits,
+            settings,
+            set_settings,
+            keys,
+            speak,
+            set_icon,
             open_board,
             quit,
             hide,
@@ -172,7 +253,14 @@ pub fn run() {
             fit
         ])
         .setup(|app| {
-            panel::init(app.handle())?;
+            let file = app.path().app_config_dir().map(|d| d.join("settings.json"));
+            let mut store = Store::open(file.unwrap_or_default());
+            // It can also be taken out in the system.
+            if let Ok(on) = app.autolaunch().is_enabled() {
+                store.now.autostart = on;
+            }
+            panel::init(app.handle(), &store)?;
+            let _ = SETTINGS.set(Mutex::new(store));
             begin(app.handle().clone());
             Ok(())
         })

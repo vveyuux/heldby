@@ -1,8 +1,12 @@
+/** The settings can turn it off. */
+export const sound = { on: true }
+
 let audio: AudioContext | undefined
 let rest = 0
 
 /** Grains, not beeps. */
 function play(at: number, long: number, shape: (tone: OscillatorNode, loud: GainNode, from: number) => void) {
+  if (!sound.on) return
   try {
     audio ??= new AudioContext()
     void audio.resume().catch(() => {})
@@ -24,6 +28,9 @@ const grain = (at: number, pitch: number, volume: number) =>
     loud.gain.linearRampToValueAtTime(volume, from + 0.002)
     loud.gain.exponentialRampToValueAtTime(0.0004, from + 0.05)
   })
+
+/** Another look was chosen. */
+export const tap = () => grain(0, 2200, 0.03)
 
 /** Something stopped. All times are in seconds from now. */
 export const thud = (at = 0) =>

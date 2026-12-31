@@ -19,7 +19,7 @@ pub struct Logs {
 }
 
 /// Writes all of the file, or leaves the one that is there.
-pub fn save(file: &Path, text: &str) -> std::io::Result<()> {
+pub fn save(file: &Path, text: impl AsRef<[u8]>) -> std::io::Result<()> {
     // the system told no folder, so it would land in the one that HeldBy runs in
     if !file.has_root() {
         return Err(std::io::ErrorKind::NotFound.into());
@@ -28,6 +28,16 @@ pub fn save(file: &Path, text: &str) -> std::io::Result<()> {
     let new = file.with_extension("new");
     std::fs::write(&new, text)?;
     std::fs::rename(new, file)
+}
+
+/// For a file that nobody can read: it gets another name, so that `save` does not write over it.
+pub fn aside(file: &Path) -> std::io::Result<()> {
+    let name = |n: u32| match n {
+        1 => file.with_extension("old"),
+        n => file.with_extension(format!("old{n}")),
+    };
+    let free = (1..).map(name).find(|old| !old.exists());
+    std::fs::rename(file, free.unwrap_or_default())
 }
 
 fn empty(file: &Path) {

@@ -211,12 +211,7 @@ impl State {
         };
         let failed = |e| Fail::new("not_saved", e);
         if self.broken {
-            let name = |n: u32| match n {
-                1 => self.file.with_extension("old"),
-                n => self.file.with_extension(format!("old{n}")),
-            };
-            let free = (1..).map(name).find(|old| !old.exists());
-            std::fs::rename(&self.file, free.unwrap_or_default()).map_err(failed)?;
+            logs::aside(&self.file).map_err(failed)?;
             self.broken = false;
         }
         let text = serde_json::to_string(&names).unwrap_or_default();

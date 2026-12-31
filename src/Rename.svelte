@@ -1,10 +1,8 @@
 <script lang="ts">
-  import { tick } from 'svelte'
-  import { fade } from 'svelte/transition'
-  import { prefersReducedMotion } from 'svelte/motion'
   import type { Fail } from './api.ts'
-  import { language, t } from './i18n.svelte.ts'
-  import { reasons, words } from './why.ts'
+  import Dialog from './Dialog.svelte'
+  import { t } from './i18n.svelte.ts'
+  import Why from './Why.svelte'
 
   /** `save` without a name goes back to that of the folder. `ongone` comes when all of it is gone and the focus is back. */
   let { group, name, save, onclose, ongone }: { group: string; name: string; save: (name: string | null) => Promise<void>; onclose: () => void; ongone: () => void } = $props()
@@ -27,32 +25,9 @@
     }
     busy = false
   }
-
-  function open(el: HTMLDialogElement) {
-    const from = document.activeElement as HTMLElement | null
-    el.showModal()
-    el.querySelector('input')!.select()
-    return () =>
-      void tick().then(() => {
-        from?.focus()
-        ongone()
-      })
-  }
-  const quick = $derived({ duration: prefersReducedMotion.current ? 0 : 130 })
 </script>
 
-<dialog
-  class="shell"
-  aria-labelledby="rename"
-  transition:fade|global={quick}
-  {@attach open}
-  oncancel={(e) => {
-    e.preventDefault()
-    onclose()
-  }}
-  onclick={(e) => e.target === e.currentTarget && onclose()}
-  onkeydown={(e) => e.repeat && e.key === 'Enter' && e.preventDefault()}
->
+<Dialog title={t('Name of the project')} wide={420} ends {onclose} {ongone}>
   <form
     onsubmit={(e) => {
       e.preventDefault()
@@ -60,14 +35,13 @@
       else if (typed.trim()) void put(typed.trim())
     }}
   >
-    <h2 id="rename">{t('Name of the project')}</h2>
     <div class="card">
       <input bind:value={typed} aria-label={t('Name of the project')} maxlength="80" autocomplete="off" spellcheck="false" />
       <span class="m">{t(folder ? 'Folder' : 'Docker Compose')}</span>
       <p>{folder ? group : group.slice('compose:'.length)}</p>
       <p>{t('Only HeldBy shows this name. Nothing in the project changes.')}</p>
       {#if fail}
-        <p class="warn" role="alert">{reasons(fail).map((one) => words(one, 0, [], language.now)).join('\n')}</p>
+        <Why {fail} />
       {/if}
     </div>
     <footer>
@@ -76,28 +50,9 @@
       <button class="go" disabled={!typed.trim()}>{t('Save')}</button>
     </footer>
   </form>
-</dialog>
+</Dialog>
 
 <style>
-  dialog {
-    width: 420px;
-    max-width: calc(100vw - 24px);
-    border: 0;
-    color: var(--ink);
-    box-shadow: 0 0 0 1px light-dark(#00000024, #ffffff1c), 0 40px 80px -20px light-dark(#0006, #000e);
-  }
-
-  dialog::backdrop {
-    background: light-dark(#0000001f, #00000059);
-  }
-
-  h2 {
-    margin: 0;
-    padding: 10px 13px 12px;
-    font-size: 14.5px;
-    font-weight: 450;
-  }
-
   .card {
     display: grid;
     gap: 2px;
@@ -122,13 +77,10 @@
     -webkit-user-select: text;
   }
 
-  p + p {
+  p + p,
+  .card :global([role='alert']) {
     margin-top: 10px;
     color: var(--mid);
-  }
-
-  p.warn {
-    color: var(--warn);
   }
 
   footer {

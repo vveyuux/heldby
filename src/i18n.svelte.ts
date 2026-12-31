@@ -3,8 +3,10 @@ import { th } from './th.ts'
 export type Language = 'en' | 'th'
 export type Text = keyof typeof th
 
-/** The language of the computer, until the settings say another. */
-export const language = $state({ now: (navigator.language.startsWith('th') ? 'th' : 'en') as Language })
+/** The language of the computer. */
+export const own: Language = navigator.language.startsWith('th') ? 'th' : 'en'
+/** The one on the screen, see settings.svelte.ts. */
+export const language = $state({ now: own })
 $effect.root(() => {
   $effect.pre(() => {
     document.documentElement.lang = language.now

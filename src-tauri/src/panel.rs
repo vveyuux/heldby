@@ -1,21 +1,26 @@
+use crate::scan::{self, Fail};
+use crate::settings::Store;
 use crate::watch::{clock, Snapshot, View};
-use crate::{scan, WATCH};
-use std::path::Path;
+use crate::{logs, WATCH};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Mutex, Once};
 use std::time::{Duration, Instant};
+use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalRect, LogicalSize, Manager, Monitor, Position,
-    Rect, Webview, WebviewWindow, WindowEvent,
+    Rect, Webview, WebviewWindow, WindowEvent, Wry,
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 /// Autostart adds this: start in the tray and open nothing.
 pub const HIDDEN: &str = "--hidden";
-const KEYS: &str = "Ctrl+Alt+P";
 const GAP: f64 = 8.0;
+/// How wide and high the pictures of `set_icon` are: for the Dock or the windows, and for the tray.
+const BIG: u32 = 512;
+const SMALL: u32 = 36;
 
 /// How high the page wants the small screen, in points. None until it tells, and it is as it was made.
 static HEIGHT: Mutex<Option<f64>> = Mutex::new(None);
@@ -35,6 +40,12 @@ static OPEN: AtomicBool = AtomicBool::new(false);
 static BOARD: AtomicBool = AtomicBool::new(false);
 /// The big window was closed with its button, or never opened.
 static CLOSED: AtomicBool = AtomicBool::new(true);
+/// The language on the screens is Thai.
+static THAI: AtomicBool = AtomicBool::new(false);
+/// The entries of the menus, each in English and in Thai.
+static ENTRIES: Mutex<Vec<(MenuItem<Wry>, [&str; 2])>> = Mutex::new(vec![]);
+/// The icon that was chosen, as a PNG.
+static ICON: Mutex<Option<Vec<u8>>> = Mutex::new(None);
 
 #[cfg(target_os = "macos")]
 mod mac {
@@ -49,7 +60,12 @@ mod mac {
     }
 }
 
-pub fn init(app: &AppHandle) -> tauri::Result<()> {
+pub fn init(app: &AppHandle, store: &Store) -> tauri::Result<()> {
+    // The page says which language it is when nobody chose one.
+    THAI.store(
+        store.now.language.as_deref() == Some("th"),
+        Ordering::Relaxed,
+    );
     let popover = window(app, "popover")?;
     #[cfg(target_os = "macos")]
     {
@@ -105,17 +121,13 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
     menu(app)?;
 
     // Another app may own these keys, and Wayland gives none: HeldBy works without them.
-    let _ = app
-        .global_shortcut()
-        .on_shortcut(KEYS, |app, _, event| {
-            if event.state == ShortcutState::Pressed {
-                toggle(app, None);
-            }
-        })
-        .inspect_err(|e| eprintln!("{KEYS}: {e}"));
+    let _ = bind(app, None, &store.now.shortcut);
 
     let icon = tray(app).inspect_err(|e| eprintln!("tray: {e}")).is_ok();
-    if !std::env::args().any(|a| a == HIDDEN) && (first(app) || !icon || !shown_by_desktop()) {
+    if let Some((big, small)) = icons(app) {
+        dress(app, big, small);
+    }
+    if !std::env::args().any(|a| a == HIDDEN) && (store.first() || !icon || !shown_by_desktop()) {
         WAITING.store(true, Ordering::Relaxed);
         // Windows can run the page while it still makes the windows, before this line.
         if READY.load(Ordering::Relaxed) {
@@ -133,9 +145,125 @@ pub fn ready(app: &AppHandle) {
     }
 }
 
+/// Opens the small screen with these keys from now on. The old ones stay when another app has the new ones.
+pub fn bind(app: &AppHandle, old: Option<&str>, new: &str) -> Result<(), Fail> {
+    let all = app.global_shortcut();
+    // the same keys can be written in another order
+    if all.is_registered(new) {
+        return Ok(());
+    }
+    all.on_shortcut(new, |app, _, event| {
+        if event.state == ShortcutState::Pressed {
+            toggle(app, None);
+        }
+    })
+    .map_err(|e| {
+        eprintln!("{new}: {e}");
+        Fail::new("shortcut_taken", new)
+    })?;
+    if let Some(old) = old {
+        let _ = all.unregister(old);
+    }
+    Ok(())
+}
+
+/// The menus follow the language of the screens.
+pub fn speak(thai: bool) {
+    THAI.store(thai, Ordering::Relaxed);
+    for (item, texts) in ENTRIES.lock().unwrap().iter() {
+        let _ = item.set_text(texts[thai as usize]);
+    }
+}
+
+fn entry(
+    app: &AppHandle,
+    id: &str,
+    texts: [&'static str; 2],
+    keys: Option<&str>,
+) -> tauri::Result<MenuItem<Wry>> {
+    let text = texts[THAI.load(Ordering::Relaxed) as usize];
+    let item = MenuItem::with_id(app, id, text, true, keys)?;
+    ENTRIES.lock().unwrap().push((item.clone(), texts));
+    Ok(item)
+}
+
+/// This picture, if it is a PNG of this size. A page sent it, so the size is read before anything is made of it.
+fn picture(png: &[u8], size: u32) -> Option<Image<'static>> {
+    let size = size.to_be_bytes();
+    let head = png.starts_with(b"\x89PNG\r\n\x1a\n") && png.get(16..24)? == [size, size].concat();
+    if !head || png.len() > 1 << 20 {
+        return None;
+    }
+    Image::from_bytes(png).ok()
+}
+
+/// Where the chosen icons wait for the next start.
+fn files(app: &AppHandle) -> tauri::Result<[PathBuf; 2]> {
+    let dir = app.path().app_config_dir()?;
+    Ok(["icon.png", "tray.png"].map(|name| dir.join(name)))
+}
+
+/// Those from the last time, so the old one is never seen first.
+fn icons(app: &AppHandle) -> Option<(Vec<u8>, Image<'static>)> {
+    let [big, small] = files(app).ok()?.map(|file| std::fs::read(file).ok());
+    let (big, small) = (big?, small?);
+    picture(&big, BIG)?;
+    Some((big, picture(&small, SMALL)?))
+}
+
+/// The icon of the app and that of the tray, both as PNG.
+pub fn set_icon(app: &AppHandle, big: Vec<u8>, small: &[u8]) -> Result<(), Fail> {
+    let bad = || Fail::new("icon", "");
+    picture(&big, BIG).ok_or_else(bad)?;
+    let image = picture(small, SMALL).ok_or_else(bad)?;
+    let failed = |e: String| Fail::new("icon", e);
+    let [one, two] = files(app).map_err(|e| failed(e.to_string()))?;
+    logs::save(&one, &big)
+        .and_then(|()| logs::save(&two, small))
+        .map_err(|e| failed(e.to_string()))?;
+    dress(app, big, image);
+    Ok(())
+}
+
+fn dress(app: &AppHandle, big: Vec<u8>, small: Image) {
+    *ICON.lock().unwrap() = Some(big);
+    wear(app);
+    if let Some(tray) = app.tray_by_id("heldby") {
+        let _ = tray.set_icon_templated(Some(small));
+    }
+}
+
+/// Shows the chosen icon in the Dock.
+#[cfg(target_os = "macos")]
+fn wear(app: &AppHandle) {
+    use objc2::{AllocAnyThread, MainThreadMarker};
+    use objc2_app_kit::{NSApplication, NSImage};
+    let _ = app.run_on_main_thread(|| {
+        let icon = ICON.lock().unwrap();
+        let data = icon.as_deref().map(objc2_foundation::NSData::with_bytes);
+        let image = data.and_then(|data| NSImage::initWithData(NSImage::alloc(), &data));
+        if let (Some(image), Some(main)) = (image, MainThreadMarker::new()) {
+            // SAFETY: it is a picture, on the main thread
+            unsafe { NSApplication::sharedApplication(main).setApplicationIconImage(Some(&image)) };
+        }
+    });
+}
+
+/// Shows the chosen icon on the windows, and so in the taskbar.
+#[cfg(not(target_os = "macos"))]
+fn wear(app: &AppHandle) {
+    let icon = ICON.lock().unwrap();
+    let Some(image) = icon.as_deref().and_then(|png| picture(png, BIG)) else {
+        return;
+    };
+    for label in ["popover", "board"] {
+        let _ = window(app, label).and_then(|w| w.set_icon(image.clone()));
+    }
+}
+
 fn tray(app: &AppHandle) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "Open", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+    let open = entry(app, "open", ["Open", "เปิด"], None)?;
+    let quit = entry(app, "quit", ["Quit", "ออก"], None)?;
     TrayIconBuilder::with_id("heldby")
         // Grey, to be seen on a light and on a dark taskbar; macOS picks its own colour.
         .icon_templated(tauri::include_image!("icons/tray.png"))
@@ -185,8 +313,8 @@ fn menu(app: &AppHandle) -> tauri::Result<()> {
     if let Some(first) = menu.items()?.first().and_then(|item| item.as_submenu()) {
         // the last one is Quit
         first.remove_at(first.items()?.len() - 1)?;
-        let title = format!("Quit {}", app.package_info().name);
-        first.append(&MenuItem::with_id(app, "quit", title, true, Some("Cmd+Q"))?)?;
+        let quit = ["Quit HeldBy", "ออกจาก HeldBy"];
+        first.append(&entry(app, "quit", quit, Some("Cmd+Q"))?)?;
     }
     app.set_menu(menu)?;
     Ok(())
@@ -241,18 +369,6 @@ fn shown_by_desktop() -> bool {
             Duration::from_secs(1),
         )
         .is_ok_and(|out| out.trim() == "b true")
-}
-
-/// True once: makes the settings file that tells the next start it is not the first.
-fn first(app: &AppHandle) -> bool {
-    app.path().app_config_dir().is_ok_and(|dir| {
-        let _ = std::fs::create_dir_all(&dir);
-        let file = dir.join("settings.json");
-        !file.exists() && {
-            let _ = std::fs::write(file, "{}").inspect_err(|e| eprintln!("settings: {e}"));
-            true
-        }
-    })
 }
 
 /// Opens the small screen, or closes it when it is open.
@@ -476,7 +592,11 @@ pub fn open_board(app: &AppHandle, show: Option<&str>) {
         board.set_focus()?;
         app.emit_to("board", "shown", began)?;
         opened();
-        show.map_or(Ok(()), |show| app.emit_to("board", "show", show))
+        show.map_or(Ok(()), |show| app.emit_to("board", "show", show))?;
+        // Again, as the Dock may not remember it. Last, as the Dock is slow and all else waits.
+        #[cfg(target_os = "macos")]
+        wear(app);
+        Ok::<_, tauri::Error>(())
     };
     if let Err(e) = open() {
         eprintln!("board: {e}");
@@ -713,6 +833,35 @@ mod tests {
             (true, true, false, View::Closed),
         ] {
             assert_eq!(view(closed, seen, small), want);
+        }
+    }
+
+    #[test]
+    fn an_icon_is_a_png_of_the_right_size() {
+        let make = |width: u32, height: u32| {
+            let mut out = vec![];
+            let mut png = png::Encoder::new(&mut out, width, height);
+            png.set_color(png::ColorType::Rgba);
+            let mut png = png.write_header().unwrap();
+            png.write_image_data(&vec![7; (width * height * 4) as usize])
+                .unwrap();
+            png.finish().unwrap();
+            out
+        };
+        let good = make(36, 36);
+        let image = picture(&good, 36).unwrap();
+        assert_eq!((image.width(), image.height()), (36, 36));
+        assert_eq!(image.rgba()[..4], [7; 4]);
+        for (width, height) in [(37, 36), (36, 1), (512, 512)] {
+            assert!(picture(&make(width, height), 36).is_none());
+        }
+        // it says that it is small, and is cut off, too long, or something else
+        let mut long = good.clone();
+        long.resize((1 << 20) + 1, 0);
+        let mut other = good.clone();
+        other[1] = b'J';
+        for bad in [&good[..30], &long, &other, b"", b"/a/path", &good[..8]] {
+            assert!(picture(bad, 36).is_none());
         }
     }
 

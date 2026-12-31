@@ -80,6 +80,36 @@ export const th = {
   'Use the Compose name': 'ใช้ชื่อจาก Compose',
   Save: 'บันทึก',
 
+  // The settings
+  Close: 'ปิด',
+  Language: 'ภาษา',
+  Shortcut: 'คีย์ลัด',
+  'Opens the small screen from any app': 'กดจากแอปไหนก็เปิดจอเล็กได้',
+  'Press the keys': 'กดคีย์ใหม่',
+  'Hold {main} with {more}, then press a key': 'กด {main} กับ {more} ค้างไว้ แล้วกดอีกปุ่ม',
+  'Another app uses these keys. Choose others.': 'มีแอปอื่นใช้คีย์นี้อยู่ เลือกคีย์อื่นแทน',
+  "Wayland doesn't give keys to apps. In the keyboard settings of your computer, add a shortcut that runs this command.":
+    'Wayland ไม่ให้แอปตั้งคีย์ลัดเอง ไปที่ตั้งค่าคีย์บอร์ดของเครื่อง แล้วเพิ่มคีย์ลัดที่รันคำสั่งนี้',
+  'Not copied': 'คัดลอกไม่ได้',
+  'Open with the computer': 'เปิดพร้อมเครื่อง',
+  'It starts without a window': 'เปิดเงียบๆ ไม่มีหน้าต่างขึ้นมา',
+  Sound: 'เสียง',
+  'Small sounds when something stops or starts': 'มีเสียงเบาๆ ตอนหยุดหรือเปิดโปรแกรม',
+  Change: 'เปลี่ยน',
+
+  // The looks
+  Appearance: 'หน้าตา',
+  'App icon, color and theme': 'icon ของแอป สี และธีม',
+  'App icon': 'icon ของแอป',
+  black: 'แผ่นดำ',
+  white: 'แผ่นขาว',
+  'in color': 'แผ่นสี',
+  Color: 'สี',
+  Theme: 'ธีม',
+  'Match computer': 'ตามเครื่อง',
+  Light: 'สว่าง',
+  Dark: 'มืด',
+
   // A row
   starting: 'กำลังเปิด',
   stopping: 'กำลังปิด',

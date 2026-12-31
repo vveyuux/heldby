@@ -83,6 +83,7 @@ const look = (name) => {
     if ((!cut && (a.left < b.left - 1 || a.right > b.right + 1)) || a.top < b.top - 2 || (!lines && a.bottom > b.bottom + 2) || b.right > innerWidth + 1 || b.left < -1)
       wide.push([node.data.trim().slice(0, 40), a.left, a.right, b.left, b.right, a.top, a.bottom, b.top, b.bottom].map((v) => (v.toFixed ? Math.round(v) : v)))
     const text = node.data.trim()
+    if (e.closest('[lang]').lang !== __language) continue // the name of a language is in that language
     if (__language === 'th' ? __th[text] && __th[text] !== text : /[ก-๙]/.test(text)) foreign.push(text)
   }
   ok(`${name}: nothing runs over`, !wide.length && document.documentElement.scrollWidth <= innerWidth, wide)

@@ -83,6 +83,7 @@
   let others = [22]
   const held = () => entries.flatMap((e) => (e.many.length ? e.many : e)).filter((e) => e.state !== 'Stopped')
   const snapshot = (at = Date.now()) => ({ entries, taken: [...others, ...held().flatMap((e) => e.ports)], docker: 'ready', restartable: entries.filter((e) => e.state === 'Stopped').length, at })
+  let settings = { language: null, shortcut: 'Ctrl+Alt+P', autostart: false, sound: true, theme: null, tint: 'Ember', logo: 'Loose night' }
   // On the small screen an event comes first, and then an answer that was read before it.
   const late = location.search.includes('popover')
   const answers = {
@@ -91,6 +92,9 @@
       if (late && event === 'ports') setTimeout(() => emit('ports', structuredClone(snapshot())))
     },
     snapshot: () => (late ? new Promise((done) => setTimeout(done, 300, { ...snapshot(), entries: [entry(9999, 'late')] })) : snapshot()),
+    settings: () => settings,
+    set_settings: ({ settings: next }) => (emit('settings', structuredClone(next)), (settings = next)),
+    keys: () => ({ works: true, command: null }),
     // The first start opens the small screen as soon as the page listens.
     fit: ({ height }) => ((wish = height), resize()),
     ready: () => emit('shown', Date.now()),
