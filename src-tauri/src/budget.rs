@@ -5,6 +5,7 @@ use crate::{panel, scan, watch::clock};
 use objc2::ffi::class_replaceMethod;
 use objc2::runtime::{AnyClass, AnyObject, Bool, Imp, Sel};
 use objc2::{class, msg_send, sel};
+use objc2_app_kit::NSWindowCollectionBehavior;
 use objc2_foundation::{ns_string, NSNotificationCenter, NSString};
 use std::io::BufRead;
 use std::mem::transmute;
@@ -83,6 +84,12 @@ fn hide(window: &WebviewWindow) -> tauri::Result<()> {
     unsafe {
         let _: () = msg_send![it, setAlphaValue: 0.0f64];
         let _: () = msg_send![it, setIgnoresMouseEvents: true];
+        // Mission Control would show it by its name. The small screen stays on every Space.
+        let every = NSWindowCollectionBehavior::CanJoinAllSpaces;
+        let on: NSWindowCollectionBehavior = msg_send![it, collectionBehavior];
+        let hidden =
+            NSWindowCollectionBehavior::Transient | NSWindowCollectionBehavior::IgnoresCycle;
+        let _: () = msg_send![it, setCollectionBehavior: (on & every) | hidden];
         let class: &AnyClass = msg_send![it, class];
         let ask = |f: extern "C-unwind" fn(Object, Sel) -> Bool| transmute::<_, Imp>(f);
         replace(class, sel!(isKeyWindow), ask(has_keys), c"B@:");

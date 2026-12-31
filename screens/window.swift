@@ -80,6 +80,7 @@ let window = Window(contentRect: size, styleMask: [.borderless], backing: .buffe
 window.appearance = NSAppearance(named: given[4] == "dark" ? .darkAqua : .aqua)
 window.alphaValue = 0
 window.ignoresMouseEvents = true
+window.collectionBehavior = [.transient, .ignoresCycle] // else Mission Control shows a dozen of them, by their names
 window.contentView = view
 window.makeFirstResponder(view)
 window.orderBack(nil)
