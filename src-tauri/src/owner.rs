@@ -461,7 +461,7 @@ fn running(
     let procs = || chain.iter().filter_map(|pid| scan.procs.get(pid));
     let hits: Vec<Hit> = procs().map(|p| icons::command(p, root)).collect();
     let (name, face) = match (by, place) {
-        (Some("wsl"), _) => ("WSL".into(), Face::Set("microsoftwindows".into())),
+        (Some("wsl"), _) => ("WSL".into(), letter("WSL")),
         (Some(_), _) => ("Docker".into(), Face::Set("docker".into())),
         (None, Some(place)) if kind == Kind::Project => {
             (place.name.clone(), face(&hits, p, &place.name))
@@ -1268,6 +1268,7 @@ mod tests {
         let wsl = || w.proc(2, 0, r"C:\Windows\System32\wslrelay.exe", "");
         let row = w.one(vec![(wsl(), &[8080])]);
         assert_eq!((&*row.name, row.locked), ("WSL", Some("wsl")));
+        assert_eq!(row.face, Face::Letter('W'));
         assert_eq!((row.kind, &*row.group), (Kind::App, "apps"));
         // both of them pass on the port of one container
         let c = container("web", "nginx:1", &[8080]);

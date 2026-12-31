@@ -35,21 +35,23 @@ pub struct Hit {
 /// Names that are spelled another way in the set. "" = the icon of that name is of another maker.
 #[rustfmt::skip]
 const ALIAS: &[(&str, &str)] = &[
-    ("amazonwebservices", "aws"), ("cassandra", "apachecassandra"), ("couchdb", "apachecouchdb"),
+    ("cassandra", "apachecassandra"), ("couchdb", "apachecouchdb"),
     ("mosquitto", "eclipsemosquitto"), ("sinatra", "rubysinatra"), ("sonarqube", "sonarqubeserver"),
-    ("loki", "grafanaloki"), ("visualstudiocode", "vscode"), ("adobecreativecloud", "adobe"),
-    ("vuedotjs", "vuejs"), ("windows", "microsoftwindows"), ("wslrelay", "microsoftwindows"),
+    ("loki", "grafanaloki"),
+    ("vuedotjs", "vuejs"),
     ("uvicorn", "python"), ("minikube", "kubernetes"), ("graalvm", "openjdk"), ("linode", "akamai"),
     ("claude-code", "claudecode"), ("gemini-cli", "geminicli"), ("node", "nodedotjs"),
     ("postgres", "postgresql"), ("mongo", "mongodb"), ("next", "nextdotjs"),
     ("next-server", "nextdotjs"), ("nuxi", "nuxt"), ("ng", "angular"), ("nest", "nestjs"),
     ("rails", "rubyonrails"), ("react-scripts", "createreactapp"), ("vue-cli-service", "vuejs"),
-    ("mssql", "microsoftsqlserver"), ("claude", "claudecode"), ("gemini", "geminicli"),
-    ("mysqld", "mysql"), ("mariadbd", "mariadb"), ("mongod", "mongodb"), ("redis-server", "redis"),
-    ("valkey-server", "valkey"), ("sqlservr", "microsoftsqlserver"), ("kafka", "apachekafka"),
+    ("claude", "claudecode"), ("gemini", "geminicli"),
+    ("mariadbd", "mariadb"), ("mongod", "mongodb"), ("redis-server", "redis"),
+    ("valkey-server", "valkey"), ("kafka", "apachekafka"),
     ("nats-server", "natsdotio"), ("traefik", "traefikproxy"), ("httpd", "apache"),
     ("adb", "android"), ("cloudflared", "cloudflare"), ("tailscaled", "tailscale"),
     ("puma", ""),
+    // Duke, not the coffee cup: docs/brands.md
+    ("java", "openjdk"),
 ];
 
 /// The text of each icon by its slug: slices of the embedded file, so the set costs no copy of it.
@@ -122,7 +124,7 @@ pub fn image(image: &str) -> Option<String> {
         parts.remove(0);
     }
     let mut name = parts.pop()?.split(':').next()?;
-    // a generic name says nothing: mssql/server
+    // a generic name says nothing: redis/server
     if name == "server" {
         name = parts.pop()?;
     }
@@ -206,10 +208,8 @@ mod tests {
         for (name, slug) in [
             ("postgres:17", "postgresql"),
             ("ghcr.io/x/postgres:17", "postgresql"),
-            (
-                "mcr.microsoft.com/mssql/server:2022-latest",
-                "microsoftsqlserver",
-            ),
+            // a generic name: the part before it says what it is
+            ("ghcr.io/x/redis/server:1", "redis"),
             ("localhost:5000/postgres", "postgresql"),
             ("localhost/redis:7", "redis"),
             ("redis@sha256:0123abcd", "redis"),
@@ -240,6 +240,10 @@ mod tests {
             "ghcr.io/vercel/shop-api",
             "registry.example.com/linear/shop-api:1",
             "hashicorp/http-echo",
+            // of an owner who does not allow the icon
+            "mcr.microsoft.com/mssql/server:2022-latest",
+            "mcr.microsoft.com/dotnet/aspnet:9.0",
+            "mysql:8",
         ] {
             assert_eq!(image(name), None, "{name}");
         }
@@ -322,9 +326,9 @@ mod tests {
     fn a_runtime_is_the_language_that_runs() {
         for (cmd, slug) in [
             (&["python3", "-m", "http.server"][..], "python"),
-            (&["dotnet", "run"], "dotnet"),
             (&[r"C:\node\Node.EXE", "server.js"], "nodedotjs"),
-            (&["java", "-jar", "app.jar"], "java"),
+            // Duke, not the coffee cup of Oracle
+            (&["java", "-jar", "app.jar"], "openjdk"),
         ] {
             assert_eq!(of(cmd).runtime.as_deref(), Some(slug), "{cmd:?}");
         }
@@ -350,9 +354,38 @@ mod tests {
         assert_eq!(manage.framework.as_deref(), Some("rubyonrails"));
     }
 
+    /// docs/brands.md. The names stay in TOOLS, which keeps HeldBy from stopping the wrong program.
+    #[test]
+    fn an_icon_its_owner_forbids_is_gone_and_the_name_stays() {
+        for name in ["codex", "sqlservr", "mysqld"] {
+            assert!(TOOLS.contains(&name), "{name}");
+            assert_eq!(of(&[name]).tool, None, "{name}");
+        }
+        assert_eq!(of(&["dotnet", "run"]).runtime, None);
+        #[rustfmt::skip]
+        let gone = [
+            "aws", "bedrock", "nova", "kiro", "dynamodb", "slack", "oracle", "mysql",
+            "mysqlworkbench", "sqldeveloper", "virtualbox", "java", "dotnet", "dotnetcore",
+            "blazor", "nuget", "typescript", "azure", "azureai", "bing", "copilot",
+            "azuredatafactory", "azuredevops", "azurelogicapps", "azuresqldatabase", "cosmosdb",
+            "csharp", "entityframeworkcore", "hyperv", "microsoftentraid", "microsoftgraph",
+            "microsoftsqlserver", "msbuild", "msdos", "playwright", "powershell",
+            "visualbasic", "visualstudio", "vscode", "githubcodespaces", "microsoftwindows",
+            "microsoftedge", "adobe", "adobefirefly", "behance", "aftereffects", "dreamweaver",
+            "illustrator", "photoshop", "premierepro", "xd", "linkedin", "salesforce", "lwc",
+            "heroku", "openai", "openaigym", "codex", "dalle", "sora",
+            // the same marks, as a later set calls them
+            "amazonwebservices",
+        ];
+        for slug in gone {
+            assert!(get(slug).is_none(), "{slug}");
+        }
+        assert!(ALIAS.iter().all(|a| a.1.is_empty() || get(a.1).is_some()));
+    }
+
     #[test]
     fn the_set_is_free_to_use() {
-        assert_eq!(set().len(), 3841);
+        assert_eq!(set().len(), 3781);
         let icon = |raw: &RawValue| serde_json::from_str::<Value>(raw.get()).unwrap();
         let claude = icon(get("claudecode").unwrap());
         assert!(["s", "t", "h", "b", "v"]

@@ -37,17 +37,24 @@ const plain=json('ic-devicon-plain/package/icons.json'),col=json('ic-devicon/pac
 const nice={vscode:'VS Code',microsoftsqlserver:'SQL Server',amazonwebservices:'AWS',grafanaloki:'Loki',powershell:'PowerShell',vuejs:'Vue.js',csharp:'C#',fsharp:'F#',visualstudio:'Visual Studio'};
 for(const [s,i] of Object.entries(plain.icons).filter(([s])=>!s.includes('wordmark')&&!twin.has(s)))add({s,t:nice[s]||s[0].toUpperCase()+s.slice(1),h:main(col[s]?.body||''),b:i.body,v:128,l:'MIT',from:'devicon'},s,nice[s]||s);
 // hand picked from a coloured set: only marks that still read as one flat shape
-for(const [s,k,t,h] of [['parcel','parcel-icon','Parcel','E7B87A'],['valkey','valkey-icon','Valkey','6983FF'],['typesense','typesense-icon','Typesense','1035BC'],['weaviate','weaviate-icon','Weaviate','35A24B'],['oracle','oracle','Oracle','C74634'],['microsoftwindows','microsoft-windows-icon','Windows','0078D4'],['microsoftedge','microsoft-edge','Microsoft Edge','0C7BC9']]){const i=logos.icons[k];add({s,t,h,b:i.body.replace(/fill="(?!none)[^"]*"/g,'fill="currentColor"'),v:[i.width||logos.width||256,i.height||logos.height||256],l:'CC0-1.0',from:'logos'},s,t)}
+for(const [s,k,t,h] of [['parcel','parcel-icon','Parcel','E7B87A'],['valkey','valkey-icon','Valkey','6983FF'],['typesense','typesense-icon','Typesense','1035BC'],['weaviate','weaviate-icon','Weaviate','35A24B']]){const i=logos.icons[k];add({s,t,h,b:i.body.replace(/fill="(?!none)[^"]*"/g,'fill="currentColor"'),v:[i.width||logos.width||256,i.height||logos.height||256],l:'CC0-1.0',from:'logos'},s,t)}
 add({s:'sass',t:'Sass',h:'CC6699',b:col.sass.body.replace(/fill="(?!none)[^"]*"/g,'fill="currentColor"'),v:128,l:'MIT',from:'devicon'},'sass');
-out.find(i=>i.s=='openai').h='FFFFFF';
 // the plain Vue mark is two outlines of one V; use the two-part one so it reads when small
 Object.assign(out.find(i=>i.s=='vuejs'),{b:'<path d="m0 0l128 220.8L256 0h-51.2L128 132.48L50.56 0z"/><path opacity=".45" d="M50.56 0L128 133.12L204.8 0h-47.36L128 51.2L97.92 0z"/>',v:[256,221],l:'CC0-1.0',from:'logos'});
-const ids={amazonwebservices:'aws',cassandra:'apachecassandra',couchdb:'apachecouchdb',mosquitto:'eclipsemosquitto',sinatra:'rubysinatra',sonarqube:'sonarqubeserver',loki:'grafanaloki',visualstudiocode:'vscode',adobecreativecloud:'adobe',vuedotjs:'vuejs',windows:'microsoftwindows',wslrelay:'microsoftwindows',uvicorn:'python',minikube:'kubernetes',graalvm:'openjdk',linode:'akamai'};
+// docs/brands.md: their owners do not allow this use. Cut from the finished list, or a later set fills a name again
+// (the 'nice' name AWS above keeps devicon's amazonwebservices out in the same way)
+const banned=new Set(('aws bedrock nova kiro dynamodb slack mysql mysqlworkbench sqldeveloper virtualbox java '+
+ 'dotnet dotnetcore blazor nuget typescript azure azureai bing copilot azuredatafactory azuredevops azurelogicapps azuresqldatabase cosmosdb csharp entityframeworkcore hyperv '+
+ 'microsoftentraid microsoftgraph microsoftsqlserver msbuild msdos playwright powershell visualbasic visualstudio vscode githubcodespaces '+
+ 'adobe adobefirefly behance aftereffects dreamweaver illustrator photoshop premierepro xd linkedin salesforce lwc heroku openai openaigym codex dalle sora').split(' '));
+const all=out.length;for(let i=out.length;i--;)if(banned.has(out[i].s))out.splice(i,1);
+assert.equal(all-out.length,banned.size,'a banned icon is not in the sets');
+const ids={cassandra:'apachecassandra',couchdb:'apachecouchdb',mosquitto:'eclipsemosquitto',sinatra:'rubysinatra',sonarqube:'sonarqubeserver',loki:'grafanaloki',vuedotjs:'vuejs',uvicorn:'python',minikube:'kubernetes',graalvm:'openjdk',linode:'akamai'};
 const by=new Map(out.map(i=>[i.s,i])),want=fs.readFileSync(new URL('icons.want.txt',import.meta.url),'utf8').trim().split(/\s+/),miss=[],common=[];
 for(const w of want){const i=by.get(ids[w]||w);i?common.includes(i.s)||common.push(i.s):miss.push(w)}
 assert(by.get('nextdotjs')&&by.get('claude').h&&out.length>3500&&new Set(out.map(i=>i.s)).size==out.length);
 // the page puts the bodies in with {@html}: nothing that runs or loads
-const unsafe=/<script|[\s"'\/]on[a-z]+\s*=|href\s*=|url\((?!\s*['"]?#)/i;
+const unsafe=/<script|[\s"'\/]on[a-z]+\s*=|href\s*=|url\((?!\s*['"]?#)|@import|src\s*=|<foreignObject/i;
 for(const i of out)assert(!unsafe.test(i.b),`unsafe body: ${i.from} ${i.s}`);
 fs.writeFileSync(OUT,JSON.stringify({icons:out,common}));
 const n=k=>out.filter(i=>i.from==k).length;console.log({total:out.length,si:n('si'),lobe:n('lobe'),devicon:n('devicon'),logos:n('logos'),nohex:out.filter(i=>!i.h).length,common:common.length,MB:(fs.statSync(OUT).size/1e6).toFixed(1)});console.log('miss',miss.join(' '));console.log('dropped by licence and not refilled:',dropped.filter(t=>!seen.has(norm(t))).join(', '));
