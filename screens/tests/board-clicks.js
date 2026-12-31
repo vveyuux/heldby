@@ -23,7 +23,7 @@ await z(1300)
 
 // Another program had the port just before the stop, so its row is gone.
 {
-  const why = __language === 'th' ? 'เลยยังไม่ได้หยุดอะไร' : 'so nothing was stopped'
+  const why = __language === 'th' ? 'เลยยังไม่ได้ทำอะไร' : 'so nothing was done'
   await size(880, 480)
   await open()
   await put(eight)

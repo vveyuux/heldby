@@ -342,7 +342,7 @@ ok('a row that comes later has to be chosen by hand', !chosen() && !go())
 
 // Another program had the port just before the stop, so its row is gone.
 {
-  const why = __language === 'th' ? 'เลยยังไม่ได้หยุดอะไร' : 'so nothing was stopped'
+  const why = __language === 'th' ? 'เลยยังไม่ได้ทำอะไร' : 'so nothing was done'
   await open()
   await put(eight)
   await type('3000')
