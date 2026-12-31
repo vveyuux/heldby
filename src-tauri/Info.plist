@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSDocumentsFolderUsageDescription</key>
+  <string>HeldBy reads the names of project files here to tell you which project holds a port. Servers you start again from HeldBy read their files with this permission.</string>
+  <key>NSDesktopFolderUsageDescription</key>
+  <string>HeldBy reads the names of project files here to tell you which project holds a port. Servers you start again from HeldBy read their files with this permission.</string>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>HeldBy reads the names of project files here to tell you which project holds a port. Servers you start again from HeldBy read their files with this permission.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>Servers you start again from HeldBy may talk to other devices on your network.</string>
+</dict>
+</plist>
