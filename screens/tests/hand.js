@@ -33,7 +33,7 @@ if (screen === 'board') {
   await hand(radio.parentElement)
   ok('a choice that is clicked has the arrow keys', at() === radio, is())
 
-  const more = $$('.gh', box()).at(-1)
+  const more = $('[aria-describedby=set-logo]', box())
   await hand(more)
   await z(300)
   await hand($('header .ic', box()))

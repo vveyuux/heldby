@@ -97,6 +97,14 @@ export const th = {
   'Small sounds when something stops or starts': 'มีเสียงเบาๆ ตอนหยุดหรือเปิดโปรแกรม',
   Change: 'เปลี่ยน',
 
+  'How it stops, what it keeps and what it sends': 'หยุดยังไง เก็บอะไรไว้ และส่งอะไรออกไปบ้าง',
+
+  // How it works and What's new
+  Topics: 'หัวข้อ',
+  New: 'ใหม่',
+  Better: 'ดีขึ้น',
+  Fixed: 'แก้แล้ว',
+
   // The looks
   Appearance: 'หน้าตา',
   'App icon, color and theme': 'icon ของแอป สี และธีม',

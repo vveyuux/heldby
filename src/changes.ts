@@ -1,0 +1,23 @@
+import type { Language } from './i18n.svelte.ts'
+
+type Line = Record<Language, string>
+/** `brief` is the one thing to tell about a version. */
+export type Version = { version: string; day: string; brief?: Line; new?: Line[]; better?: Line[]; fixed?: Line[] }
+
+/** What changed, newest first. The first one is the version of the app, `pnpm test` checks that. */
+export const changes: Version[] = [
+  {
+    version: '0.1.0',
+    day: '2026-12-31',
+    brief: { en: 'The first version. See what holds a port, stop exactly that, and start it again.', th: 'เวอร์ชันแรก ดูว่าใครใช้ port อยู่ หยุดแค่ตัวนั้น แล้วเปิดกลับมาใหม่ได้' },
+    new: [
+      { en: 'Type a port or the name of a project, and Enter stops the program that holds it. The small screen opens from the menu bar or the tray, or with a shortcut.', th: 'พิมพ์เลข port หรือชื่อโปรเจกต์ แล้วกด Enter เพื่อหยุดตัวที่ใช้อยู่ จอเล็กเปิดได้จากแถบเมนู, tray หรือคีย์ลัด' },
+      { en: 'The big window shows how much memory each program takes, project by project.', th: 'หน้าต่างใหญ่แสดงว่าแต่ละโปรแกรมกิน RAM เท่าไร แยกตามโปรเจกต์' },
+      { en: 'If others would close too, HeldBy says which ones before it stops anything.', th: 'ถ้าหยุดแล้วตัวอื่นจะดับตาม HeldBy จะบอกก่อนว่ามีตัวไหนบ้าง' },
+      { en: 'A stopped program starts again with one switch, with the same command in the same folder.', th: 'ตัวที่หยุดไปแล้ว เปิดกลับมาได้ด้วยสวิตช์เดียว ใช้คำสั่งเดิม ใน folder เดิม' },
+      { en: 'Docker containers are in the same list. Stopping one leaves Docker and the others on.', th: 'container ของ Docker อยู่ในรายการเดียวกัน หยุดตัวหนึ่งแล้ว Docker กับตัวอื่นยังทำงานต่อ' },
+      { en: 'Dev servers that have been on for more than a day are listed on their own, and one press stops them.', th: 'dev server ที่เปิดค้างเกิน 1 วันมีรายการแยกให้ กดทีเดียวหยุดได้หมด' },
+      { en: 'Light and dark, six colors, nine app icons, in English and Thai.', th: 'มีธีมสว่างกับมืด สี 6 แบบ icon ของแอป 9 แบบ ใช้ได้ทั้งภาษาไทยและอังกฤษ' },
+    ],
+  },
+]

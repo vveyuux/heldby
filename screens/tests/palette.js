@@ -51,6 +51,10 @@ if (screen === 'popover') {
 } else {
   await z(1300)
 
+  // The mock has seen another version before this one.
+  const version = $('header .version')
+  ok('a new version has a dot, also in words', $('i', version) && version.ariaLabel.includes(said("What's new")), version.outerHTML)
+
   // Ways in and out.
   ok('a button in the header', !!opener() && !opener().disabled)
   opener().focus()
@@ -62,7 +66,7 @@ if (screen === 'popover') {
   look('open')
   await z(200) // the dialog fades in
   await shot('open')
-  ok('only the windows that are there are offered', [said('Settings'), said('Appearance')].every((l) => labels().includes(l)) && ![said('How it works'), said("What's new"), said('Check for updates')].some((l) => labels().includes(l)), labels().slice(-6))
+  ok('only the windows that are there are offered', ['Settings', 'Appearance', 'How it works', "What's new"].every((l) => labels().includes(said(l))) && !labels().includes(said('Check for updates')), labels().slice(-6))
   click(options()[1], 2)
   ok('the second click of a double click does nothing', !!dialog() && !did())
   await shut()
@@ -280,7 +284,7 @@ if (screen === 'popover') {
   await z(100)
 
   // The windows, by typing. One at a time.
-  for (const name of ['Settings', 'Appearance']) {
+  for (const name of ['Settings', 'Appearance', 'How it works', "What's new"]) {
     await ask(said(name))
     ok(`${name} is found`, picked() === said(name), labels().slice(0, 3))
     await enter()
@@ -303,6 +307,16 @@ if (screen === 'popover') {
     ok(`${name} closes with the window`, !$('dialog'))
     R.emit('shown', Date.now())
     await z(40)
+    ok(`after ${name} the dot is ${name === "What's new" ? 'gone' : 'there'}`, !$('i', version) === (name === "What's new"), version.outerHTML)
+  }
+  ok('it was looked at, also after the next start', localStorage.getItem('version') === version.innerText.trim(), localStorage.getItem('version'))
+  for (const [what, name] of [['help', 'How it works'], ['changes', "What's new"]]) {
+    await cmdk()
+    R.emit('show', what)
+    await z(300)
+    ok(`another window can open ${name}, in the place of the list`, !field() && $$('dialog').length === 1 && $('dialog h2').innerText === said(name), $$('dialog').length)
+    $('dialog').dispatchEvent(new Event('cancel', { cancelable: true }))
+    await z(300)
   }
   await cmdk()
   R.emit('show', 'settings')
@@ -321,7 +335,9 @@ if (screen === 'popover') {
   await z(40)
   ok('and it does not open over the question', !dialog())
   click($(`header button[aria-label="${said('Settings')}"]`))
+  click(version)
   R.emit('show', 'settings')
+  R.emit('show', 'help')
   await z(200)
   ok('nor do the settings', !dialog() && !!$('.ask'), $$('dialog').length)
   press('Escape')

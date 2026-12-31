@@ -1,0 +1,369 @@
+import type { Language } from './i18n.svelte.ts'
+
+/** `code` between backticks, and [what stands on the screen] between brackets. {config} and {logs} are folders, see Help.svelte.
+ * `group` is the heading above the first topic of a group. */
+export type Topic = { id: string; group?: string; name: string; text: string[] }
+
+/** Only what the code does now. `pnpm test` compares the two languages, the labels and the numbers. */
+export const help: Record<Language, Topic[]> = {
+  en: [
+    {
+      id: 'start',
+      group: 'Getting started',
+      name: 'Start here',
+      text: [
+        'Type the number of the port you need. HeldBy shows which program holds it, and Enter stops that one.',
+        'HeldBy lives in the menu bar of a Mac, and in the tray on Windows and Linux. A click on its icon opens the small screen, where you type. The button at the top right of it opens the big window, which shows how much memory each program takes.',
+        'A stopped program stays in the list, but pale. Its switch starts it again, as long as HeldBy runs.',
+        '[Older than a day] in the big window lists the dev servers that you may have forgotten. One press stops them all.',
+      ],
+    },
+    {
+      id: 'owner',
+      name: 'How it knows who holds a port',
+      text: [
+        'It asks your computer. The system knows which program waits at each port, and tells HeldBy without a password.',
+        'HeldBy then reads how that program was started, in which folder, how long ago and how much memory it takes. The folder says which project it is.',
+        'It looks again every 2 seconds, as long as one of its screens is open.',
+        'Only programs that wait at a port are listed, not those that are just connected to one. Ports for UDP are not in the list.',
+      ],
+    },
+    {
+      id: 'memory',
+      name: 'What the thickness means',
+      text: [
+        'The thicker the band in the big window, the more memory the program takes. A stopped one has no band.',
+        'The number in a row counts the program and all that stops with it. So it is about what you get back.',
+        '[This computer] is the sum of the programs you see, not all the memory in use. Rows that are folded away, as under [3 more], only count once you open them.',
+      ],
+    },
+    {
+      id: 'names',
+      name: 'Names of projects',
+      text: [
+        'A project has the name of its folder. Click the name in the big window to give it another one.',
+        'Only HeldBy shows that name, and nothing in the project changes. [Use the folder name] brings the old one back.',
+        'To find the project, HeldBy goes up from the folder that the program runs in. It takes the folder with `.git` in it, or else the nearest one with a file such as `package.json`. What belongs to no project is under [Apps].',
+      ],
+    },
+    {
+      id: 'keys',
+      name: 'Search and shortcuts',
+      text: [
+        'A shortcut opens the small screen from any app. At first it is `Ctrl+Alt+P`, which is `⌃⌥P` on a Mac. You can choose another one in [Settings].',
+        'You have to hold two keys and press a third. One of the two is Ctrl, or ⌘ on a Mac and Win on Windows. With fewer keys, typing or copying in other apps would stop working.',
+        "Linux with Wayland gives no shortcuts to apps. [Settings] then shows a command. Add a shortcut that runs it in your computer's own keyboard settings.",
+        'On the small screen you can also type the name of a project. If more than one program fits, Enter stops nothing until you choose one with the arrow keys.',
+        'In the big window, press Ctrl or ⌘ with K. `3000` goes to that row, `stop 3000` stops it.',
+      ],
+    },
+    {
+      id: 'stop',
+      group: 'Stopping',
+      name: 'How it stops only that one',
+      text: [
+        'HeldBy stops the program that holds the port, and what belongs to it. A browser that has the page open is not touched.',
+        'It looks once more right before it stops anything. If another program has the port by then, nothing is stopped, and the row says so.',
+        'One command such as `npm run dev` often runs several programs. HeldBy stops them together. The terminal and the editor you started it from stay open.',
+        'If others would close too, HeldBy names them first and waits for your answer.',
+      ],
+    },
+    {
+      id: 'force',
+      name: 'Stop anyway, or force close',
+      text: [
+        '[Stop anyway] means: I have read the warning, stop it. [Force close] means: do not wait, end it now.',
+        '[Stop anyway] comes before anything is stopped, when others would close too, something may be lost, or it would come right back. After it, the program is stopped in the usual way: it is asked to close, and can finish what it is doing.',
+        '[Force close] comes when a program was asked and still runs after 10 seconds, or when it cannot be asked at all. It ends at once, and what is not saved is lost.',
+        'Dev servers such as Vite or Next.js are the exception. They get 3 seconds and are then forced without a question. On Windows they are forced at once, as it has no way to ask them.',
+      ],
+    },
+    {
+      id: 'docker',
+      name: 'Docker',
+      text: [
+        'Each container is a row of its own, and only that container is stopped. Docker itself and the others go on.',
+        'Docker asks the container to close, and forces it when that takes too long. A database gets 10 seconds from HeldBy, and is only forced when you press [Force close].',
+        'The switch starts the same container again. One that was started with `--rm` deletes itself when it stops, so HeldBy warns you first and cannot bring it back.',
+        'Only containers with a port on this computer are listed. The rest of the list also works when Docker is off.',
+      ],
+    },
+    {
+      id: 'locked',
+      name: "Why some can't be stopped",
+      text: [
+        'Because they are not yours to stop, or because too much would stop with them. Such a row has no switch, and says why.',
+        'It can be a part of the system, a program of another user, or Docker itself, which would take all containers with it. A program in WSL has to be stopped in WSL.',
+        'A Mac can use ports 5000 and 7000 to receive AirPlay. If you need them, turn off AirPlay Receiver in System Settings.',
+        'A row can also be several programs of one app. Open it, and stop just one.',
+      ],
+    },
+    {
+      id: 'back',
+      name: 'Why some come back',
+      text: [
+        'Because something else starts them again. On a Mac that is often `brew services`, and on Linux systemd.',
+        'HeldBy checks this before it stops such a program, and shows the command that really ends it, for example `brew services stop redis`. Press [Copy command] and run it in a terminal. With [Stop anyway] it stops, but most likely comes back.',
+        'After each stop HeldBy looks for 2 more seconds. If another program opened it again, the row says which one. When that one can be stopped too, there is a button for it.',
+      ],
+    },
+    {
+      id: 'again',
+      group: 'Starting again',
+      name: 'Start again, and your secrets',
+      text: [
+        'HeldBy runs the same command in the same folder, with the same environment. Passwords and keys in that environment stay in memory only.',
+        'The environment is the list of settings that a program gets when it starts. HeldBy never writes it to a file and never shows it. When HeldBy quits, the list is gone, and so are the stopped rows.',
+        'If another program has the port by now, HeldBy says which one and starts nothing.',
+        'If one command had opened several programs, the switch may bring back only this one. The row then says so, and has the command for all of them when HeldBy knows it.',
+        'Some rows have a button that copies the command instead of a switch. HeldBy could not read all it needs, so run that one in a terminal.',
+      ],
+    },
+    {
+      id: 'log',
+      name: 'Where its output goes',
+      text: [
+        'Into a file. What a program prints after HeldBy started it again is no longer in the old terminal.',
+        'For port 3000 the file is `{logs}rerun-3000.log`. If a start fails, HeldBy shows you the first error from it.',
+        'HeldBy empties the file when it gets larger than 5 MB, and when HeldBy quits.',
+        'While HeldBy is closed, nobody watches the size. A program that goes on running and prints a lot can fill the disk. Stop it before you quit, or open HeldBy again: it then empties a file that is too large.',
+      ],
+    },
+    {
+      id: 'quit',
+      name: 'When you quit HeldBy',
+      text: [
+        'What runs keeps running, also what HeldBy started again. What you stopped can no longer be started from here.',
+        'Closing the window does not quit. HeldBy stays in the menu bar or the tray, and you quit from the menu of that icon. If stopped programs would be lost, it asks you first.',
+        'Quit in the Dock of a Mac does not ask, and neither does shutting down. The stopped rows are then lost. Start what you still need before that.',
+      ],
+    },
+    {
+      id: 'free',
+      group: 'Your computer',
+      name: 'Free, but it does not work',
+      text: [
+        '[Free] means that no program waits at that port. On Windows that is not always enough.',
+        'Windows keeps some ports for itself, for example for Hyper-V and WSL. They are not in the list that HeldBy reads, so it may call them free.',
+        'If your server is not allowed to use such a port, choose another number. To see which ones Windows keeps, run `netsh interface ipv4 show excludedportrange protocol=tcp`.',
+      ],
+    },
+    {
+      id: 'folders',
+      name: 'What macOS asks you',
+      text: [
+        'macOS may ask if HeldBy can read your Documents, Desktop or Downloads. That can happen when a project is in one of them.',
+        'HeldBy reads a folder there for .NET programs, to find the name of the project file. A server that you start again from HeldBy reads its own files there, and macOS asks in the name of HeldBy.',
+        'If you say no, you can still see and stop programs as before. But a server that you start again there may not run, as it cannot read its files.',
+        'macOS can also ask about devices on your network, when a server that you started again talks to one. You can change your answers in System Settings, under Privacy & Security.',
+      ],
+    },
+    {
+      id: 'files',
+      name: 'What HeldBy keeps',
+      text: [
+        'Your settings, the names you gave to projects and the icon you chose. They are files on this computer.',
+        'They are in `{config}`: `settings.json`, `names.json`, `icon.png` and `tray.png`. If you delete them while HeldBy is closed, it starts with the settings and names it had at first.',
+        '[Open with the computer] is kept by the system. The colors of projects are kept by the windows of the app. What HeldBy started again has a file for its output.',
+      ],
+    },
+    {
+      id: 'net',
+      name: 'What goes to the internet',
+      text: [
+        'Nothing. HeldBy sends no statistics, has no account, and does not even look for new versions.',
+        'All icons are inside the app. HeldBy only speaks to the Docker on this computer. [Open] goes to `http://localhost`, which is this computer too.',
+        'The programs that you start again can use the internet, as they did before.',
+      ],
+    },
+    {
+      id: 'update',
+      name: 'New versions',
+      text: [
+        'HeldBy cannot update itself yet. This version stays until you install another one.',
+        'You have to quit HeldBy for that, and then it forgets what you stopped. Start what you still need first.',
+        "The number at the top of the big window is your version. A click on it opens [What's new]. A dot beside it means that the version is new here and you have not looked yet.",
+      ],
+    },
+  ],
+  th: [
+    {
+      id: 'start',
+      group: 'เริ่มต้น',
+      name: 'เริ่มตรงนี้',
+      text: [
+        'พิมพ์เลข port ที่อยากใช้ HeldBy จะบอกว่าโปรแกรมไหนใช้อยู่ กด Enter แล้วตัวนั้นก็หยุด',
+        'HeldBy อยู่บนแถบเมนูของ Mac ส่วน Windows กับ Linux อยู่ใน tray คลิกที่ icon แล้วจอเล็กจะเปิดขึ้นมาให้พิมพ์ ปุ่มมุมขวาบนของจอเล็กจะเปิดหน้าต่างใหญ่ ซึ่งเห็นด้วยว่าแต่ละตัวกิน RAM เท่าไร',
+        'ตัวที่หยุดแล้วยังอยู่ในรายการแบบจางๆ เปิดสวิตช์แล้วมันจะรันใหม่ ทำได้จนกว่าจะออกจาก HeldBy',
+        '[เปิดค้างเกิน 1 วัน] ในหน้าต่างใหญ่ รวม dev server ที่คุณอาจลืมปิดไว้ กดทีเดียวหยุดได้หมด',
+      ],
+    },
+    {
+      id: 'owner',
+      name: 'รู้ได้ยังไงว่าใครใช้ port',
+      text: [
+        'ถามจากเครื่องของคุณเอง ระบบรู้อยู่แล้วว่าโปรแกรมไหนเปิด port ไหน และบอก HeldBy ได้โดยไม่ต้องใส่รหัสผ่าน',
+        'จากนั้น HeldBy จะอ่านว่าโปรแกรมนั้นเปิดด้วยคำสั่งอะไร ใน folder ไหน เปิดมานานแค่ไหน และกิน RAM เท่าไร ดูจาก folder ก็รู้ว่าเป็นของโปรเจกต์ไหน',
+        'ถ้าเปิดจอของ HeldBy อยู่ แอปจะอ่านใหม่ทุก 2 วินาที',
+        'ในรายการมีเฉพาะโปรแกรมที่เปิด port รออยู่ ตัวที่แค่ต่อเข้าไปหาจะไม่ขึ้น และไม่รวม port แบบ UDP',
+      ],
+    },
+    {
+      id: 'memory',
+      name: 'แถบหนาหรือบาง บอกอะไร',
+      text: [
+        'แถบในหน้าต่างใหญ่ยิ่งหนา โปรแกรมนั้นยิ่งกิน RAM มาก ตัวที่หยุดแล้วจะไม่มีแถบ',
+        'เลขในแต่ละแถวนับรวมทุกตัวที่จะหยุดไปด้วยกัน เลยพอบอกได้ว่าหยุดแล้วจะได้ RAM คืนเท่าไร',
+        '[เครื่องนี้] คือผลรวมของโปรแกรมที่เห็นอยู่ ไม่ใช่ RAM ทั้งหมดที่เครื่องใช้ ส่วนแถวที่พับไว้ เช่นใน [อีก 3 ตัว] จะนับก็ต่อเมื่อกางออกมาแล้ว',
+      ],
+    },
+    {
+      id: 'names',
+      name: 'ชื่อโปรเจกต์',
+      text: [
+        'โปรเจกต์ใช้ชื่อเดียวกับ folder ถ้าอยากเปลี่ยน คลิกที่ชื่อในหน้าต่างใหญ่ได้เลย',
+        'ชื่อใหม่เห็นแค่ใน HeldBy ไม่แตะอะไรในโปรเจกต์ กด [ใช้ชื่อ folder] เมื่ออยากได้ชื่อเดิมคืน',
+        'HeldBy หาโปรเจกต์โดยไล่ขึ้นไปจาก folder ที่โปรแกรมรันอยู่ เจอ folder ที่มี `.git` ก็ใช้อันนั้น ถ้าไม่มีก็ใช้อันที่ใกล้ที่สุดที่มีไฟล์อย่าง `package.json` ส่วนตัวที่ไม่ได้อยู่ในโปรเจกต์ไหนจะอยู่ใต้ [แอป]',
+      ],
+    },
+    {
+      id: 'keys',
+      name: 'ค้นหาและคีย์ลัด',
+      text: [
+        'อยู่ในแอปไหนก็กดคีย์ลัดเปิดจอเล็กได้ ตอนแรกตั้งไว้เป็น `Ctrl+Alt+P` ถ้าเป็น Mac คือ `⌃⌥P` เปลี่ยนได้ใน [ตั้งค่า]',
+        'คีย์ลัดต้องกดค้างสองปุ่มแล้วกดอีกปุ่ม หนึ่งในสองปุ่มที่ค้างต้องเป็น Ctrl หรือ ⌘ บน Mac หรือ Win บน Windows ถ้าใช้น้อยกว่านี้จะไปทับการพิมพ์หรือ copy ในแอปอื่น',
+        'Linux ที่ใช้ Wayland ไม่ให้แอปตั้งคีย์ลัดเอง ใน [ตั้งค่า] จะมีคำสั่งให้แทน เอาไปเพิ่มเป็นคีย์ลัดในตั้งค่าคีย์บอร์ดของเครื่อง',
+        'ในจอเล็กจะพิมพ์ชื่อโปรเจกต์ก็ได้ ถ้าตรงกันหลายตัว กด Enter แล้วจะยังไม่หยุดอะไร ต้องกดลูกศรเลือกก่อน',
+        'ในหน้าต่างใหญ่ กด Ctrl หรือ ⌘ กับ K พิมพ์ `3000` เพื่อไปที่แถวนั้น หรือ `หยุด 3000` เพื่อหยุดเลย',
+      ],
+    },
+    {
+      id: 'stop',
+      group: 'หยุดโปรแกรม',
+      name: 'หยุดยังไงไม่ให้โดนตัวอื่น',
+      text: [
+        'HeldBy หยุดแค่โปรแกรมที่ถือ port นั้น กับตัวที่เป็นส่วนหนึ่งของมัน browser ที่เปิดหน้าเว็บนั้นค้างไว้ไม่โดนไปด้วย',
+        'ก่อนหยุดจะเช็คอีกรอบ ถ้าตอนนั้น port เปลี่ยนไปเป็นของโปรแกรมอื่นแล้ว HeldBy จะไม่หยุดอะไรเลย และบอกไว้ในแถว',
+        'คำสั่งเดียวอย่าง `npm run dev` มักเปิดหลายโปรแกรมพร้อมกัน HeldBy จะหยุดให้ทั้งชุด ส่วน terminal กับ editor ที่คุณใช้เปิดมันยังอยู่เหมือนเดิม',
+        'ถ้าหยุดแล้วตัวอื่นจะดับตาม HeldBy จะบอกชื่อก่อน แล้วรอให้คุณตัดสินใจ',
+      ],
+    },
+    {
+      id: 'force',
+      name: '“หยุดเลย” กับ “บังคับปิด”',
+      text: [
+        '[หยุดเลย] คืออ่านคำเตือนแล้ว ให้หยุดได้ ส่วน [บังคับปิด] คือไม่ต้องรอแล้ว ปิดเดี๋ยวนี้',
+        '[หยุดเลย] ขึ้นมาก่อนจะหยุดอะไร เวลาที่ตัวอื่นจะดับตาม อาจมีอะไรหาย หรือหยุดแล้วมันจะกลับมาเอง กดแล้วก็หยุดแบบปกติ คือขอให้โปรแกรมปิดตัวเอง มันจึงยังมีเวลาทำงานที่ค้างให้เสร็จ',
+        '[บังคับปิด] ขึ้นมาเมื่อขอให้ปิดแล้ว 10 วินาทีผ่านไปยังไม่ปิด หรือเมื่อเป็นโปรแกรมที่ขอให้ปิดไม่ได้ กดแล้วดับทันที งานที่ยังไม่ save จะหาย',
+        'dev server เช่น Vite หรือ Next.js จะต่างออกไป HeldBy ให้เวลา 3 วินาที แล้วบังคับปิดเลยโดยไม่ถาม ส่วนบน Windows จะบังคับปิดทันที เพราะไม่มีวิธีขอให้มันปิดเอง',
+      ],
+    },
+    {
+      id: 'docker',
+      name: 'Docker',
+      text: [
+        'container หนึ่งตัวคือหนึ่งแถว หยุดแถวไหนก็หยุดแค่ container นั้น ตัว Docker กับ container อื่นยังทำงานต่อ',
+        'Docker จะขอให้ container ปิดตัวเองก่อน ถ้านานเกินไปถึงจะบังคับปิด แต่ถ้าเป็น database HeldBy จะรอ 10 วินาที และบังคับปิดเฉพาะตอนที่คุณกด [บังคับปิด]',
+        'เปิดสวิตช์แล้วจะได้ container ตัวเดิมกลับมา ยกเว้นตัวที่เปิดด้วย `--rm` ซึ่งจะลบตัวเองทันทีที่หยุด HeldBy จะเตือนก่อน เพราะเปิดกลับมาให้ไม่ได้',
+        'ในรายการมีเฉพาะ container ที่เปิด port บนเครื่องนี้ ถ้า Docker ปิดอยู่ แถวอื่นๆ ก็ยังใช้ได้ตามปกติ',
+      ],
+    },
+    {
+      id: 'locked',
+      name: 'ทำไมบางตัวหยุดไม่ได้',
+      text: [
+        'เพราะตัวนั้นไม่ใช่ของคุณ หรือถ้าหยุดแล้วจะมีอย่างอื่นดับตามเยอะเกินไป แถวแบบนี้ไม่มีสวิตช์ และบอกเหตุผลไว้ให้',
+        'อาจเป็นของระบบ เป็นของ user อื่นในเครื่อง หรือเป็นตัว Docker เองที่ถ้าปิดแล้ว container จะดับหมด ส่วนตัวที่รันใน WSL ต้องไปหยุดใน WSL',
+        'Mac อาจใช้ port 5000 กับ 7000 รับ AirPlay อยู่ ถ้าอยากได้คืน ให้ปิด AirPlay Receiver ใน System Settings',
+        'บางแถวรวมหลายโปรแกรมของแอปเดียวกันไว้ กางออกแล้วหยุดทีละตัวได้',
+      ],
+    },
+    {
+      id: 'back',
+      name: 'ทำไมบางตัวกลับมาเอง',
+      text: [
+        'เพราะมีตัวอื่นคอยเปิดให้มันอยู่ บน Mac มักเป็น `brew services` ส่วนบน Linux คือ systemd',
+        'ก่อนหยุดโปรแกรมแบบนี้ HeldBy จะเช็คให้ แล้วบอกคำสั่งที่หยุดมันได้จริง เช่น `brew services stop redis` กด [คัดลอกคำสั่ง] แล้วเอาไปรันใน terminal ถ้ากด [หยุดเลย] มันจะหยุด แต่อีกเดี๋ยวก็น่าจะกลับมา',
+        'หยุดแล้ว HeldBy จะเฝ้าดูต่ออีก 2 วินาที ถ้ามีโปรแกรมอื่นเปิดมันขึ้นมาใหม่ ในแถวจะบอกว่าตัวไหน ถ้าหยุดตัวนั้นได้ก็จะมีปุ่มให้กด',
+      ],
+    },
+    {
+      id: 'again',
+      group: 'เปิดใหม่',
+      name: 'เปิดใหม่ และรหัสลับของคุณ',
+      text: [
+        'HeldBy รันคำสั่งเดิม ใน folder เดิม ด้วย environment เดิม รหัสผ่านกับ key ที่อยู่ในนั้นเก็บไว้ใน memory อย่างเดียว',
+        'environment คือค่าต่างๆ ที่โปรแกรมได้รับตอนเปิด HeldBy ไม่เขียนลงไฟล์และไม่เอามาโชว์ พอออกจาก HeldBy ค่าพวกนี้ก็หายไป แถวที่หยุดไว้ก็หายไปด้วย',
+        'ถ้าตอนนั้นมีโปรแกรมอื่นใช้ port ไปแล้ว HeldBy จะบอกว่าตัวไหน และยังไม่เปิดอะไร',
+        'ถ้าคำสั่งเดียวเคยเปิดไว้หลายโปรแกรม สวิตช์อาจเปิดกลับมาแค่ตัวนี้ตัวเดียว ในแถวจะบอกไว้ และถ้า HeldBy รู้คำสั่งที่เปิดทั้งชุด ก็จะมีให้คัดลอก',
+        'บางแถวไม่มีสวิตช์ มีแต่ปุ่มคัดลอกคำสั่ง เพราะ HeldBy อ่านข้อมูลที่ต้องใช้ได้ไม่ครบ ตัวนั้นให้เอาคำสั่งไปรันใน terminal เอง',
+      ],
+    },
+    {
+      id: 'log',
+      name: 'log ไปอยู่ที่ไหน',
+      text: [
+        'อยู่ในไฟล์ พอ HeldBy เปิดโปรแกรมให้ใหม่แล้ว log ของมันจะไม่ขึ้นใน terminal เดิมอีก',
+        'ถ้าเป็น port 3000 ไฟล์คือ `{logs}rerun-3000.log` ถ้าเปิดไม่สำเร็จ HeldBy จะหยิบ error แรกในไฟล์มาให้ดู',
+        'HeldBy ล้างไฟล์ให้เมื่อใหญ่เกิน 5 MB และล้างอีกทีตอนออกจากแอป',
+        'แต่ตอนที่ HeldBy ปิดอยู่ ไม่มีใครคุมขนาดไฟล์ ถ้าโปรแกรมนั้นยังรันต่อและพิมพ์ log เยอะ ดิสก์อาจเต็มได้ หยุดมันก่อนออกจากแอป หรือเปิด HeldBy อีกครั้งก็ได้ ถ้าไฟล์ใหญ่เกินจะล้างให้ทันที',
+      ],
+    },
+    {
+      id: 'quit',
+      name: 'ออกจาก HeldBy แล้วเป็นยังไง',
+      text: [
+        'ตัวที่รันอยู่ก็รันต่อ รวมถึงตัวที่ HeldBy เปิดให้ใหม่ ส่วนตัวที่หยุดไว้จะเปิดกลับจากตรงนี้ไม่ได้แล้ว',
+        'ปิดหน้าต่างยังไม่ใช่การออก HeldBy ยังอยู่บนแถบเมนูหรือใน tray ถ้าจะออก ให้ใช้เมนูของ icon ตรงนั้น ถ้ามีตัวที่หยุดไว้และจะเปิดกลับไม่ได้ แอปจะถามก่อน',
+        'แต่ถ้าสั่งออกจาก Dock ของ Mac หรือปิดเครื่อง แอปจะไม่ได้ถาม แถวที่หยุดไว้หายไปเลย ตัวไหนยังต้องใช้ให้เปิดกลับก่อน',
+      ],
+    },
+    {
+      id: 'free',
+      group: 'เครื่องของคุณ',
+      name: 'ขึ้นว่าว่าง แต่ใช้ไม่ได้',
+      text: [
+        '[ว่าง] แปลว่าไม่มีโปรแกรมไหนเปิด port นั้นอยู่ แต่บน Windows แค่นี้อาจยังไม่พอ',
+        'Windows กัน port บางช่วงไว้ใช้เอง เช่น ให้ Hyper-V กับ WSL เลขพวกนี้ไม่อยู่ในรายการที่ HeldBy อ่าน เลยอาจขึ้นว่าว่าง',
+        'ถ้า server ของคุณไม่ได้รับอนุญาตให้ใช้ port นั้น ให้เปลี่ยนไปใช้เลขอื่น อยากรู้ว่า Windows กันเลขไหนไว้บ้าง ให้รัน `netsh interface ipv4 show excludedportrange protocol=tcp`',
+      ],
+    },
+    {
+      id: 'folders',
+      name: 'macOS ถามอะไรบ้าง',
+      text: [
+        'macOS อาจถามว่าจะให้ HeldBy อ่าน Documents, Desktop หรือ Downloads ไหม เจอได้เมื่อมีโปรเจกต์อยู่ในนั้น',
+        'ถ้าเป็นโปรแกรม .NET HeldBy ต้องอ่าน folder เพื่อหาชื่อไฟล์โปรเจกต์ ส่วน server ที่คุณเปิดใหม่จาก HeldBy ก็ต้องอ่านไฟล์ของมันเอง แต่ macOS จะถามในชื่อ HeldBy',
+        'ถ้าไม่อนุญาต ก็ยังดูและหยุดได้ทุกตัวเหมือนเดิม แต่ server ในนั้นที่เปิดใหม่จาก HeldBy อาจรันไม่ขึ้น เพราะอ่านไฟล์ตัวเองไม่ได้',
+        'ถ้า server ที่เปิดใหม่ต้องคุยกับอุปกรณ์อื่นในวงเน็ตเดียวกัน macOS ก็อาจถามด้วย เปลี่ยนคำตอบได้ใน System Settings ตรง Privacy & Security',
+      ],
+    },
+    {
+      id: 'files',
+      name: 'HeldBy เก็บอะไรไว้บ้าง',
+      text: [
+        'ค่าที่ตั้งไว้ ชื่อที่คุณตั้งให้โปรเจกต์ และ icon ที่เลือก เก็บเป็นไฟล์อยู่ในเครื่องนี้',
+        'ไฟล์อยู่ใน `{config}` มี `settings.json`, `names.json`, `icon.png` และ `tray.png` ถ้าลบตอนที่ HeldBy ปิดอยู่ ค่าที่ตั้งไว้กับชื่อโปรเจกต์จะกลับไปเป็นแบบตอนแรก',
+        'ส่วน [เปิดพร้อมเครื่อง] ระบบเป็นคนเก็บ และสีของแต่ละโปรเจกต์เก็บอยู่กับหน้าต่างของแอป นอกนั้นก็มีไฟล์ log ของตัวที่ HeldBy เปิดให้ใหม่',
+      ],
+    },
+    {
+      id: 'net',
+      name: 'ส่งอะไรออกเน็ตบ้าง',
+      text: [
+        'ไม่ส่งอะไรเลย HeldBy ไม่เก็บสถิติ ไม่มี account และตอนนี้ยังไม่เช็คเวอร์ชันใหม่ด้วย',
+        'icon ทั้งหมดอยู่ในแอปแล้ว ส่วน Docker ก็คุยเฉพาะตัวที่อยู่ในเครื่องนี้ ปุ่ม [เปิดดู] พาไปที่ `http://localhost` ซึ่งก็คือเครื่องนี้เหมือนกัน',
+        'โปรแกรมที่คุณเปิดใหม่ยังใช้เน็ตได้เหมือนที่มันเคยใช้',
+      ],
+    },
+    {
+      id: 'update',
+      name: 'เวอร์ชันใหม่',
+      text: [
+        'ตอนนี้ HeldBy ยังอัปเดตตัวเองไม่ได้ จะเป็นเวอร์ชันนี้ไปจนกว่าคุณจะติดตั้งตัวใหม่',
+        'ก่อนติดตั้งต้องออกจาก HeldBy แล้วแอปจะลืมตัวที่หยุดไว้ ตัวไหนยังต้องใช้ให้เปิดกลับก่อน',
+        'เลขด้านบนของหน้าต่างใหญ่คือเวอร์ชันที่ใช้อยู่ คลิกแล้วจะเปิด [มีอะไรใหม่] ถ้ามีจุดอยู่ข้างๆ แปลว่าเพิ่งเปลี่ยนเวอร์ชันและคุณยังไม่ได้เปิดดู',
+      ],
+    },
+  ],
+}

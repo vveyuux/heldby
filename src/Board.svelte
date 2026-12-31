@@ -5,14 +5,17 @@
   import { version } from '../package.json'
   import { onHidden, onShow, onShown, quit, rename, type Entry, type Snapshot } from './api.ts'
   import Appearance from './Appearance.svelte'
+  import Changes from './Changes.svelte'
   import { colours } from './colours.svelte.ts'
   import { Desk } from './desk.svelte.ts'
   import Detail from './Detail.svelte'
   import { art } from './faces.svelte.ts'
   import { flow, layout, ROW, type Over } from './flow.ts'
   import { hue, shade, size, sum, weight } from './format.ts'
+  import Help from './Help.svelte'
   import { t } from './i18n.svelte.ts'
   import { isDark, look } from './look.svelte.ts'
+  import { versions } from './news.svelte.ts'
   import Older from './Older.svelte'
   import Palette from './Palette.svelte'
   import { flat, fresh, stoppable, tucked } from './pick.ts'
@@ -39,13 +42,17 @@
   let opened = $state.raw<Record<string, boolean>>({})
   let over = $state.raw<Over>(null)
   let renaming = $state.raw<Entry | null>(null)
-  let setting = $state(false)
-  /** Appearance on its own, as Cmd+K opens it. */
-  let looking = $state(false)
+  /** The window that lies over this one, besides Rename and the list of Cmd+K. */
+  let pane = $state<Pane | null>(null)
   let asking = $state(false)
   let finding = $state(false)
-  /** Settings, How it works and the like put their window here, and Cmd+K offers it from then on. */
-  const panes: Partial<Record<Pane, () => void>> = { settings: () => (setting = true), appearance: () => (looking = true) }
+  /** The windows that are there, and Cmd+K offers them. */
+  const panes: Partial<Record<Pane, () => void>> = {
+    settings: () => (pane = 'settings'),
+    appearance: () => (pane = 'appearance'),
+    help: () => (pane = 'help'),
+    changes: () => (pane = 'changes'),
+  }
 
   const all = $derived(desk.all)
   const hidden = $derived(all.filter(tucked))
@@ -252,21 +259,21 @@
       if (!chosen) steadily(() => (kept = find((picked = main[0]?.id ?? null))))
     })
     await onHidden(() => {
-      desk.open = asking = setting = looking = finding = false
-      desk.said = renaming = over = null
+      desk.open = asking = finding = false
+      desk.said = renaming = pane = over = null
       then = undefined
       desk.forget()
     })
     await onShow((what) => {
-      if (what === 'settings') {
-        if (finding) then = () => (setting = true)
-        else setting ||= free()
+      if (what !== 'quit') {
+        if (finding) then = () => (pane = what)
+        else if (free()) pane = what
         finding = false
+        return
       }
-      if (what !== 'quit') return
-      if (!renaming && !setting && !looking && !finding) return ask(true)
-      renaming = null
-      setting = looking = finding = false
+      if (!renaming && !pane && !finding) return ask(true)
+      renaming = pane = null
+      finding = false
       then = () => ask(true)
     })
   }
@@ -281,12 +288,12 @@
     finding = !finding && free()
   }
   /** No other dialog or question, and none on its way. */
-  const free = () => !renaming && !setting && !looking && !asking && !then
+  const free = () => !renaming && !pane && !asking && !then
 </script>
 
 <!-- Not every system says when it opens this window. -->
 <svelte:document onvisibilitychange={() => document.hidden || (desk.open = true)} />
-<svelte:window onkeydown={(e) => (e.key === 'Escape' && !renaming && !setting && !looking && asking ? ask(false) : hotkey(e))} />
+<svelte:window onkeydown={(e) => (e.key === 'Escape' && !renaming && !pane && asking ? ask(false) : hotkey(e))} />
 
 <div class="window">
   <main class="shell">
@@ -297,9 +304,11 @@
       <button class="ic" aria-label={t('Find')} aria-keyshortcuts="Meta+K Control+K" onclick={(e) => e.detail < 2 && free() && (finding = true)}>
         <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.2" /><path d="M10.2 10.2L13.5 13.5" /></svg>
       </button>
-      <!-- What this opens is not there yet. -->
-      <button class="m" disabled aria-label={t('Version {version}', { version })}>{version}</button>
-      <button class="ic" aria-label={t('Settings')} onclick={() => free() && (setting = true)}>
+      <button class="m version" aria-label="{t('Version {version}', { version })}{versions.unread ? `, ${t("What's new")}` : ''}" onclick={(e) => e.detail < 2 && free() && (pane = 'changes')}>
+        {version}
+        {#if versions.unread}<i></i>{/if}
+      </button>
+      <button class="ic" aria-label={t('Settings')} onclick={() => free() && (pane = 'settings')}>
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5h6M12.5 5h1M2.5 11h1M7.5 11h6" /><circle cx="10.5" cy="5" r="1.9" /><circle cx="5.5" cy="11" r="1.9" /></svg>
       </button>
     </header>
@@ -432,11 +441,14 @@
 {#if renaming}
   <Rename group={renaming.group} name={renaming.project} save={(name) => rename(renaming!.group, name)} onclose={() => (renaming = null)} ongone={gone} />
 {/if}
-{#if looking}
-  <Appearance onclose={() => (looking = false)} ongone={gone} />
-{/if}
-{#if setting}
-  <Settings copy={(text) => copy('', text)} onclose={() => (setting = false)} ongone={gone} />
+{#if pane === 'settings'}
+  <Settings copy={(text) => copy('', text)} onclose={() => (pane = null)} ongone={gone} />
+{:else if pane === 'appearance'}
+  <Appearance onclose={() => (pane = null)} ongone={gone} />
+{:else if pane === 'help'}
+  <Help onclose={() => (pane = null)} ongone={gone} />
+{:else if pane === 'changes'}
+  <Changes onclose={() => (pane = null)} ongone={gone} />
 {/if}
 
 <style>
@@ -478,6 +490,29 @@
     margin: 0;
     font-size: 14.5px;
     font-weight: 450;
+  }
+
+  .version {
+    position: relative;
+    height: 26px;
+    padding: 0 8px;
+    border-radius: 8px;
+  }
+
+  .version:hover {
+    background: light-dark(#00000012, #ffffff12);
+    color: var(--ink);
+  }
+
+  /* Outside of the text, so the number stays where it is. */
+  .version i {
+    position: absolute;
+    top: 4px;
+    right: 0;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--go);
   }
 
   .says {

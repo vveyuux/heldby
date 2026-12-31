@@ -1,10 +1,13 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
   import { keys } from './api.ts'
+  import { version } from '../package.json'
   import Appearance from './Appearance.svelte'
+  import Changes from './Changes.svelte'
   import Choice from './Choice.svelte'
   import Credits from './Credits.svelte'
   import Dialog from './Dialog.svelte'
+  import Help from './Help.svelte'
   import { language, t, type Language } from './i18n.svelte.ts'
   import { MAC, pressed, spoken } from './keys.ts'
   import { chosen, put, trouble } from './settings.svelte.ts'
@@ -14,7 +17,7 @@
   let { copy, onclose, ongone }: { copy: (text: string) => Promise<{ copied: boolean }>; onclose: () => void; ongone: () => void } = $props()
 
   let looks = $state(false)
-  let thanks = $state(false)
+  let reads = $state<'help' | 'changes' | 'credits' | null>(null)
   /** It waits for other keys. */
   let hears = $state(false)
   let shortcut = $state.raw<Awaited<ReturnType<typeof keys>>>({ works: true, command: null })
@@ -51,7 +54,7 @@
   ]
 </script>
 
-{#snippet about(at: keyof typeof chosen, title: string, text = '')}
+{#snippet about(at: keyof typeof chosen | 'help' | 'changes', title: string, text = '')}
   <div>
     <span id="set-{at}">{title}</span>
     {#if trouble.now?.at === at}<Why fail={trouble.now.fail} />{:else if text}<small aria-live="polite">{text}</small>{/if}
@@ -71,7 +74,7 @@
   ></button>
 {/snippet}
 
-<Dialog title={t('Settings')} wide={460} under={looks || thanks} {onclose} {ongone}>
+<Dialog title={t('Settings')} wide={460} under={looks || !!reads} {onclose} {ongone}>
   <section class="card">
     <div class="row">
       {@render about('language', t('Language'))}
@@ -110,17 +113,24 @@
       <button class="gh" aria-describedby="set-logo" onclick={() => (looks = true)}>{t('Change')}</button>
     </div>
     <div class="row">
-      <div>
-        <span>{t('Credits')}</span>
-        <small id="set-credits">{t('Icons and their licences')}</small>
-      </div>
-      <button class="gh" aria-describedby="set-credits" onclick={() => (thanks = true)}>{t('Open')}</button>
+      {@render about('help', t('How it works'), t('How it stops, what it keeps and what it sends'))}
+      <button class="gh" aria-describedby="set-help" onclick={() => (reads = 'help')}>{t('Open')}</button>
+    </div>
+    <div class="row">
+      {@render about('changes', t("What's new"), t('Version {version}', { version }))}
+      <button class="gh" aria-describedby="set-changes" onclick={() => (reads = 'changes')}>{t('Open')}</button>
+    </div>
+    <div class="row">
+      {@render about('credits', t('Credits'), t('Icons and their licences'))}
+      <button class="gh" aria-describedby="set-credits" onclick={() => (reads = 'credits')}>{t('Open')}</button>
     </div>
   </section>
 </Dialog>
 
 {#if looks}<Appearance onclose={() => (looks = false)} />{/if}
-{#if thanks}<Credits onclose={() => (thanks = false)} />{/if}
+{#if reads === 'help'}<Help onclose={() => (reads = null)} />{/if}
+{#if reads === 'changes'}<Changes onclose={() => (reads = null)} />{/if}
+{#if reads === 'credits'}<Credits onclose={() => (reads = null)} />{/if}
 
 <style>
   section {
