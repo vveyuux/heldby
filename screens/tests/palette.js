@@ -59,8 +59,9 @@ if (screen === 'popover') {
   ok('it opens, and the field has the keys', !!dialog()?.open && document.activeElement === field(), document.activeElement.outerHTML.slice(0, 80))
   ok('the first row is chosen', picked() === '3000 shop-web', picked())
   look('open')
+  await z(200) // the dialog fades in
   await shot('open')
-  ok('no window that is not there is offered', !labels().includes(said('Settings')) && !labels().includes(said('How it works')), labels().slice(-4))
+  ok('only the windows that are there are offered', [said('Settings'), said('Appearance')].every((l) => labels().includes(l)) && ![said('How it works'), said("What's new"), said('Check for updates')].some((l) => labels().includes(l)), labels().slice(-6))
   click(options()[1], 2)
   ok('the second click of a double click does nothing', !!dialog() && !did())
   await shut()
@@ -119,6 +120,7 @@ if (screen === 'popover') {
   await type(stop(3000))
   ok('a whole number chooses the stop', picked() === stop(3000) && $('small', chosen()).textContent === 'shop-web', [picked(), chosen()?.textContent])
   look('stop')
+  await z(200) // the dialog fades in
   await shot('stop')
   await enter({ isComposing: true })
   await enter({ keyCode: 229 })
@@ -266,10 +268,47 @@ if (screen === 'popover') {
   await enter()
   await z(400)
   ok('which changes', dark() !== was)
+  ok('and is saved as in Appearance', last('set_settings')?.settings.theme === (was ? 'light' : 'dark'), last('set_settings'))
+  answers.set_settings = () => Promise.reject(fail('broken'))
   await ask('dark')
   await enter()
   await z(400)
-  delete document.documentElement.dataset.theme
+  ok('when it is not saved it goes back, and that is told', dark() !== was && $('header [role=status]').innerText.length > 0, $('header').innerText)
+  answers.set_settings = null
+  R.emit('settings', { language: null, shortcut: 'Ctrl+Alt+P', autostart: false, sound: true, theme: null, tint: 'Ember', logo: 'Loose night' })
+  await z(100)
+
+  // The windows, by typing. One at a time.
+  for (const name of ['Settings', 'Appearance']) {
+    await ask(said(name))
+    ok(`${name} is found`, picked() === said(name), labels().slice(0, 3))
+    await enter()
+    await z(300)
+    ok(`and ${name} takes its place`, !field() && $$('dialog').length === 1 && $('dialog h2').innerText === said(name) && $('dialog').contains(document.activeElement), $$('dialog h2').map((h) => h.innerText))
+    await cmdk()
+    click(opener())
+    await z(40)
+    ok(`no list over ${name}`, !field())
+    R.emit('show', 'quit')
+    await z(500)
+    ok(`the question closes ${name}`, !$('dialog') && !!$('.ask'), $$('dialog').length)
+    press('Escape')
+    await z(200)
+    await ask(said(name))
+    await enter()
+    await z(300)
+    R.emit('hidden')
+    await z(300)
+    ok(`${name} closes with the window`, !$('dialog'))
+    R.emit('shown', Date.now())
+    await z(40)
+  }
+  await cmdk()
+  R.emit('show', 'settings')
+  await z(300)
+  ok('Settings from the small screen takes the place of the list', !field() && $$('dialog').length === 1 && $('dialog h2').innerText === said('Settings'), $$('dialog').length)
+  $('dialog').dispatchEvent(new Event('cancel', { cancelable: true }))
+  await z(300)
 
   // Quit, and closing the window.
   await cmdk()
@@ -298,6 +337,7 @@ if (screen === 'popover') {
   await enter()
   ok('Enter then does nothing', !!dialog())
   look('nothing')
+  await z(200) // the dialog fades in
   await shot('nothing')
   await shut()
   await put([...many, ...Array.from({ length: 20 }, (_, i) => entry(9000 + i, `extra-${i}`, of('a-project-with-a-name-that-is-as-long-as-a-name-can-ever-be')))])
@@ -306,5 +346,6 @@ if (screen === 'popover') {
   await type(__language === 'th' ? 'หยุด a-' : 'stop a-')
   look('long names')
   ok('nothing is wider than the list', $('.ways').scrollWidth <= $('.ways').clientWidth, [$('.ways').scrollWidth, $('.ways').clientWidth])
+  await z(200) // the dialog fades in
   await shot('long')
 }

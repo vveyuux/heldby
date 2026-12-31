@@ -4,13 +4,16 @@
   import type { Entry } from './api.ts'
   import Cartridge from './Cartridge.svelte'
   import type { Desk } from './desk.svelte.ts'
+  import Dialog from './Dialog.svelte'
   import { art } from './faces.svelte.ts'
   import { find, pieces } from './find.ts'
-  import { t } from './i18n.svelte.ts'
-  import { isDark, look, spread } from './look.svelte.ts'
+  import { language, t } from './i18n.svelte.ts'
+  import { isDark } from './look.svelte.ts'
   import { digits } from './pick.ts'
   import type Row from './Row.svelte'
+  import { put, trouble } from './settings.svelte.ts'
   import { isPane, may, search, spaced, stopAllOf, sure, ways, type Pane, type Way } from './ways.ts'
+  import { reasons, words as said } from './why.ts'
 
   type Props = {
     desk: Desk
@@ -20,8 +23,9 @@
     onrename: (entry: Entry) => void
     copy: (id: string, text: string) => ReturnType<ComponentProps<typeof Row>['oncopy']>
     onclose: () => void
+    ongone: () => void
   }
-  let { desk, panes, onshow, onrename, copy, onclose }: Props = $props()
+  let { desk, panes, onshow, onrename, copy, onclose, ongone }: Props = $props()
 
   // It stays as it was while it is open, or a row would move away under the next key.
   // svelte-ignore state_referenced_locally
@@ -42,17 +46,12 @@
   /** The one that Enter does, -1 for none. */
   let at = $state(sure(made, rows, ''))
 
-  let dialog: HTMLDialogElement
+  let field: HTMLInputElement
   let list: HTMLElement
 
-  function open(el: HTMLDialogElement) {
-    dialog = el
-    el.showModal()
-  }
-
   /** The one way out, so that what had the focus has it again, before anything else is done. */
-  export function close() {
-    dialog.close()
+  function close() {
+    field.closest('dialog')!.close()
     onclose()
   }
 
@@ -71,7 +70,7 @@
 
   /** The list is old by now, so the row is looked up again. What cannot be done to it any more is not done. */
   function act({ act: { do: what, id }, port }: Way, from: Element) {
-    if (what === 'theme') spread(() => (look.theme = isDark() ? 'light' : 'dark'), from)
+    if (what === 'theme') void theme(from) // while the list is there to spread from
     close()
     const now = desk.all.flatMap((e) => [e, ...e.many])
     const row = now.find((e) => e.id === id)
@@ -92,6 +91,13 @@
       onshow(row.id) // what it says about a stop or a start stands in the row
       void (what === 'stop' ? desk.halt([row], { port }) : desk.run(row))
     }
+  }
+
+  /** Saved as in Appearance, and told when that did not work. */
+  async function theme(from: Element) {
+    await put('theme', isDark() ? 'light' : 'dark', from)
+    const fail = trouble.now?.at === 'theme' ? trouble.now.fail : null
+    if (fail) desk.say(() => reasons(fail).map((one) => said(one, 0, [], language.now)).join(' '))
   }
 
   async function follow(what: 'open' | 'copy', row: Entry, port: number) {
@@ -116,88 +122,60 @@
   }
 </script>
 
-<dialog
-  class="shell"
-  aria-label={t('Find')}
-  {@attach open}
-  oncancel={(e) => {
-    e.preventDefault()
-    close()
-  }}
-  onclick={(e) => (e.target === e.currentTarget ? close() : dialog.querySelector('input')!.focus())}
->
-  <!-- svelte-ignore a11y_autofocus -->
-  <input
-    autofocus
-    type="text"
-    role="combobox"
-    aria-expanded="true"
-    aria-controls="ways"
-    aria-activedescendant={found[at] ? `way-${at}` : undefined}
-    aria-label={t('Find')}
-    placeholder={t('Port, project or command')}
-    autocomplete="off"
-    autocapitalize="off"
-    spellcheck="false"
-    bind:value={() => words, type}
-    {onkeydown}
-  />
-  <div class={{ card: true, ways: true }} id="ways" role="listbox" aria-label={t('Find')} bind:this={list}>
-    {#each found as way, i (way.act)}
-      <!-- The field keeps the focus and has the keys. A double click on what opened this does nothing here. -->
-      <!-- svelte-ignore a11y_click_events_have_key_events -->
-      <div id="way-{i}" class="way" role="option" tabindex="-1" aria-selected={i === at} onclick={(e) => e.detail < 2 && act(way, e.currentTarget)}>
-        <span class="mark">
-          {#if way.art}
-            <Cartridge art={way.art} dim={way.off} />
-          {:else}
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
-          {/if}
-        </span>
-        <span class="label">{#each pieces(way.label, spaced(made, words)) as { part, hit }, n (n)}{#if hit}<mark>{part}</mark>{:else}{part}{/if}{/each}</span>
-        <small>{way.kind}</small>
-      </div>
-    {:else}
-      <p>{t('Nothing by that name.')}</p>
-    {/each}
+<Dialog title={t('Find')} wide={560} bare onclose={close} {ongone}>
+  <!-- A click beside the rows leaves the keys in the field. -->
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <div class="find" onclick={() => field.focus()}>
+    <!-- svelte-ignore a11y_autofocus -->
+    <input
+      autofocus
+      type="text"
+      role="combobox"
+      aria-expanded="true"
+      aria-controls="ways"
+      aria-activedescendant={found[at] ? `way-${at}` : undefined}
+      aria-label={t('Find')}
+      placeholder={t('Port, project or command')}
+      autocomplete="off"
+      autocapitalize="off"
+      spellcheck="false"
+      bind:this={field}
+      bind:value={() => words, type}
+      {onkeydown}
+    />
+    <div class={{ card: true, ways: true }} id="ways" role="listbox" aria-label={t('Find')} bind:this={list}>
+      {#each found as way, i (way.act)}
+        <!-- The field keeps the focus and has the keys. A double click on what opened this does nothing here. -->
+        <!-- svelte-ignore a11y_click_events_have_key_events -->
+        <div id="way-{i}" class="way" role="option" tabindex="-1" aria-selected={i === at} onclick={(e) => e.detail < 2 && act(way, e.currentTarget)}>
+          <span class="mark">
+            {#if way.art}
+              <Cartridge art={way.art} dim={way.off} />
+            {:else}
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
+            {/if}
+          </span>
+          <span class="label">{#each pieces(way.label, spaced(made, words)) as { part, hit }, n (n)}{#if hit}<mark>{part}</mark>{:else}{part}{/if}{/each}</span>
+          <small>{way.kind}</small>
+        </div>
+      {:else}
+        <p>{t('Nothing by that name.')}</p>
+      {/each}
+    </div>
+    <footer class="m" aria-hidden="true">
+      <span>↑↓ {t('Choose')}</span>
+      <span>↵ {t('Do it')}</span>
+      <span>esc {t('Cancel')}</span>
+    </footer>
   </div>
-  <footer class="m" aria-hidden="true">
-    <span>↑↓ {t('Choose')}</span>
-    <span>↵ {t('Do it')}</span>
-    <span>esc {t('Cancel')}</span>
-  </footer>
-</dialog>
+</Dialog>
 
 <style>
-  dialog {
-    width: min(560px, calc(100vw - 24px));
-    height: min(440px, calc(100vh - 32px));
-    max-height: none;
-    margin-top: max(16px, calc(44vh - 240px));
-    overflow: hidden;
-    border: 0;
-    color: var(--ink);
-    box-shadow: 0 0 0 1px light-dark(#00000024, #ffffff1c), 0 40px 80px -20px light-dark(#0006, #000e);
-  }
-
-  dialog[open] {
+  .find {
     display: flex;
     flex-direction: column;
     gap: 3px;
-  }
-
-  dialog::backdrop {
-    background: light-dark(#0000001f, #00000059);
-  }
-
-  @media (prefers-reduced-motion: no-preference) {
-    dialog {
-      transition: opacity 0.13s;
-
-      @starting-style {
-        opacity: 0;
-      }
-    }
+    height: min(432px, calc(100vh - 32px));
   }
 
   input {

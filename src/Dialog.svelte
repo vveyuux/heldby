@@ -7,6 +7,8 @@
   type Props = {
     title: string
     wide: number
+    /** No head: the title is only said, and it is gone at once when closed, so that it can open again. */
+    bare?: boolean
     /** Its content has a way out of its own. */
     ends?: boolean
     /** Another one lies over it, and this one comes back after that. */
@@ -16,7 +18,7 @@
     ongone?: () => void
     children: Snippet
   }
-  let { title, wide, ends = false, under = false, onclose, ongone, children }: Props = $props()
+  let { title, wide, bare = false, ends = false, under = false, onclose, ongone, children }: Props = $props()
   const id = $props.id()
 
   /** The top edge stays where it was at first, so nothing moves when a text gets longer. */
@@ -46,8 +48,10 @@
 <dialog
   class={{ shell: true, under }}
   style:--wide="{wide}px"
-  aria-labelledby={id}
-  transition:fade|global={quick}
+  aria-label={bare ? title : undefined}
+  aria-labelledby={bare ? undefined : id}
+  in:fade|global={quick}
+  out:fade|global={bare ? { duration: 0 } : quick}
   {@attach open}
   oncancel={(e) => {
     e.preventDefault()
@@ -56,14 +60,16 @@
   onclick={(e) => e.target === e.currentTarget && onclose()}
   onkeydown={(e) => e.repeat && e.key === 'Enter' && e.preventDefault()}
 >
-  <header>
-    <h2 {id}>{title}</h2>
-    {#if !ends}
-      <button class="ic" aria-label={t('Close')} onclick={onclose}>
-        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
-      </button>
-    {/if}
-  </header>
+  {#if !bare}
+    <header>
+      <h2 {id}>{title}</h2>
+      {#if !ends}
+        <button class="ic" aria-label={t('Close')} onclick={onclose}>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
+        </button>
+      {/if}
+    </header>
+  {/if}
   {@render children()}
 </dialog>
 

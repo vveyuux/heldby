@@ -41,7 +41,7 @@ if (document.startViewTransition) {
 }
 
 if (screen === 'board') {
-  const gear = $('header .ic'),
+  const gear = $('header .ic:last-child'),
     boxes = () => $$('dialog').filter((d) => getComputedStyle(d).opacity === '1'),
     box = () => boxes().at(-1),
     row = (name) => $$('.row', box()).find((r) => r.innerText.startsWith(said(name))),

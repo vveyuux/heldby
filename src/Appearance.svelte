@@ -9,7 +9,7 @@
   import { tap } from './sound.ts'
   import Why from './Why.svelte'
 
-  let { onclose }: { onclose: () => void } = $props()
+  let { onclose, ongone }: { onclose: () => void; ongone?: () => void } = $props()
 
   onDestroy(() => (trouble.now = null)) // it was seen
 
@@ -27,7 +27,7 @@
   ])
 </script>
 
-<Dialog title={t('Appearance')} wide={500} {onclose}>
+<Dialog title={t('Appearance')} wide={500} {onclose} {ongone}>
   <section class="card">
     <h3>{t('App icon')} <span>{called(chosen.logo)}</span></h3>
     <Choice label={t('App icon')} options={logos.map((value) => ({ value, name: called(value) }))} value={chosen.logo} onpick={(logo) => (tap(), put('logo', logo))}>

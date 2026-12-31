@@ -4,6 +4,7 @@
   import { prefersReducedMotion, Tween } from 'svelte/motion'
   import { version } from '../package.json'
   import { onHidden, onShow, onShown, quit, rename, type Entry, type Snapshot } from './api.ts'
+  import Appearance from './Appearance.svelte'
   import { colours } from './colours.svelte.ts'
   import { Desk } from './desk.svelte.ts'
   import Detail from './Detail.svelte'
@@ -39,11 +40,12 @@
   let over = $state.raw<Over>(null)
   let renaming = $state.raw<Entry | null>(null)
   let setting = $state(false)
+  /** Appearance on its own, as Cmd+K opens it. */
+  let looking = $state(false)
   let asking = $state(false)
   let finding = $state(false)
-  let palette = $state<Palette>()
   /** Settings, How it works and the like put their window here, and Cmd+K offers it from then on. */
-  const panes: Partial<Record<Pane, () => void>> = {}
+  const panes: Partial<Record<Pane, () => void>> = { settings: () => (setting = true), appearance: () => (looking = true) }
 
   const all = $derived(desk.all)
   const hidden = $derived(all.filter(tucked))
@@ -250,19 +252,21 @@
       if (!chosen) steadily(() => (kept = find((picked = main[0]?.id ?? null))))
     })
     await onHidden(() => {
-      palette?.close()
-      desk.open = asking = setting = false
+      desk.open = asking = setting = looking = finding = false
       desk.said = renaming = over = null
       then = undefined
       desk.forget()
     })
     await onShow((what) => {
-      if (what === 'settings') setting ||= !renaming
+      if (what === 'settings') {
+        if (finding) then = () => (setting = true)
+        else setting ||= !renaming && !looking
+        finding = false
+      }
       if (what !== 'quit') return
-      palette?.close()
-      if (!renaming && !setting) return ask(true)
+      if (!renaming && !setting && !looking && !finding) return ask(true)
       renaming = null
-      setting = false
+      setting = looking = finding = false
       then = () => ask(true)
     })
   }
@@ -274,16 +278,15 @@
     if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || letter(e) !== 'k') return
     e.preventDefault()
     if (e.repeat) return
-    if (finding) palette!.close()
-    else finding = free()
+    finding = !finding && free()
   }
   /** No other dialog or question, and none on its way. */
-  const free = () => !renaming && !asking && !then
+  const free = () => !renaming && !setting && !looking && !asking && !then
 </script>
 
 <!-- Not every system says when it opens this window. -->
 <svelte:document onvisibilitychange={() => document.hidden || (desk.open = true)} />
-<svelte:window onkeydown={(e) => (e.key === 'Escape' && !renaming && !setting && asking ? ask(false) : hotkey(e))} />
+<svelte:window onkeydown={(e) => (e.key === 'Escape' && !renaming && !setting && !looking && asking ? ask(false) : hotkey(e))} />
 
 <div class="window">
   <main class="shell">
@@ -423,11 +426,14 @@
 {/snippet}
 
 {#if finding}
-  <Palette bind:this={palette} {desk} {panes} {copy} onshow={select} onrename={(entry) => (renaming = entry)} onclose={() => (finding = false)} />
+  <Palette {desk} {panes} {copy} onshow={select} onrename={(entry) => (renaming = entry)} onclose={() => (finding = false)} ongone={gone} />
 {/if}
 
 {#if renaming}
   <Rename group={renaming.group} name={renaming.project} save={(name) => rename(renaming!.group, name)} onclose={() => (renaming = null)} ongone={gone} />
+{/if}
+{#if looking}
+  <Appearance onclose={() => (looking = false)} ongone={gone} />
 {/if}
 {#if setting}
   <Settings copy={(text) => copy('', text)} onclose={() => (setting = false)} ongone={gone} />
