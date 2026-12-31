@@ -2,8 +2,10 @@
 // Run it when `pnpm test` says that a package is missing. scripts/notices.left-out.txt has the crates that are only there to build or to test.
 // node scripts/notices.mjs <toolchain> : the same, and reads the notices of Rust's standard library again, into scripts/notices.std.json.
 // That is a folder of rustup, such as ~/.rustup/toolchains/stable-..., after `rustup component add rust-src`. The Rust of Homebrew has no whole list.
+import assert from 'node:assert'
 import { execFileSync } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { build } from 'vite'
 
@@ -74,6 +76,23 @@ async function atHome({ name, repository, folder }) {
   }
   return asked.get(list)
 }
+
+/** webview2-com-sys puts a library of Microsoft into the .exe, and has no notice of it. Its version is WEBVIEW2_VERSION in crates/update-bindings/src/main.rs of webview2-rs. */
+const SDK = '1.0.3800.47'
+const LIBRARY = 'x64/WebView2LoaderStatic.lib'
+async function microsoft({ folder }) {
+  const temp = mkdtempSync(join(tmpdir(), 'heldby-webview2-'))
+  try {
+    const pack = join(temp, 'sdk.zip')
+    writeFileSync(pack, Buffer.from(await (await get(`https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/${SDK}`)).arrayBuffer()))
+    const inside = (file) => execFileSync('unzip', ['-p', pack, file], { maxBuffer: 1e9 })
+    assert(inside(`build/native/${LIBRARY}`).equals(readFileSync(join(folder, LIBRARY))), `webview2-com-sys has another WebView2 SDK than ${SDK}`)
+    for (const file of ['LICENSE.txt', 'NOTICE.txt']) add(`Microsoft WebView2 SDK ${SDK}`, inside(file).toString(), `https://www.nuget.org/packages/Microsoft.Web.WebView2/${SDK}`)
+  } finally {
+    rmSync(temp, { recursive: true, force: true })
+  }
+}
+await microsoft(packages.find(({ name }) => name === 'webview2-com-sys'))
 
 const std = join(root, 'scripts/notices.std.json')
 if (process.argv[2]) {

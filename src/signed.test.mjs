@@ -95,5 +95,8 @@ test('the release runs only actions that nobody can change afterwards, and nothi
   const uses = [...text.matchAll(/uses: (.*)/g)].map(([, action]) => action)
   assert.ok(uses.length > 5)
   assert.deepEqual(uses.filter((action) => !/^[\w/-]+@[0-9a-f]{40} # \S/.test(action)), [])
+  const versions = [...text.matchAll(/^ *(?:node-)?version: (.*)/gm)].map(([, version]) => version.trim())
+  assert.deepEqual(versions.filter((version) => !/^\d+\.\d+\.\d+$/.test(version)), [])
+  assert.equal(versions.length, 3)
   assert.ok(!/^ *(cache|- uses: .*cache.*):/m.test(text) && !uses.some((action) => /cache/.test(action)))
 })
