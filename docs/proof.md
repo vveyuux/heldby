@@ -43,3 +43,37 @@ Start with the app not running. Typed digits show under the field, and after clo
 | Cmd+H, then open it again | not tried yet | - | - | - |
 
 On Linux and Windows only this was run: the unit tests on Ubuntu 22.04, and a compile check of the Windows code.
+
+## 3. Start again
+
+2026-12-31, HeldBy 0.1.0.
+
+Seen on macOS 26.5 with throwaway projects. A test program outside of HeldBy opened each one, stopped it with the rules of HeldBy, started it with `rerun::start`, and did both a second time. Once in a temporary folder and once in a folder in Documents.
+
+"Back" means: the first port was held again by the program that was just opened, within the 10 seconds that HeldBy waits, and the page answered with status 200.
+
+| Project | Opened with | Temporary folder | Documents |
+| --- | --- | --- | --- |
+| Next.js 16.5.3 | `next dev --port N` | back, 2 of 2 | back, 2 of 2 |
+| Next.js 16.5.3 | `npm run dev -- --port N` | back, 2 of 2 | back, 2 of 2 |
+| Next.js 16.5.3 | `pnpm dev --port N` | back, 2 of 2 | back, 2 of 2 |
+| Vite 8.4.6 | `vite --port N` | back, 2 of 2 | back, 2 of 2 |
+| Vite 8.4.6 | `npm run dev -- --port N` | back, 2 of 2 | back, 2 of 2 |
+| Vite 8.4.6 | `pnpm dev --port N` | back, 2 of 2 | back, 2 of 2 |
+| .NET 8 | `dotnet watch run --urls http://localhost:N` | back, 2 of 2 | back, 2 of 2 |
+| Python 3.9 | `python3 -m http.server N` | back, 2 of 2 | back, 2 of 2 |
+| Python 3.9 | `python3 app.py N` | back, 2 of 2 | back, 2 of 2 |
+| Python 3.9 | `uvicorn main:app --reload --port N` from a `.venv` | back, 2 of 2 | back, 2 of 2 |
+| Next.js with Tailwind CSS | `npm run dev`, which is `run-p` of `next dev` and `tailwindcss --watch` | back, 2 of 2 | back, 2 of 2 |
+| Node.js | a server that connects to the router once when it starts | back, 2 of 2 | back, 2 of 2 |
+
+- The port was held again after 0.2 to 0.9 seconds, `dotnet watch` took 2.4 to 3.7 seconds.
+- After every restart Tailwind still built the CSS when a page changed.
+- Vite, Python and Node.js had the same environment as before. With .NET three values were new, all of them made by `dotnet watch` for each run. Next.js writes a title over its command, so its environment could not be compared.
+- `dotnet watch` did not close when it was asked, and was forced after 3 seconds. The compiler that .NET keeps for all projects was left running, on purpose.
+- The connection to the router worked before and after.
+- An app without a window, opened by the system with `open`, came back on its port 2 of 2 times.
+
+Not tried yet: a restart from HeldBy itself. macOS may then ask whether HeldBy can use Documents or the local network. The test program ran from a terminal, so this says nothing about those questions.
+
+On Ubuntu 22.04 the same start was only tried by the tests, with small Node.js servers, directly and through npm. On Windows nobody has seen it run: only a compile check.

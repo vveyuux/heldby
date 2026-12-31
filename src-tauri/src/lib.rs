@@ -1,5 +1,6 @@
 pub mod chain;
 pub mod panel;
+pub mod rerun;
 pub mod scan;
 
 use tauri::AppHandle;

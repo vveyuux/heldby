@@ -1,4 +1,5 @@
 use crate::chain::{self, LANGS, SHELLS};
+use crate::rerun;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ffi::OsString;
@@ -208,15 +209,21 @@ pub enum Yes {
     Force,
 }
 
-fn unread(detail: impl ToString) -> Fail {
-    Fail {
-        code: "scan",
-        detail: detail.to_string(),
-        ports: vec![],
-        also: vec![],
-        ask: Yes::No,
-        more: vec![],
+impl Fail {
+    pub fn new(code: &'static str, detail: impl ToString) -> Fail {
+        Fail {
+            code,
+            detail: detail.to_string(),
+            ports: vec![],
+            also: vec![],
+            ask: Yes::No,
+            more: vec![],
+        }
     }
+}
+
+fn unread(detail: impl ToString) -> Fail {
+    Fail::new("scan", detail)
 }
 
 pub fn scan() -> Result<Scan, Fail> {
@@ -230,13 +237,16 @@ pub fn scan() -> Result<Scan, Fail> {
             ports.entry(pid).or_default().push(port);
         }
     }
+    let all = procs.values();
+    let cut = all.clone().filter(|p| rerun::is_cut(p.pid, p.started));
+    let mine = all.filter_map(|p| Some((p.pid, rerun::mine(p.pid, p.started)?.dev)));
     let scan = Scan {
         raws: vec![],
+        cut: cut.map(|p| p.pid).collect(),
+        mine: mine.collect(),
         procs,
         ports,
         taken,
-        cut: HashSet::new(),
-        mine: HashMap::new(),
         tree: Tree::default(),
     };
     Ok(chain::join(chain::raws(scan)))
@@ -386,7 +396,18 @@ fn with_system<T>(read: impl FnOnce(&mut System) -> T) -> Result<T, Fail> {
     }
 }
 
-pub fn alive(pid: u32, started: u64) -> bool {
+pub fn alive(pid: u32, start: u64) -> bool {
+    // not being able to look is no proof that it stopped
+    look(pid).is_none_or(|found| found == Some(start))
+}
+
+/// When it started. None = it is not running, or nobody can say: no reason to send it a signal.
+pub fn started(pid: u32) -> Option<u64> {
+    look(pid).flatten()
+}
+
+/// Some(None) = it is not running, None = the list could not be read.
+fn look(pid: u32) -> Option<Option<u64>> {
     let (pid, me) = (Pid::from_u32(pid), Pid::from_u32(std::process::id()));
     with_system(|sys| {
         sys.refresh_processes_specifics(
@@ -394,13 +415,12 @@ pub fn alive(pid: u32, started: u64) -> bool {
             true,
             ProcessRefreshKind::nothing().without_tasks(),
         );
-        // without ourselves the list was not read, and that is no proof that it stopped
-        sys.process(me).is_none()
-            || sys
-                .process(pid)
-                .is_some_and(|p| p.start_time() == started && !ended(p))
+        // without ourselves the list was not read
+        sys.process(me)?;
+        let found = sys.process(pid).filter(|p| !ended(p));
+        Some(found.map(Process::start_time))
     })
-    .unwrap_or(true)
+    .ok()?
 }
 
 /// It finished, but the system still lists it.
