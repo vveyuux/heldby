@@ -61,8 +61,8 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
     popover.on_window_event(move |event| match event {
         WindowEvent::Focused(false) => {
             if !seen(&handle, "popover") {
-                // Cmd+H hides it without `hide`.
-                closed(&handle);
+                // Cmd+H hides only the app: without this the screen comes back with it, and no `shown`.
+                hide(&handle);
             } else if let Some(pid) = asking() {
                 watch(&handle, pid);
             } else {
@@ -268,7 +268,7 @@ fn watch(app: &AppHandle, mut pid: i32) {
                 let front = asking();
                 let pid = front.unwrap_or(pid);
                 let open = seen(&handle, "popover");
-                let next = next(open, front.is_some(), on_screen(pid), left);
+                let next = next(open, front.is_some(), has_window(pid), left);
                 let wait = next == Next::Wait;
                 WATCHING.store(wait, Ordering::Relaxed);
                 match next {
@@ -341,9 +341,9 @@ fn asking() -> Option<i32> {
     None
 }
 
-/// Has this process a window on the screen? Yes when the system does not tell.
+/// Has this process a window, also on another Space? Yes when the system does not tell.
 #[cfg(target_os = "macos")]
-fn on_screen(pid: i32) -> bool {
+fn has_window(pid: i32) -> bool {
     use objc2::{rc::Retained, runtime::AnyObject};
     use objc2_foundation::{ns_string, NSArray, NSDictionary, NSNumber, NSString};
     type Windows = NSArray<NSDictionary<NSString, AnyObject>>;
@@ -351,8 +351,8 @@ fn on_screen(pid: i32) -> bool {
     extern "C" {
         fn CGWindowListCopyWindowInfo(option: u32, window: u32) -> *mut Windows;
     }
-    // 1: only windows on the screen. SAFETY: a Copy function gives a list we own, or null.
-    let windows = unsafe { Retained::from_raw(CGWindowListCopyWindowInfo(1, 0)) };
+    // 0: all windows. SAFETY: a Copy function gives a list we own, or null.
+    let windows = unsafe { Retained::from_raw(CGWindowListCopyWindowInfo(0, 0)) };
     let other = |w: Retained<NSDictionary<NSString, AnyObject>>| {
         w.objectForKey(ns_string!("kCGWindowOwnerPID"))
             .and_then(|owner| owner.downcast::<NSNumber>().ok())
@@ -362,7 +362,7 @@ fn on_screen(pid: i32) -> bool {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn on_screen(_pid: i32) -> bool {
+fn has_window(_pid: i32) -> bool {
     true
 }
 
@@ -450,7 +450,7 @@ enum Next {
     Stop,
 }
 
-/// `front`: the permission window has the keys. `up`: it is on the screen. `left`: it had lost the keys at the last look too.
+/// `front`: the permission window has the keys. `up`: it still exists, maybe on another Space. `left`: it had lost the keys at the last look too.
 fn next(open: bool, front: bool, up: bool, left: bool) -> Next {
     match (open, front, up) {
         (false, ..) => Next::Stop,
