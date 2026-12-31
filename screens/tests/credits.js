@@ -69,7 +69,9 @@ if (screen === 'board') {
   await soon(() => $('.packages', box()))
   const packages = $('.packages', box()),
     whole = $$('.text', packages).map((e) => e.textContent)
-  ok('every package has its text, or what it says about itself', whole.length > 150 && whole.every((text) => text.length > 100) && $$('li', packages).length > 20 && whole.some((text) => /svelte \d[^]*Svelte Contributors/.test(text)), [whole.length, $$('li', packages).length])
+  ok('every package has its text', whole.length > 150 && whole.every((text) => text.length > 100) && [/svelte \d[^]*Svelte Contributors/, /Rust standard library \d[^]*The Rust Standard Library is dual-licensed/].every((one) => whole.some((text) => one.test(text))), whole.length)
+  ok('and what came without one says where it is from', whole.some((text) => /objc2 \d[^]*github\.com\/madsmtm\/objc2\/blob\//.test(text)))
+  ok('no package is left without a text', !packages.innerText.includes(said('These came without a licence file. This is what they say about themselves.')))
   ok('and the source of the one that asks for it', packages.textContent.includes('https://crates.io/crates/option-ext/'), packages.textContent.slice(0, 300))
   scroller().scrollTop = 0
   look('credits')

@@ -34,6 +34,14 @@ test('every package in the app is in the credits, with its licence or what it sa
   assert.ok(modules.has('svelte'))
   assert.deepEqual([...modules].map((name) => `${name} ${JSON.parse(read(`../node_modules/${name}/package.json`)).version}`).filter((name) => !shown.has(name)), [], again)
 
+  // A text from elsewhere is that of the commit that the package was made from, so it cannot change.
+  const taken = texts.flatMap(({ of, from = {} }) => Object.entries(from).flatMap(([url, names]) => names.map((name) => [url, name, of.includes(name)])))
+  assert.ok(taken.length > 25)
+  assert.deepEqual(taken.filter(([url, , its]) => !its || !/^https:\/\/github\.com\/[^/]+\/[^/]+\/blob\/[0-9a-f]{40}\/[^/]+$/.test(url)), [])
+  const library = JSON.parse(read('../scripts/notices.std.json'))
+  assert.ok(shown.has(library.name) && library.inside.length > 5)
+  assert.ok(texts.filter((one) => one.of.includes(library.name)).length > 10)
+
   assert.ok(texts.every(({ text }) => text.length > 100) && bare.every(({ licence, url }) => licence && url))
   assert.deepEqual(sources.map(({ url }) => url), ['https://crates.io/crates/option-ext/0.2.0'], 'who asks for it is told where the source is')
 })
