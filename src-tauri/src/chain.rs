@@ -501,7 +501,7 @@ fn inside(f: &str, root: &Path) -> Option<String> {
     })
 }
 
-fn within(f: &str, root: &Path) -> bool {
+pub fn within(f: &str, root: &Path) -> bool {
     inside(f, root).is_some()
 }
 
@@ -1832,18 +1832,19 @@ pub fn shared(top: u32, pids: &[u32], scan: &Scan, root: Option<&Path>) -> Optio
 
 /// A container command that is still open under top.
 pub fn containers(top: u32, scan: &Scan) -> Option<String> {
+    under(scan, top).find_map(|p| Some(opens(p)?.0.into()))
+}
+
+/// The container command that this is and its word, when it holds containers open: `docker` and `run`.
+pub fn opens(p: &Proc) -> Option<(&str, &str)> {
     const STAYS: &[&str] = &["up", "run", "start", "watch"];
     const ENDS: &[&str] = &[
         "exec", "logs", "ps", "build", "pull", "push", "stop", "down", "attach", "cp",
     ];
-    under(scan, top).find_map(|p| {
-        let name = names(p).iter().find(|n| CLI.contains(&n.as_str()))?;
-        let word = program(p)
-            .words
-            .iter()
-            .find(|w| hits(&[w], &[STAYS, ENDS]))?;
-        hits(&[word], &[STAYS]).then(|| name.clone())
-    })
+    let name = names(p).iter().find(|n| CLI.contains(&n.as_str()))?;
+    let mut words = program(p).words.iter();
+    let word = words.find(|w| hits(&[w], &[STAYS, ENDS]))?;
+    hits(&[word], &[STAYS]).then_some((name, word))
 }
 
 /// Is the program that holds the port of the project? None = nobody can say.

@@ -38,6 +38,9 @@ jobs:
       - run: pnpm build
       - run: cargo test -- --include-ignored
         working-directory: src-tauri
+        env:
+          # only this runner has a Docker for Linux containers
+          HELDBY_DOCKER: ${{ runner.os == 'Linux' && '1' || '' }}
       - run: pnpm tauri build
       - uses: actions/upload-artifact@v4
         with:

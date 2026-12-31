@@ -1,4 +1,5 @@
 pub mod chain;
+pub mod docker;
 pub mod panel;
 pub mod rerun;
 pub mod scan;
