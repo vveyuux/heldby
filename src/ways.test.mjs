@@ -47,6 +47,10 @@ test('commands are found in both languages', () => {
   }
 })
 
+test('HeldBy can be quit from here, as not every Linux has a tray', () => {
+  for (const text of [en, thai]) for (const q of ['quit', 'exit', 'ออก']) assert.deepEqual(first(eight, q, text), { do: 'quit' }, q)
+})
+
 test('what a row offers', () => {
   assert.ok(!has([row(3000, 'a', { locked: 'docker' })], 'stop'))
   assert.ok(!has([folded], 'stop', folded.id) && has([folded], 'stop', members[0].id))

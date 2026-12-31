@@ -7,13 +7,14 @@ import { flat, holders, isPort, names, pick, stoppable, tucked } from './pick.ts
 import { th } from './th.ts'
 import type { Art } from './tones.ts'
 
-/** The windows that HeldBy opens from here. Each is offered once it is there, see Board.svelte. */
+/** The windows that HeldBy opens from here, and the question before it quits. Each is offered once it is there, see Board.svelte. */
 const PANES = {
   settings: ['Settings', 'preferences language ภาษา'],
   appearance: ['Appearance', 'color logo สี'],
   help: ['How it works', 'help ช่วย'],
   changes: ["What's new", 'version changelog เวอร์ชัน'],
   update: ['Check for updates', 'version upgrade อัปเดต'],
+  quit: ['Quit HeldBy', 'exit ออก'],
 } as const
 export type Pane = keyof typeof PANES
 

@@ -1,6 +1,6 @@
 import type { Language } from './i18n.svelte.ts'
 
-/** `code` between backticks, and [what stands on the screen] between brackets. {config} and {logs} are folders, see Help.svelte.
+/** `code` between backticks, and [what stands on the screen] between brackets. {config}, {logs} and {pages} are folders, see Help.svelte.
  * `group` is the heading above the first topic of a group. */
 export type Topic = { id: string; group?: string; name: string; text: string[] }
 
@@ -135,7 +135,7 @@ export const help: Record<Language, Topic[]> = {
       name: 'When you quit HeldBy',
       text: [
         'What runs keeps running, also what HeldBy started again. What you stopped can no longer be started from here.',
-        'Closing the window does not quit. HeldBy stays in the menu bar or the tray, and you quit from the menu of that icon. If you would lose stopped programs that still have a switch, it asks you first. Rows that only have a command to copy go without a question.',
+        'Closing the window does not quit. HeldBy stays in the menu bar or the tray, and you quit from the menu of that icon. Without a tray, press Ctrl or ⌘ with K in the big window and choose [Quit HeldBy]. If you would lose stopped programs that still have a switch, it asks you first. Rows that only have a command to copy go without a question.',
         'Quit in the Dock of a Mac does not ask, and neither does shutting down. The stopped rows are then lost. Start what you still need before that.',
       ],
     },
@@ -164,8 +164,8 @@ export const help: Record<Language, Topic[]> = {
       name: 'What HeldBy keeps',
       text: [
         'Your settings, the names you gave to projects and the icon you chose. They are files on this computer.',
-        'They are in `{config}`: `settings.json`, `names.json`, `icon.png` and `tray.png`. If you delete them while HeldBy is closed, it starts with the settings and names it had at first.',
-        '[Open with the computer] is kept by the system. The colors of projects are kept by the windows of the app. What HeldBy started again has a file for its output, and one small file remembers which programs still write to theirs.',
+        'They are in `{config}`: `settings.json`, `names.json`, `icon.png` and `tray.png`. `names.json` also has the paths of those projects. If you delete these files while HeldBy is closed, it starts with the settings and names it had at first.',
+        '[Open with the computer] is kept by the system. The windows of the app keep the colors of projects in `{pages}`, with the path of each project. What HeldBy started again has a file for its output, and one small file remembers which programs still write to theirs.',
       ],
     },
     {
@@ -320,7 +320,7 @@ export const help: Record<Language, Topic[]> = {
       name: 'ออกจาก HeldBy แล้วเป็นยังไง',
       text: [
         'ตัวที่รันอยู่ก็รันต่อ รวมถึงตัวที่ HeldBy เปิดให้ใหม่ ส่วนตัวที่หยุดไว้จะเปิดกลับจากตรงนี้ไม่ได้แล้ว',
-        'ปิดหน้าต่างยังไม่ใช่การออก HeldBy ยังอยู่บนแถบเมนูหรือใน tray ถ้าจะออก ให้ใช้เมนูของ icon ตรงนั้น ถ้ามีตัวที่หยุดไว้และยังมีสวิตช์ให้เปิดกลับ แอปจะถามก่อน ส่วนแถวที่มีแค่ปุ่มคัดลอกคำสั่งจะหายไปโดยไม่ถาม',
+        'ปิดหน้าต่างยังไม่ใช่การออก HeldBy ยังอยู่บนแถบเมนูหรือใน tray ถ้าจะออก ให้ใช้เมนูของ icon ตรงนั้น ถ้าเครื่องไม่มี tray ให้กด Ctrl หรือ ⌘ กับ K ในหน้าต่างใหญ่ แล้วเลือก [ออกจาก HeldBy] ถ้ามีตัวที่หยุดไว้และยังมีสวิตช์ให้เปิดกลับ แอปจะถามก่อน ส่วนแถวที่มีแค่ปุ่มคัดลอกคำสั่งจะหายไปโดยไม่ถาม',
         'แต่ถ้าสั่งออกจาก Dock ของ Mac หรือปิดเครื่อง แอปจะไม่ถาม แถวที่หยุดไว้หายไปเลย ตัวไหนยังต้องใช้ให้เปิดกลับก่อน',
       ],
     },
@@ -349,8 +349,8 @@ export const help: Record<Language, Topic[]> = {
       name: 'HeldBy เก็บอะไรไว้บ้าง',
       text: [
         'ค่าที่ตั้งไว้ ชื่อที่คุณตั้งให้โปรเจกต์ และ icon ที่เลือก เก็บเป็นไฟล์อยู่ในเครื่องนี้',
-        'ไฟล์อยู่ใน `{config}` มี `settings.json`, `names.json`, `icon.png` และ `tray.png` ถ้าลบตอนที่ HeldBy ปิดอยู่ ค่าที่ตั้งไว้กับชื่อโปรเจกต์จะกลับไปเป็นแบบตอนแรก',
-        'ส่วน [เปิดพร้อมเครื่อง] ระบบเป็นคนเก็บ และสีของแต่ละโปรเจกต์เก็บอยู่กับหน้าต่างของแอป นอกนั้นก็มีไฟล์ log ของตัวที่ HeldBy เปิดให้ใหม่ กับไฟล์เล็กๆ ที่จำว่าตัวไหนยังเขียน log อยู่',
+        'ไฟล์อยู่ใน `{config}` มี `settings.json`, `names.json`, `icon.png` และ `tray.png` ใน `names.json` มี path ของโปรเจกต์พวกนั้นอยู่ด้วย ถ้าลบไฟล์พวกนี้ตอนที่ HeldBy ปิดอยู่ ค่าที่ตั้งไว้กับชื่อโปรเจกต์จะกลับไปเป็นแบบตอนแรก',
+        'ส่วน [เปิดพร้อมเครื่อง] ระบบเป็นคนเก็บ ส่วนหน้าต่างของแอปเก็บสีกับ path ของแต่ละโปรเจกต์ไว้ใน `{pages}` นอกนั้นก็มีไฟล์ log ของตัวที่ HeldBy เปิดให้ใหม่ กับไฟล์เล็กๆ ที่จำว่าตัวไหนยังเขียน log อยู่',
       ],
     },
     {

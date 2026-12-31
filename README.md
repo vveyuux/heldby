@@ -177,6 +177,8 @@ A project of yours is probably in it. HeldBy reads a folder there for .NET progr
 
 What runs keeps running. What you stopped can no longer be started from HeldBy. If you would lose the switch of a stopped program, **Quit** in the menu of its icon asks you first. Quit in the Dock of a Mac does not ask.
 
+If your Linux has no tray, open the big window, press **Ctrl with K** and choose **Quit HeldBy**.
+
 </details>
 
 <details>
@@ -191,7 +193,7 @@ Ports for UDP, and programs that are only connected to a port. If your system do
 <summary><b>How do I remove it?</b></summary>
 <br>
 
-Turn off **Open with the computer** if you turned it on, quit HeldBy, then remove it like any other app. You can also delete [the folders with its settings and output](#what-it-keeps).
+Turn off **Open with the computer** if you turned it on, quit HeldBy, then remove it like any other app. You can also delete [the folders with all it keeps](#what-it-keeps).
 
 </details>
 
@@ -218,13 +220,13 @@ The programs that you start again can use the internet, as they did before.
 
 Your settings, the names you gave to projects and the icon you chose are files on your computer:
 
-| | Settings | Output of programs |
-|---|---|---|
-| **macOS** | `~/Library/Application Support/app.heldby.desktop` | `~/Library/Caches/app.heldby.desktop` |
-| **Windows** | `%APPDATA%\app.heldby.desktop` | `%LOCALAPPDATA%\app.heldby.desktop` |
-| **Linux** | `~/.config/app.heldby.desktop` | `~/.cache/app.heldby.desktop` |
+| | Settings | Output of programs | Kept by its windows |
+|---|---|---|---|
+| **macOS** | `~/Library/Application Support/app.heldby.desktop` | `~/Library/Caches/app.heldby.desktop` | `~/Library/WebKit/app.heldby.desktop` |
+| **Windows** | `%APPDATA%\app.heldby.desktop` | `%LOCALAPPDATA%\app.heldby.desktop` | the same as the output |
+| **Linux** | `~/.config/app.heldby.desktop` | `~/.cache/app.heldby.desktop` | `~/.local/share/app.heldby.desktop` |
 
-The second folder also has a small file that remembers which programs still write there. The colors of projects are kept by the windows of the app.
+The second folder also has a small file that remembers which programs still write there. The windows keep the color of each project. The paths of your project folders are in there too, and in the file with the names.
 
 **How it works** in the settings of HeldBy says more about each of these.
 

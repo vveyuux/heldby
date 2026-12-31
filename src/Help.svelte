@@ -11,11 +11,17 @@
   const topic = $derived(topics[at])
 
   const windows = /Windows/.test(navigator.userAgent)
-  const [config, logs] = MAC ? ['~/Library/Application Support/', '~/Library/Caches/'] : windows ? ['%APPDATA%\\', '%LOCALAPPDATA%\\'] : ['~/.config/', '~/.cache/']
+  /** `pages` is where Tauri lets the web view keep its data. */
+  const [config, logs, pages] = MAC
+    ? ['~/Library/Application Support/', '~/Library/Caches/', '~/Library/WebKit/']
+    : windows
+      ? ['%APPDATA%\\', '%LOCALAPPDATA%\\', '%LOCALAPPDATA%\\']
+      : ['~/.config/', '~/.cache/', '~/.local/share/']
   const own = 'app.heldby.desktop'
   const pieces = (line: string) =>
     line
       .replace('{config}', config + own)
+      .replace('{pages}', pages + own)
       .replace('{logs}', logs + own + (windows ? '\\' : '/'))
       .split(/(`[^`]+`|\[[^\]]+\])/)
 

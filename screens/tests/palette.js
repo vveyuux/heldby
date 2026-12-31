@@ -343,6 +343,12 @@ if (screen === 'popover') {
   await z(300)
 
   // Quit, and closing the window.
+  await ask(said('Quit HeldBy'))
+  await enter()
+  await z(60)
+  ok('Quit is found, and asks first', !dialog() && !!$('.ask') && $('.ask').contains(document.activeElement) && !count('quit'), document.activeElement.outerHTML.slice(0, 80))
+  press('Escape')
+  await z(200)
   await cmdk()
   R.emit('show', 'quit')
   await z(60)
