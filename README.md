@@ -241,6 +241,8 @@ pnpm tauri dev
 
 Before a pull request, run `pnpm check`, `pnpm test`, `pnpm build` and then `cargo test` in `src-tauri`. On a Mac with the command line tools of Xcode, `pnpm screens` opens both screens in both themes and both languages, with a mock in the place of Rust, and checks what is in them. `pnpm screens board` runs only the checks of the big window.
 
+When a package was added or has another version, run `node scripts/notices.mjs`, which collects the licenses for **Credits**. `pnpm test` tells when that is needed.
+
 ## Credits
 
 The icons of programs come from [Simple Icons](https://simpleicons.org) (CC0), [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT), [Devicon](https://github.com/devicons/devicon) (MIT) and [SVG Logos](https://github.com/gilbarbara/logos) (CC0). Some have a license of their own, which is in the app under **Settings → Credits**.
@@ -248,6 +250,8 @@ The icons of programs come from [Simple Icons](https://simpleicons.org) (CC0), [
 The names and logos are trademarks of their owners. HeldBy is not affiliated with them or endorsed by them. [Which icons are left out, and why](docs/brands.md)
 
 The fonts are [Geist](https://github.com/vercel/geist-font) and [Anuphan](https://github.com/cadsondemak/Anuphan) (OFL).
+
+HeldBy is made with [Tauri](https://tauri.app), [Svelte](https://svelte.dev) and more than 300 other packages. Their licenses are in the app too, under **Settings → Credits**.
 
 ## License
 

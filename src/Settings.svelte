@@ -121,7 +121,7 @@
       <button class="gh" aria-describedby="set-changes" onclick={() => (reads = 'changes')}>{t('Open')}</button>
     </div>
     <div class="row">
-      {@render about('credits', t('Credits'), t('Icons, fonts and their licences'))}
+      {@render about('credits', t('Credits'), t('Icons, fonts, packages and their licences'))}
       <button class="gh" aria-describedby="set-credits" onclick={() => (reads = 'credits')}>{t('Open')}</button>
     </div>
   </section>

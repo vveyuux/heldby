@@ -18,8 +18,10 @@ if (screen === 'board') {
     /** The last licence text can be scrolled into sight. */
     reaches = async (name) => {
       const end = $$('pre', box()).at(-1)
-      scroller().scrollTop = 1e6
-      await z(60)
+      for (let i = 0; i < 3; i++) {
+        scroller().scrollTop = 1e6 // what comes into sight can be a little higher than it was said to be
+        await z(60)
+      }
       const { bottom } = end.getBoundingClientRect()
       ok(`${name}: the end can be reached`, scroller().scrollHeight > scroller().clientHeight && bottom <= rect().bottom + 1 && bottom <= innerHeight, [bottom, innerHeight])
       crossStays()
@@ -30,6 +32,7 @@ if (screen === 'board') {
       await z(300)
     }
 
+  ok('the text of the packages is not read at the start', !performance.getEntriesByType('resource').some(({ name }) => name.includes('packages-')))
   $('header .ic:last-child').click()
   await z(300)
   ok('the row is the last one of the settings', row().innerText.startsWith(said('Credits')), row().innerText)
@@ -53,15 +56,21 @@ if (screen === 'board') {
   ok('the trademarks belong to their owners', text.includes(said('The names and logos are trademarks of their owners. HeldBy is not affiliated with or endorsed by them.')), text.slice(0, 300))
   const fonts = $$('li.font', box()).map((li) => li.innerText)
   ok('the fonts, with who made them', ['Geist', 'Geist Mono', 'Anuphan'].every((n, i) => fonts[i]?.startsWith(n) && /OFL-1\.1\s+Copyright 20\d\d The \w+ Project Authors/.test(fonts[i])) && fonts.length === 3, fonts)
-  const items = $$('li.own', box())
+  const items = $$('li.own:not(.packages *)', box())
   ok('every icon of Simple Icons with a licence of its own, and only those', items.length === 115, items.length)
   ok('each with its source as text', items.every((li) => /https?:\/\//.test(li.innerText)) && !$('a', box()), items.find((li) => !/https?:\/\//.test(li.innerText))?.innerText)
   const silent = items.filter((li) => /\b(MIT|BSD-3-Clause)\b/.test($('small', li).innerText) && !/Copyright|open sourced by Sun/.test(li.innerText)).map((li) => $('span', li).innerText)
   ok('and the notice of those whose licence asks for it', silent.join() === 'Setuptools', silent)
   const kinds = [...new Set([...__credits.map((c) => c.license), 'OFL-1.1'])].sort()
-  const texts = $$('pre', box())
-  ok('the full text of every licence', JSON.stringify($$('h4', box()).map((h) => h.innerText).sort()) === JSON.stringify(kinds) && texts.length === kinds.length && texts.every((p) => p.innerText.length > 600), [kinds, texts.map((p) => p.innerText.length)])
+  const texts = $$('pre:not(.packages *)', box())
+  ok('the full text of every licence', JSON.stringify($$('h4:not(.packages *)', box()).map((h) => h.innerText).sort()) === JSON.stringify(kinds) && texts.length === kinds.length && texts.every((p) => p.innerText.length > 600), [kinds, texts.map((p) => p.innerText.length)])
   ok('in English', texts.every((p) => p.closest('[lang]').lang === 'en'))
+  // The packages come last, and are not even asked for before.
+  await soon(() => $('.packages', box()))
+  const packages = $('.packages', box()),
+    whole = $$('.text', packages).map((e) => e.textContent)
+  ok('every package has its text, or what it says about itself', whole.length > 150 && whole.every((text) => text.length > 100) && $$('li', packages).length > 20 && whole.some((text) => /svelte \d[^]*Svelte Contributors/.test(text)), [whole.length, $$('li', packages).length])
+  ok('and the source of the one that asks for it', packages.textContent.includes('https://crates.io/crates/option-ext/'), packages.textContent.slice(0, 300))
   scroller().scrollTop = 0
   look('credits')
   await shot('credits')

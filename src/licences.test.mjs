@@ -1,11 +1,41 @@
 import assert from 'node:assert'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
 test('the app has the text of every licence of an icon', () => {
   const { icons } = JSON.parse(readFileSync(new URL('../src-tauri/icon-set/icons.json', import.meta.url), 'utf8'))
   const missing = [...new Set(icons.flatMap((i) => i.l ?? []))].filter((l) => !existsSync(new URL(`licences/${l}.txt`, import.meta.url)))
   assert.deepEqual(missing, [])
+})
+
+test('every package in the app is in the credits, with its licence or what it says about itself', () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8').replaceAll('\r', '')
+  const { sources, bare, texts } = JSON.parse(read('licences/packages.json'))
+  const shown = new Set([...bare.map(({ name }) => name), ...texts.flatMap((one) => one.of)])
+  const leftOut = new Set(read('../scripts/notices.left-out.txt').trim().split('\n'))
+  const again = 'run node scripts/notices.mjs'
+
+  const crates = [...read('../src-tauri/Cargo.lock').matchAll(/name = "(.+)"\nversion = "(.+)"\nsource/g)].map(([, name, version]) => `${name} ${version}`)
+  assert.ok(crates.length > 400)
+  assert.deepEqual(crates.filter((name) => !shown.has(name) && !leftOut.has(name)), [], again)
+  assert.deepEqual([...leftOut].filter((name) => shown.has(name) || !crates.includes(name)), [], again)
+  // One that only the tests had can go into the app, and then Cargo.lock stays as it is.
+  const parts = read('../src-tauri/Cargo.toml').split(/^\[(.+)\]$/m)
+  const direct = parts.flatMap((part, i) => (/^(target\..*\.)?dependencies$/.test(parts[i - 1]) ? [...part.matchAll(/^([\w-]+) = /gm)].map(([, name]) => name) : []))
+  assert.ok(direct.length > 12)
+  const named = (name) => [...shown].some((one) => one.startsWith(`${name} `))
+  assert.deepEqual(direct.filter((name) => !named(name)), [], again)
+
+  // The fonts have a test of their own.
+  const pages = readdirSync(new URL('.', import.meta.url)).filter((file) => /\.(ts|svelte)$/.test(file))
+  const imports = pages.flatMap((file) => [...read(file).matchAll(/from '((?:@[^/']+\/)?[^./'][^/']*)/g)].map(([, name]) => name))
+  const { dependencies } = JSON.parse(read('../package.json'))
+  const modules = new Set([...imports, ...Object.keys(dependencies)].filter((name) => !name.startsWith('@fontsource')))
+  assert.ok(modules.has('svelte'))
+  assert.deepEqual([...modules].map((name) => `${name} ${JSON.parse(read(`../node_modules/${name}/package.json`)).version}`).filter((name) => !shown.has(name)), [], again)
+
+  assert.ok(texts.every(({ text }) => text.length > 100) && bare.every(({ licence, url }) => licence && url))
+  assert.deepEqual(sources.map(({ url }) => url), ['https://crates.io/crates/option-ext/0.2.0'], 'who asks for it is told where the source is')
 })
 
 test('every font of the app is in the credits, with its own copyright line and the text of its licence', () => {

@@ -34,7 +34,7 @@ const hand = async (e) => {
     await z(60)
   }
 const said = (en, values = {}) => (__language === 'th' ? __th[en] : en).replace(/\{(\w+)\}/g, (_, k) => values[k])
-const shown = (e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !e.closest('[inert]')
+const shown = (e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true, contentVisibilityAuto: true }) && !e.closest('[inert]')
 
 // Colours have to be read after their transition, so there is none.
 const calm = Object.assign(document.createElement('style'), { textContent: '*,::before,::after{transition:none!important}' })

@@ -130,13 +130,17 @@ export const th = {
 
   // The credits
   Credits: 'เครดิต',
-  'Icons, fonts and their licences': 'icon กับฟอนต์ พร้อมสัญญาอนุญาตของแต่ละตัว',
+  'Icons, fonts, packages and their licences': 'icon ฟอนต์ และแพ็กเกจที่ใช้ พร้อมสัญญาอนุญาตของแต่ละตัว',
   'HeldBy shows icons from these sets.': 'icon ใน HeldBy มาจากชุดเหล่านี้',
   'The names and logos are trademarks of their owners. HeldBy is not affiliated with or endorsed by them.':
     'ชื่อและโลโก้เป็นเครื่องหมายการค้าของเจ้าของแต่ละราย HeldBy ไม่ได้เกี่ยวข้องกับเจ้าของเหล่านั้น และเจ้าของก็ไม่ได้รับรอง HeldBy',
   'HeldBy uses these fonts.': 'ฟอนต์ที่ HeldBy ใช้',
   '{n} icons with a licence of their own': 'icon {n} ตัวที่มีสัญญาอนุญาตของตัวเอง',
   Licences: 'ข้อความสัญญาอนุญาต',
+  '{n} packages that HeldBy is made with': 'แพ็กเกจ {n} ตัวที่ใช้สร้าง HeldBy',
+  '{name} has the licence {licence}. Its source is at {url}': '{name} ใช้สัญญาอนุญาต {licence} ซอร์สโค้ดอยู่ที่ {url}',
+  'These came without a licence file. This is what they say about themselves.': 'ตัวเหล่านี้ไม่มีไฟล์สัญญาอนุญาตมาด้วย นี่คือสิ่งที่แต่ละตัวบอกเกี่ยวกับตัวเอง',
+  'All the others, with the text that came with them.': 'ที่เหลือทั้งหมด พร้อมข้อความที่มากับแต่ละตัว',
 
   // Cmd+K
   Find: 'หา',

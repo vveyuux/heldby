@@ -18,6 +18,11 @@
     ['Geist Mono', 'OFL-1.1', 'Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font.git)'],
     ['Anuphan', 'OFL-1.1', 'Copyright 2019 The Anuphan Project Authors (https://github.com/cadsondemak/Anuphan)'],
   ]
+  /** All the text of the packages is only read when someone looks. */
+  type Packages = typeof import('./licences/packages.json')
+  let packages = $state.raw<Packages | null>(null)
+  import('./licences/packages.json').then((all) => (packages = all.default), () => {})
+  const count = $derived(new Set(packages && [...packages.bare.map(({ name }) => name), ...packages.texts.flatMap((one) => one.of)]).size)
   let all = $state.raw<Credit[]>([])
   credits().then((now) => (all = now), () => {})
   // The other sets are credited as a whole, and so is Simple Icons where it is CC0.
@@ -65,6 +70,30 @@
         {#each licences as licence}
           <h4 lang="en">{licence}</h4>
           <pre lang="en">{texts[`./licences/${licence}.txt`]}</pre>
+        {/each}
+      </section>
+    {/if}
+    {#if packages}
+      <section class="packages">
+        <h3>{t('{n} packages that HeldBy is made with', { n: count })}</h3>
+        {#each packages.sources as { name, licence, url }}
+          <p class="mid">{t('{name} has the licence {licence}. Its source is at {url}', { name, licence, url })}</p>
+        {/each}
+        <p class="mid">{t('These came without a licence file. This is what they say about themselves.')}</p>
+        <ul lang="en">
+          {#each packages.bare as { name, licence, by, url }}
+            <li class="own">
+              <div class="name"><span>{name}</span><small>{licence}</small></div>
+              <small class="from">{by ? `${by}, ` : ''}{url}</small>
+            </li>
+          {/each}
+        </ul>
+        <p class="mid">{t('All the others, with the text that came with them.')}</p>
+        {#each packages.texts as { of, text }}
+          <div class="text" lang="en" style:contain-intrinsic-height="auto {38 + 16.5 * text.split('\n').length}px">
+            <h4>{of.join(', ')}</h4>
+            <pre>{text}</pre>
+          </div>
         {/each}
       </section>
     {/if}
@@ -144,6 +173,11 @@
     display: block;
     font-size: 11.5px;
     overflow-wrap: anywhere;
+  }
+
+  /* Out of sight it is not laid out, only as high as its lines: all of it is half a megabyte. */
+  .text {
+    content-visibility: auto;
   }
 
   .notice {
