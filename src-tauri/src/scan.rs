@@ -950,6 +950,38 @@ Aktive Verbindungen
         assert_eq!(procargs(&[1, 0]), Default::default());
     }
 
+    /// `brew upgrade` deletes the old file while servers go on running, and then `proc_pidpath` knows no path. sysinfo has the one that was run, from the process itself.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_program_whose_file_is_gone_keeps_its_command() {
+        use std::io::{BufRead, BufReader};
+        let dir = tempfile::tempdir().unwrap();
+        let node = |args: &[&str]| Command::new("node").args(args).output().unwrap().stdout;
+        let real = String::from_utf8(node(&["-p", "process.execPath"])).unwrap();
+        let file = dir.path().join("node");
+        std::fs::copy(real.trim(), &file).unwrap();
+        let script = "console.log('up'); setInterval(() => {}, 1000)";
+        let mut command = Command::new(&file);
+        let command = command.args(["-e", script]).env("HELDBY_T", "x");
+        let mut child = command.stdout(Stdio::piped()).spawn().unwrap();
+        let mut line = String::new();
+        let out = BufReader::new(child.stdout.take().unwrap()).read_line(&mut line);
+        std::fs::remove_file(&file).unwrap();
+        // not that of `with_system`, which another test may have used while the file was there
+        let mut system = System::new().unwrap();
+        let pid = Pid::from_u32(child.id());
+        // no arguments and no environment, as `procs` asks on a Mac
+        let kind = ProcessRefreshKind::nothing().with_exe(UpdateKind::Always);
+        system.refresh_processes_specifics(ProcessesToUpdate::Some(&[pid]), true, kind);
+        let p = system.process(pid).map(|p| proc(p, true, &|_, _| false));
+        let _ = (child.kill(), child.wait());
+        assert!(out.is_ok() && line == "up\n");
+        let p = p.unwrap();
+        assert_eq!(p.exe.as_ref(), Some(&file));
+        assert!(p.whole && p.cmd[1..] == ["-e", script]);
+        assert!(p.env.iter().any(|e| e == "HELDBY_T=x"));
+    }
+
     #[test]
     fn a_whole_command_is_kept() {
         for (argv, exe) in [
