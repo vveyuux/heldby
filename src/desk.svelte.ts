@@ -64,6 +64,7 @@ export class Desk {
     const job: Job = { entries, port, text, began: Date.now(), ended: 0, from: this.looks, last: 0 }
     this.jobs = [...this.jobs, job]
     this.said = null
+    this.#failed = []
     try {
       await (entries.length > 1 ? stopMany(entries.map((e) => e.id)) : stop(entries[0].id, yes))
     } catch (fail) {
@@ -71,7 +72,7 @@ export class Desk {
         this.jobs = this.jobs.filter((one) => one !== job)
         if (entries.length > 1) {
           this.say(() => t("Some didn't stop. The reason is in their rows."))
-          this.#failed = entries.map((e) => e.id)
+          if (this.open) this.#failed = entries.map((e) => e.id)
           this.#show()
         } else {
           this.say(() => t("{port} isn't stopped. The reason is in its row.", { port }))
@@ -131,6 +132,7 @@ export class Desk {
 
   async run(entry: Entry) {
     this.starts = { ...this.starts, [entry.id]: false }
+    this.#failed = []
     try {
       await start(entry.id)
     } catch (fail) {

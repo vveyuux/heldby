@@ -43,6 +43,13 @@
   /** Any row by its id, also one in a folded row. */
   const find = (id: string | null) => all.flatMap((e) => [e, ...e.many]).find((e) => e.id === id) ?? null
   const chosen = $derived(find(picked))
+  /** What became of a chosen row that is gone. One that was being stopped did not close by itself. */
+  const news = $derived.by(() => {
+    if (chosen || !kept) return ''
+    const port = kept.ports[0]
+    if (now?.taken.includes(port)) return t('{port} just changed. Choose it again.', { port })
+    return [kept, ...kept.many].some((e) => e.state !== 'Running') ? '' : t('{port} closed by itself', { port })
+  })
   const old = $derived(flat(main).filter((e) => e.old && stoppable(e)))
   const says = $derived(desk.said && desk.clock - desk.said.at >= 3000 ? '' : desk.says)
 
@@ -347,7 +354,7 @@
       <Detail
         entry={chosen ?? kept}
         gone={!chosen}
-        news={chosen || !kept || [kept, ...kept.many].some((e) => e.state !== 'Running') ? '' : t(now?.taken.includes(kept.ports[0]) ? '{port} just changed. Choose it again.' : '{port} closed by itself', { port: kept.ports[0] })}
+        {news}
         open={desk.open}
         {copy}
         say={(text) => desk.say(text)}

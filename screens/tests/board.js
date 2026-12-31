@@ -399,6 +399,20 @@ ok('no ticks behind the name of a project', $$('.project').every((p) => color(ge
   answers.stop = null
 }
 
+// Stopped here, and started again in a terminal: the old row goes and another one has its port.
+{
+  await open()
+  await put(eight)
+  pick(8080).click()
+  await z(20)
+  stopIt(8080).click()
+  await put(off([8080]))
+  await put([...eight.filter((e) => e !== api), { ...api, id: '8080:terminal' }])
+  const says = detail.innerText.toLowerCase()
+  ok('one that was started again elsewhere is not called stopped', says.includes(said('{port} just changed. Choose it again.', { port: 8080 }).toLowerCase()) && !says.includes(said('stopped')) && !says.includes('0 mb'), detail.innerText)
+  look('started elsewhere')
+}
+
 // What happened while the window was closed is not news. Rust sends nothing to it then.
 {
   await open()
@@ -782,8 +796,31 @@ ok('no ticks behind the name of a project', $$('.project').every((p) => color(ge
     await z(900)
     const [a, b] = [row(asks.ports[0]), box].map((e) => e.getBoundingClientRect())
     ok('the row with the reason comes into sight', a.top >= b.top && a.bottom <= b.bottom, [a, b])
+
+    // An old one does not scroll the list later: not after the window was closed, nor after another press.
+    const some = R.many.slice(0, 60),
+      reason = some.map((e) => (e === asks ? { ...e, state: 'Running', fail: fail('shared', { detail: 'turbo', ask: 'warned' }) } : e)),
+      all = () => find(older, said('Stop all {n}', { n: $$('li', older).length })).click()
+    for (const name of ['closed', 'another press']) {
+      answers.stop_many = null
+      await put(some)
+      box.scrollTop = 0
+      await z(50)
+      const it = slow('stop_many')
+      all()
+      await z(20)
+      if (name === 'closed') R.emit('hidden')
+      it.no(fail('shared'))
+      await z(30)
+      if (name === 'closed') R.emit('shown', Date.now())
+      else key(3101).click()
+      await z(20)
+      await put(reason)
+      await z(700)
+      ok(`an old failure scrolls nothing after ${name}`, box.scrollTop === 0, box.scrollTop)
+    }
     answers.stop_many = null
-    await put(R.many.slice(0, 60))
+    await put(some)
     box.scrollTop = 0
   }
   // A row that has something to say is in sight with all of it.
@@ -800,7 +837,8 @@ ok('no ticks behind the name of a project', $$('.project').every((p) => color(ge
   ok('what a row says is in sight', !!note(3131, said('Stop anyway')) && note(3131, said('Stop anyway')).getBoundingClientRect().bottom < box.getBoundingClientRect().bottom, [row(3131).getBoundingClientRect(), box.getBoundingClientRect()])
   box.scrollTop = 900
   await z(150)
-  const drawn = (l) => ink(l.getBoundingClientRect().x - 80, middle(l) - 8, 60, 16, 25) > 0.001,
+  // Its bar, as a thin band can have a gap anywhere.
+  const drawn = (l) => ink(l.getBoundingClientRect().x - 14, middle(l) - 2, 4, 4) > 0.3,
     seen = lines().map(row).filter((l) => l.getBoundingClientRect().top > $('.map').getBoundingClientRect().top + 20 && l.getBoundingClientRect().bottom < $('.map').getBoundingClientRect().bottom - 20 && !l.matches('.off') && /[MG]B/.test(l.innerText))
   ok('the bands go with the rows', seen.length > 3 && seen.every(drawn), seen.map(drawn))
   await shot('sixty-below')

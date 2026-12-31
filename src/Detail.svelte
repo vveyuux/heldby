@@ -37,12 +37,14 @@
   const link = $derived(`http://localhost:${port}`)
   const facts = $derived.by((): [string, string][] => {
     if (!entry) return []
+    const command: [string, string][] = entry.cmd && !entry.many.length ? [[t('Started with'), entry.cmd]] : []
+    if (gone) return command // nobody knows how it is now
     const time = entry.started ? age(Date.now() / 1000 - entry.started, language.now) : t('not known')
-    const state = gone ? t('stopped') : { Running: time, Stopping: t('stopping'), Starting: t('starting'), Stopped: t('stopped') }[entry.state]
+    const state = { Running: time, Stopping: t('stopping'), Starting: t('starting'), Stopped: t('stopped') }[entry.state]
     return [
       ...(entry.many.length ? [] : [[t('Running for'), state] as [string, string]]),
       [t('Memory'), !runs ? '0 MB' : entry.mem === null ? t('not known') : weight(entry.mem)],
-      ...(entry.cmd && !entry.many.length ? [[t('Started with'), entry.cmd] as [string, string]] : []),
+      ...command,
     ]
   })
 
