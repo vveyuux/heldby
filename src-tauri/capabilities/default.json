@@ -6,6 +6,15 @@
     "core:default",
     "core:window:allow-start-dragging",
     "core:window:allow-set-theme",
-    "opener:default"
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        { "url": "http://localhost:[0-9]" },
+        { "url": "http://localhost:[0-9][0-9]" },
+        { "url": "http://localhost:[0-9][0-9][0-9]" },
+        { "url": "http://localhost:[0-9][0-9][0-9][0-9]" },
+        { "url": "http://localhost:[0-9][0-9][0-9][0-9][0-9]" }
+      ]
+    }
   ]
 }
