@@ -16,7 +16,8 @@ const said = (en, values = {}) => (__language === 'th' ? __th[en] : en).replace(
 const shown = (e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !e.closest('[inert]')
 
 // Colours have to be read after their transition, so there is none.
-document.head.append(Object.assign(document.createElement('style'), { textContent: '*,::before,::after{transition:none!important}' }))
+const calm = Object.assign(document.createElement('style'), { textContent: '*,::before,::after{transition:none!important}' })
+document.head.append(calm)
 
 const pen = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })
 const rgba = {}

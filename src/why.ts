@@ -12,7 +12,7 @@ export const why: Record<string, Record<Language, string>> = {
   // Starting again
   gone_folder: {
     en: 'The folder it ran in is gone. Put it back, then start this again.\n{detail}',
-    th: 'folder ที่มันเคยรันหายไปแล้ว เอากลับมาก่อน แล้วค่อยเปิดใหม่\n{detail}',
+    th: 'ไม่เจอ folder ที่เคยรันตัวนี้แล้ว เอา folder กลับมาไว้ที่เดิมก่อน แล้วค่อยเปิดใหม่\n{detail}',
   },
   no_program: {
     en: "{detail} isn't on this computer any more. Install it, then start this again.",
@@ -23,8 +23,8 @@ export const why: Record<string, Record<Language, string>> = {
     th: 'ระบบไม่ยอมให้เปิด คัดลอกคำสั่งไปลองใน terminal ได้\n{detail}',
   },
   exited: {
-    en: 'It closed before it opened {port}. Fix what it says here, or copy the command and try it in a terminal.\n{detail}',
-    th: 'มันปิดตัวไปก่อนจะเปิด {port} แก้ตามข้อความข้างล่าง หรือคัดลอกคำสั่งไปลองใน terminal\n{detail}',
+    en: 'It closed before it opened {port}. Copy the command and run it in a terminal to see why.\n{detail}',
+    th: 'มันปิดไปก่อนจะเปิด {port} ได้ คัดลอกคำสั่งไปรันใน terminal จะเห็นว่าติดอะไร\n{detail}',
   },
   taken: {
     en: '{port} is in use by {detail}. Stop that first, then start this again.',
@@ -36,17 +36,17 @@ export const why: Record<string, Record<Language, string>> = {
   },
   docker_failed: {
     en: "Docker couldn't do it. See if Docker is running, then try again.\n{detail}",
-    th: 'Docker ทำให้ไม่ได้ ดูก่อนว่า Docker เปิดอยู่ไหม แล้วลองใหม่\n{detail}',
+    th: 'สั่ง Docker แล้วไม่สำเร็จ ดูว่า Docker เปิดอยู่ไหม แล้วลองใหม่\n{detail}',
   },
 
   // Stopping
   changed: {
     en: 'This row changed just before the stop, so nothing was stopped. Look again, then try once more.',
-    th: 'แถวนี้เพิ่งเปลี่ยนไปก่อนจะหยุด เลยยังไม่ได้หยุดอะไร ดูอีกทีแล้วค่อยกดใหม่',
+    th: 'โปรแกรมในแถวนี้เพิ่งเปลี่ยนไป เลยยังไม่ได้หยุดอะไร ดูอีกทีแล้วค่อยกดใหม่',
   },
   locked: {
     en: "HeldBy can't stop this one. Close it in the program that opened it.",
-    th: 'ตัวนี้หยุดจาก HeldBy ไม่ได้ ไปปิดในโปรแกรมที่เปิดมันแทน',
+    th: 'HeldBy หยุดตัวนี้ไม่ได้ ต้องไปปิดจากโปรแกรมที่เปิดมัน',
   },
   denied: {
     en: "The system didn't let HeldBy stop it. Close it where it was opened, or ask an administrator.",
@@ -62,7 +62,7 @@ export const why: Record<string, Record<Language, string>> = {
   },
   force: {
     en: "This one can't be asked to close, only forced. What isn't saved will be lost.",
-    th: 'ตัวนี้ขอให้ปิดไม่ได้ ต้องบังคับอย่างเดียว งานที่ยังไม่ save จะหาย',
+    th: 'ตัวนี้สั่งปิดแบบปกติไม่ได้ ต้องบังคับปิดอย่างเดียว งานที่ยังไม่ save จะหาย',
   },
   busy: {
     en: "It's still working on your last press. Give it a moment.",
@@ -70,13 +70,13 @@ export const why: Record<string, Record<Language, string>> = {
   },
   came_back: {
     en: '{detail} opened it again. To keep it off, stop {detail} first.',
-    th: '{detail} เปิดมันกลับมา ถ้าไม่อยากให้กลับมาอีก ต้องหยุด {detail} ก่อน',
+    th: '{detail} เปิดตัวนี้ขึ้นมาใหม่ ถ้าอยากให้หยุดจริง ต้องหยุด {detail} ก่อน',
   },
 
   // Before stopping
   removes: {
     en: "This container deletes itself when it stops. Its data may be lost, and it can't be started again from here.",
-    th: 'พอหยุดแล้ว container นี้จะลบตัวเอง ข้อมูลข้างในอาจหาย และเปิดกลับจากตรงนี้ไม่ได้',
+    th: 'container นี้ตั้งไว้ให้ลบตัวเองเมื่อหยุด ข้อมูลข้างในอาจหาย และเปิดกลับจาก HeldBy ไม่ได้',
   },
   machine: {
     en: 'This turns off the whole virtual machine in {detail}, like pulling the plug. Shut it down from inside if you can.',
@@ -120,11 +120,11 @@ export const why: Record<string, Record<Language, string>> = {
   // Rows without a switch
   locked_docker: {
     en: "Docker holds this port, and HeldBy can't tell for which container. Stop the container in Docker. Stopping Docker itself would stop them all.",
-    th: 'Docker ถือ port นี้อยู่ แต่ยังไม่รู้ว่าเป็นของ container ไหน ไปหยุด container นั้นใน Docker ได้ ถ้าปิดตัว Docker เลย container จะดับหมด',
+    th: 'Docker ถือ port นี้อยู่ แต่ยังไม่รู้ว่าเป็นของ container ไหน ไปหยุดที่ container ใน Docker แทน อย่าปิดตัว Docker เพราะ container จะดับหมด',
   },
   locked_group: {
     en: 'These are several programs of one app. Open the row to stop just one.',
-    th: 'แถวนี้คือหลายโปรแกรมของแอปเดียวกัน กางออกแล้วเลือกหยุดทีละตัวได้',
+    th: 'แถวนี้รวมหลายโปรแกรมของแอปเดียวกัน กางออกแล้วหยุดทีละตัวได้',
   },
   locked_system: {
     en: 'This is part of the system, so HeldBy leaves it on. If you need the port, look for it in the system settings.',

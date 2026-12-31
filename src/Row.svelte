@@ -1,12 +1,16 @@
 <script lang="ts">
   import type { Entry, Yes } from './api.ts'
+  import { tick } from 'svelte'
   import Cartridge from './Cartridge.svelte'
+  import { colours } from './colours.svelte.ts'
   import { age, list, shade, size } from './format.ts'
   import { language, t } from './i18n.svelte.ts'
   import { moved, ok } from './steady.ts'
   import type { Art } from './tones.ts'
   import { others, reasons, why, words } from './why.ts'
 
+  /** `whole` is whether the command is complete, `copied` whether the clipboard took it. */
+  type Copy = { text: string; whole: boolean; copied: boolean }
   type Props = {
     entry: Entry
     /** Every row on the screen: for the colour, and for the names of those that a stop may close too. */
@@ -22,8 +26,8 @@
     onyes: (yes: Yes) => void
     onkeeper: () => void
     oncancel: () => void
-    /** Copies the text, or without one what `line()` says. Tells if that is the whole command. */
-    oncopy: (text?: string) => Promise<boolean>
+    /** Copies the text, or without one what `line()` says. Rejects when there is no command to read. */
+    oncopy: (text?: string) => Promise<Copy>
   }
   let { entry, all, art, selected = false, hit = true, onpick, ontoggle, onyes, onkeeper, oncancel, oncopy }: Props = $props()
 
@@ -39,23 +43,38 @@
   const fail = $derived(entry.state === 'Stopping' ? null : entry.fail)
   const rest = $derived(entry.state === 'Stopped' ? entry.rest : null)
   const service = $derived(reasons(fail).find((reason) => reason.code === 'service'))
-  const failed = $derived(JSON.stringify(entry.fail))
+  const lines = $derived(reasons(fail).map((reason) => words(reason, entry.ports[0], others(reason, entry, all, language.now), language.now)))
+  /** What the person reads before the buttons under it. */
+  const asked = $derived(JSON.stringify([fail, entry.keeper, lines]))
+  /** All that decides which buttons there are. */
+  const stands = $derived(JSON.stringify([asked, entry.state, entry.cancel, entry.locked, entry.again]))
 
+  let copy = $state.raw<Copy | 'unread' | null>(null)
+  /** Which text says "Copied" now: '' is the command of the row itself. */
   let copied = $state<string | null>(null)
-  let part = $state(false)
-  async function copy(text = '') {
-    const whole = await oncopy(text || undefined).catch(() => null)
-    if (whole === null) return
-    part = !whole
+  let timer = 0
+  async function take(text = '') {
+    copied = null
+    copy = await oncopy(text || undefined).catch(() => 'unread' as const)
+    if (copy === 'unread' || !copy.copied) return
     copied = text
-    setTimeout(() => (copied = null), 2000)
+    clearTimeout(timer)
+    timer = setTimeout(() => (copied = null), 2000)
   }
 
-  // Another reason stands where the last one was, so a click on its way is not meant for it.
-  let before = 'null'
+  let pick: HTMLButtonElement
+  $effect.pre(() => {
+    void stands
+    const at = document.activeElement
+    if (!pick?.closest('li')!.contains(at)) return
+    // Its button is gone. A new one in the same place must not get the next Enter.
+    void tick().then(() => at!.isConnected || pick.focus())
+  })
+  // A click that was on its way when a button came or changed is not meant for it.
   $effect(() => {
-    if (failed !== before) moved([entry.id], performance.now())
-    before = failed
+    void stands
+    moved([entry.id], performance.now())
+    copy = copied = null
   })
 
   /** For every button that stops something. */
@@ -70,7 +89,7 @@
 </script>
 
 {#snippet copier(text?: string)}
-  <button class="gh" onclick={() => copy(text)}>
+  <button class="gh" onclick={() => take(text)}>
     <span class={{ gone: copied === (text ?? '') }}>{t('Copy command')}</span>
     <span class={{ gone: copied !== (text ?? '') }}>{t('Copied')}</span>
   </button>
@@ -80,14 +99,14 @@
   data-id={entry.id}
   class={{ selected, off: entry.state === 'Stopped', gone: !hit }}
   inert={!hit}
-  style:--c={shade(entry, all)}
+  style:--c={shade(entry, all, colours())}
 >
   <div class="all">
     <div class="line">
-      <button class="pick" aria-current={selected} title={entry.name} onclick={onpick}>
+      <button class="pick" aria-current={selected} bind:this={pick} onclick={onpick}>
         <b>
           {entry.ports[0]}
-          {#if entry.ports.length > 1}<small class="m" title={entry.ports.join(', ')}>+{entry.ports.length - 1}</small>{/if}
+          {#if entry.ports.length > 1}<small class="m">+{entry.ports.length - 1}</small>{/if}
         </b>
         <span class="name"><Cartridge {art} dim={entry.state === 'Stopped'} /><span>{entry.name}</span></span>
         <span class={{ m: true, old: entry.old && running }}>{when}</span>
@@ -110,7 +129,7 @@
           {...press(() => waits || ontoggle())}
         ></button>
       {:else if entry.again === 'Copy'}
-        <button class="copy" aria-label="{t(copied === '' ? 'Copied' : 'Copy command')} {label}" title={t('Copy command')} onclick={() => copy()}>
+        <button class="copy" aria-label="{t(copied === '' ? 'Copied' : 'Copy command')} {label}" onclick={() => take()}>
           <svg viewBox="0 0 16 16" aria-hidden="true">
             <path d={copied === '' ? 'M3 8.5l3.2 3.2L13 5' : 'M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3'} />
           </svg>
@@ -120,11 +139,11 @@
       {/if}
     </div>
 
-    {#key failed}
+    {#key asked}
       {#if fail}
         <div class="note" role="alert">
           {#each reasons(fail) as reason, i (i)}
-            <p class={{ warn: reason.code !== 'moved' }}>{words(reason, entry.ports[0], others(reason, entry, all, language.now), language.now)}</p>
+            <p class={{ warn: reason.code !== 'moved' }}>{lines[i]}</p>
             {#if reason.code === 'service'}<code>{reason.detail}</code>{/if}
           {/each}
           <div class="buttons">
@@ -148,9 +167,16 @@
     {#if rest?.gone.length || rest?.still.length}
       <div class="note">
         {#if rest.gone.length}
-          <p>{t("This also closed {names}. Starting this row won't bring it back.", { names: list(rest.gone, language.now) })}</p>
+          <p>{t('This also closed {names}. Starting this row starts only this one.', { names: list(rest.gone, language.now) })}</p>
           {#if rest.line}
-            <p>{t(rest.whole ? 'Run it in {dir}' : 'This command may not be complete. Run it in {dir}', { dir: rest.dir })}</p>
+            <p>
+              {t(
+                rest.whole
+                  ? 'To start all of it again, copy the command and run it in {dir}'
+                  : 'To start all of it again, copy the command and run it in {dir}. It may not be complete.',
+                { dir: rest.dir },
+              )}
+            </p>
             {@render copier(rest.line)}
           {/if}
         {/if}
@@ -159,8 +185,16 @@
         {/if}
       </div>
     {/if}
-    {#if part && !rest?.line && entry.state === 'Stopped'}
-      <div class="note" role="status"><p>{t('This command may not be complete.')}</p></div>
+    {#if copy === 'unread'}
+      <div class="note" role="alert"><p>{t("The command couldn't be read. Try again in a moment.")}</p></div>
+    {:else if copy && !(copy.copied && copy.whole)}
+      <div class="note" role="alert">
+        {#if !copy.copied}
+          <p>{t("It couldn't be copied. Select the command here and copy it yourself.")}</p>
+          <code>{copy.text}</code>
+        {/if}
+        {#if !copy.whole}<p>{t('This command may not be complete.')}</p>{/if}
+      </div>
     {/if}
   </div>
 </li>
@@ -171,7 +205,7 @@
     grid-template-rows: 1fr;
     border-radius: 13px;
     list-style: none;
-    transition: grid-template-rows 0.18s cubic-bezier(0.2, 0.8, 0.3, 1), opacity 0.15s;
+    transition: grid-template-rows var(--fold, 0s) cubic-bezier(0.2, 0.8, 0.3, 1), opacity var(--fold, 0s);
   }
 
   li.gone {

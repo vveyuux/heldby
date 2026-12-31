@@ -4,6 +4,7 @@
   import { flushSync } from 'svelte'
   import { cancel, hide, line, onPorts, onShown, snapshot, start, stop, stopKeeper, type Entry, type Snapshot } from './api.ts'
   import { art } from './faces.svelte.ts'
+  import { see } from './colours.svelte.ts'
   import { t } from './i18n.svelte.ts'
   import './look.svelte.ts'
   import Row from './Row.svelte'
@@ -15,13 +16,20 @@
   let now = $state.raw<Snapshot | null>(null)
   let typed = $state('')
   let picked = $state('')
+  /** Only typing folds the rows softly. After an update they stand where `spots` finds them. */
+  let folding = $state(false)
   const all = $derived(now?.entries ?? [])
   const hit = (e: Entry) => e.ports.some((p) => `${p}`.startsWith(typed)) || e.name.toLowerCase().includes(typed.toLowerCase())
 
   const spots = () => [...document.querySelectorAll<HTMLElement>('[data-id]')].map((el) => ({ id: el.dataset.id!, y: el.getBoundingClientRect().top }))
   function take(next: Snapshot) {
+    if (now && next.at < now.at) return // it took longer than the one after it
     const before = spots()
-    flushSync(() => (now = next))
+    flushSync(() => {
+      see(next.entries.map((e) => e.group))
+      now = next
+      folding = false
+    })
     moved(shifted(before, spots()), performance.now())
   }
   void onPorts(take)
@@ -33,6 +41,7 @@
     // Not on `shown`: it can come after the first digits, and clearing then would lose them.
     await getCurrentWindow().listen('hidden', () => {
       typed = ''
+      folding = false
       el.focus()
     })
     void invoke('ready')
@@ -41,8 +50,9 @@
   async function copy(id: string, text?: string) {
     const said = text === undefined ? line(id) : Promise.resolve({ text, whole: true })
     // As a promise: WebKit takes nothing that comes later than the click.
-    await navigator.clipboard.write([new ClipboardItem({ 'text/plain': said.then((l) => new Blob([l.text], { type: 'text/plain' })) })])
-    return (await said).whole
+    const write = async () => navigator.clipboard.write([new ClipboardItem({ 'text/plain': said.then((l) => new Blob([l.text], { type: 'text/plain' })) })])
+    const written = write().then(() => true, () => false)
+    return { ...(await said), copied: await written }
   }
 
   const quiet = () => {} // the row says why, from the next snapshot
@@ -55,12 +65,12 @@
   {#if screen === 'popover'}
     <label class="card">
       <span class="m">{t('Port')}</span>
-      <input bind:value={typed} {@attach (el) => void ready(el)} placeholder={t('Type a port')} autocomplete="off" spellcheck="false" />
+      <input bind:value={typed} oninput={() => (folding = true)} {@attach (el) => void ready(el)} placeholder={t('Type a port')} autocomplete="off" spellcheck="false" />
     </label>
   {/if}
   <section class="card">
     {#if now && !all.length}<p>{t('No port is open')}</p>{/if}
-    <ul>
+    <ul style:--fold={folding ? '0.18s' : null}>
       {#each all as entry (entry.id)}
         <Row
           {entry}

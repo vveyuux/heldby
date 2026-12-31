@@ -97,6 +97,91 @@ ok('the one who opens it again can be stopped', last('stop_keeper').id === web.i
 await put([{ ...web, locked: 'docker' }])
 ok('a locked row says why, and has no switch', !key(3000) && /Docker/.test($('.note', row(3000)).innerText))
 
+// A button that has just come takes no click of the mouse, also when the row says the same as before.
+const slow = fail('slow', { ask: 'force' }),
+  /** Rests on the first rows, gets the next ones, and clicks at once. */
+  hasty = async (name, cmd, before, after, at) => {
+    for (const rows of before) await put(rows)
+    await rest()
+    for (const rows of after) await put(rows)
+    const n = count(cmd)
+    click(at())
+    ok(`${name} waits`, count(cmd) === n)
+    await rest()
+    click(at())
+    ok(`${name} counts after a second`, count(cmd) === n + 1)
+  }
+const force = () => button(3000, said('Force close')),
+  anyway = () => button(3000, said('Stop anyway')),
+  toggle = () => key(3000)
+await hasty('force that comes back', 'stop', [[{ ...web, fail: slow }]], [[{ ...web, state: 'Stopping', fail: slow }], [{ ...web, fail: slow }]], force)
+await hasty('cancel', 'cancel', [[opens]], [[{ ...opens, cancel: true }]], () => $('.cancel', row(3000)))
+await hasty('the switch of a row that was stopped', 'stop', [[{ ...web, state: 'Stopped' }]], [[web]], toggle)
+await hasty('the switch of a row that was starting', 'stop', [[opens]], [[web]], toggle)
+await hasty('the switch of a row that was locked', 'stop', [[{ ...web, locked: 'docker' }]], [[web]], toggle)
+await hasty('the switch in the place of the copy button', 'start', [[{ ...web, state: 'Stopped', again: 'Copy' }]], [[{ ...web, state: 'Stopped' }]], toggle)
+const back = { ...web, fail: fail('came_back', { detail: 'forever' }) }
+await hasty('the button for the one who opens it again', 'stop_keeper', [[back]], [[{ ...back, keeper: 'forever' }]], () => button(3000, said('Stop {name}', { name: 'forever' })))
+const warned = { ...web, fail: shared },
+  other = { ...api, id: 'other', name: 'postgres' }
+await hasty('a warning with another name in it', 'stop', [[warned, api]], [[warned, other]], anyway)
+await put([warned, api])
+const read = anyway()
+read.focus()
+await put([warned, other])
+ok('and it is another button', anyway() !== read && /postgres 4972/.test(row(3000).innerText))
+ok('the focus goes to the row, not to what nobody has read', document.activeElement === $('.pick', row(3000)), document.activeElement.outerHTML.slice(0, 90))
+for (const [name, at, rows] of [
+  ['stop anyway', anyway, [{ ...web, state: 'Stopping' }, other]],
+  ['cancel', () => $('.cancel', row(3000)), [{ ...web, state: 'Stopping' }]],
+]) {
+  await put(name === 'cancel' ? [{ ...opens, cancel: true }] : [warned, other])
+  at().focus()
+  await put(rows)
+  ok(`after ${name} the focus is on the row`, document.activeElement === $('.pick', row(3000)), document.activeElement.outerHTML.slice(0, 90))
+}
+
+// Copying.
+const cut = { ...web, state: 'Stopped', cmd: 'cut', again: 'Copy' },
+  unsure = said('This command may not be complete.'),
+  set = { gone: ['tsup'], still: [], line: 'npm run all', whole: true, dir: '/Users/ann/code/shop' }
+await put([{ ...cut, rest: set }])
+$('.copy', row(3000)).click()
+await z(60)
+ok('it may not be all, also beside the command for all of them', row(3000).innerText.includes(unsure), row(3000).innerText)
+await put([web])
+await put([{ ...cut, cmd: 'whole' }])
+ok('that is forgotten when the row changes', !row(3000).innerText.includes(unsure))
+window.__nocopy = true
+$('.copy', row(3000)).click()
+await z(60)
+{
+  const code = $('code', row(3000))
+  ok('a copy that failed says so, and the command can be selected', code?.innerText === 'npm run dev' && getComputedStyle(code).webkitUserSelect === 'text' && !$('.copy', row(3000)).ariaLabel.startsWith(said('Copied')), [row(3000).innerText, $('.copy', row(3000)).ariaLabel])
+}
+look('a copy that failed')
+await shot('copy')
+window.__nocopy = false
+$('.copy', row(3000)).click()
+await z(60)
+ok('and the next one is fine', !$('code', row(3000)))
+
+// What came late does not take the place of what is newer.
+await put([web, api])
+R.late([mail])
+await z(60)
+ok('an old answer is left out', !!row(3000) && !row(4975))
+
+// A new project leaves the others their colours.
+const tone = (port) => row(port).style.getPropertyValue('--c').match(/--p\d/)[0]
+await put([web, api])
+{
+  const was = [3000, 4972].map(tone)
+  await put([entry(4000, 'admin', of('aaa')), entry(4001, 'docs', of('zzz')), web, api])
+  ok('a new project does not change the others', String([3000, 4972].map(tone)) === String(was) && new Set([4000, 4001, 3000].map(tone)).size === 3, [was, [4000, 4001, 3000, 4972].map(tone)])
+}
+ok('nothing pops up on hover', !$$('[title]').length, $$('[title]').length)
+
 // Every way a row can look.
 const long = 'a-service-with-a-name-that-is-as-long-as-a-name-can-ever-be-1',
   folder = `/Users/ann/code/a folder with spaces/${long}`
@@ -124,6 +209,7 @@ const others = [
 const locks = ['docker', 'group', 'system', 'airplay', 'other_user', 'wsl', 'windows'].map((locked, i) => entry(5000 + i, `locked-${i}`, { locked, kind: 'System' }))
 for (const [name, rows] of Object.entries({ warnings: states, states: others, locked: locks })) {
   await put(rows)
+  $('section').scrollTop = 0
   look(name)
   await shot(name)
   $('section').scrollTop = 1e6
@@ -144,6 +230,7 @@ for (const port of [5432, 4173]) {
 await shot('chosen')
 
 await put(R.many, 300)
+$('section').scrollTop = 0
 look('80 rows')
 await shot('80')
 ok('the list scrolls, the page does not', $$('li').length === 80 && $('section').scrollHeight > $('section').clientHeight && document.documentElement.scrollHeight <= innerHeight)
@@ -153,6 +240,20 @@ if (screen === 'popover') {
   field.dispatchEvent(new Event('input', { bubbles: true }))
   await z(60)
   ok('the others are gone, also for the keyboard', $$('li').filter((l) => l.offsetHeight).length === 1 && $$('li:not([inert])').length === 1, $$('li:not([inert])').length)
+  calm.disabled = true
+  R.show(R.many.map((e, i) => (i === 1 ? { ...e, ports: [9101] } : i === 2 ? { ...e, ports: [3101] } : e)))
+  const high = () => $$('li').map((l) => l.offsetHeight).join()
+  const at = high()
+  await z(300)
+  ok('an update folds at once', high() === at && row(3101).offsetHeight === 39 && row(9101).offsetHeight === 0, at)
+  field.value = '310'
+  field.dispatchEvent(new Event('input', { bubbles: true }))
+  await z(50)
+  const half = row(3103).offsetHeight
+  ok('typing folds softly', half > 0 && half < 39, half)
+  calm.disabled = false
+  field.value = '3101'
+  field.dispatchEvent(new Event('input', { bubbles: true }))
   R.emit('shown', Date.now())
   ok('to open keeps what was typed', field.value === '3101')
   R.emit('hidden')

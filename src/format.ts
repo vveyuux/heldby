@@ -20,13 +20,26 @@ export function list(names: string[], lang: Language): string {
   return names.length < 2 ? names.join() : names.slice(0, -1).join(', ') + last + names.at(-1)
 }
 
+const KEPT = 200
+
+/** Gives every new group the colour that is used least, first of all by those on the screen. `known` stays as it is when nothing is new. */
+export function hues(groups: string[], known: Record<string, number>): Record<string, number> {
+  const here = new Set(groups.filter((g) => g !== 'apps'))
+  if ([...here].every((g) => g in known)) return known
+  const next = { ...known }
+  const used = (n: number) => Object.entries(next).reduce((sum, [g, at]) => sum + (at !== n ? 0 : here.has(g) ? 1000 : 1), 0)
+  for (const g of here) next[g] ??= [0, 1, 2, 3].reduce((best, n) => (used(n) < used(best) ? n : best))
+  // The ones on the screen go last, and the first ones are forgotten.
+  const all = Object.entries(next).sort(([a], [b]) => +here.has(a) - +here.has(b))
+  return Object.fromEntries(all.slice(-Math.max(KEPT, here.size)))
+}
+
 /** Which of the four project colours, 0 to 3. The apps have none: -1. */
-export const hue = (group: string, all: string[]) =>
-  group === 'apps' ? -1 : [...new Set(all)].filter((g) => g !== 'apps').sort().indexOf(group) % 4
+export const hue = (group: string, known: Record<string, number>) => (group === 'apps' ? -1 : (known[group] ?? 0))
 
 /** The colour of a row, as CSS. The rows of one project get paler, one after the other. */
-export function shade(entry: Entry, all: Entry[]): string {
-  const at = hue(entry.group, all.map((e) => e.group))
+export function shade(entry: Entry, all: Entry[], known: Record<string, number>): string {
+  const at = hue(entry.group, known)
   if (at < 0) return 'var(--apps)'
   const place = all.filter((e) => e.group === entry.group).findIndex((e) => e.id === entry.id)
   return `color-mix(in oklab, var(--card) ${Math.min(45, place * 15)}%, var(--p${at}))`

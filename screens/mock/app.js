@@ -102,10 +102,17 @@
       entries = next
       emit('ports', structuredClone(snapshot()))
     },
+    /** An answer that took long: it was read before the last one. */
+    late: (entries) => emit('ports', { ...structuredClone(snapshot()), entries, at: Date.now() - 5000 }),
   }
 
   Object.defineProperty(navigator, 'language', { value: __language })
   Object.defineProperty(navigator, 'clipboard', {
-    value: { write: async ([item]) => (window.__copied = await (await item.getType('text/plain')).text()) },
+    value: {
+      async write([item]) {
+        if (window.__nocopy) throw Error('not allowed')
+        window.__copied = await (await item.getType('text/plain')).text()
+      },
+    },
   })
 })()

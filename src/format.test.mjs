@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { age, hue, list, shade, size } from './format.ts'
+import { age, hue, hues, list, shade, size } from './format.ts'
 import { others, reasons, why, words } from './why.ts'
 import { th } from './th.ts'
 
@@ -25,21 +25,33 @@ test('names are joined the way people say them', () => {
   assert.equal(list(['api', 'web', 'worker'], 'th'), 'api, web กับ worker')
 })
 
-test('a project keeps its colour when the order changes, and a fifth one shares', () => {
-  const all = ['/code/shop', 'apps', '/code/blog', '/code/shop', '/code/landing', 'compose:mail', '/code/api']
-  for (const group of all) assert.equal(hue(group, all), hue(group, all.toReversed()))
-  const projects = [...new Set(all)].filter((g) => g !== 'apps')
-  assert.deepEqual(projects.map((g) => hue(g, all)).sort(), [0, 0, 1, 2, 3])
-  assert.equal(hue('apps', all), -1)
+test('a project keeps its colour, and a new one gets the colour that is used least', () => {
+  const first = hues(['/shop', 'apps', '/blog', '/shop', '/landing'], {})
+  assert.deepEqual(first, { '/shop': 0, '/blog': 1, '/landing': 2 })
+  const more = hues(['/aaa', '/landing', '/bbb', '/blog', '/shop'], first)
+  assert.deepEqual(['/shop', '/blog', '/landing', '/aaa', '/bbb'].map((g) => hue(g, more)), [0, 1, 2, 3, 0])
+  assert.equal(hue('apps', more), -1)
+  // Those on the screen count first: /blog and /aaa are away, so 1 and 3 are free, and /bbb already took 0 from /shop.
+  assert.equal(hue('/new', hues(['/shop', '/landing', '/new'], more)), 1)
+  assert.equal(hue('/blog', hues(['/shop'], more)), 1)
+})
+
+test('the colours do not grow without end, and none on the screen is forgotten', () => {
+  let known = {}
+  for (let i = 0; i < 500; i++) known = hues(['/shop', `/p${i}`], known)
+  assert.equal(Object.keys(known).length, 200)
+  assert.ok('/shop' in known && '/p499' in known && !('/p0' in known))
+  const crowd = Array.from({ length: 300 }, (_, i) => `/c${i}`)
+  assert.equal(Object.keys(hues(crowd, known)).length, 300)
 })
 
 test('the rows of a project go from its full colour towards the card', () => {
-  const rows = Array.from({ length: 5 }, (_, i) => ({ id: `${i}`, group: 'a' }))
+  const rows = Array.from({ length: 5 }, (_, i) => ({ id: `${i}`, group: '/a' }))
   assert.deepEqual(
-    rows.map((row) => shade(row, rows).match(/\d+(?=%)/)[0]),
-    ['0', '15', '30', '45', '45'],
+    rows.map((row) => shade(row, rows, { '/a': 2 })),
+    [0, 15, 30, 45, 45].map((n) => `color-mix(in oklab, var(--card) ${n}%, var(--p2))`),
   )
-  assert.match(shade({ id: 'x', group: 'apps' }, rows), /--apps/)
+  assert.equal(shade({ id: 'x', group: 'apps' }, rows, {}), 'var(--apps)')
 })
 
 const codes =
