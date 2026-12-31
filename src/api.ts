@@ -39,7 +39,7 @@ export type Entry = {
 }
 /** `at` is when the look at the ports began, on the clock of `onShown`. */
 export type Snapshot = { entries: Entry[]; taken: number[]; docker: 'missing' | 'off' | 'slow' | 'ready'; restartable: number; at: number }
-export type Credit = { title: string; license: string; source: string }
+export type Credit = { title: string; license: string; source: string; url: string | null; notice: string | null }
 /** Null is as on the computer. `logo` is the shape and its plate. `icon` is the logo and the tint that the icon of the app shows now. */
 export type Settings = { language: Language | null; shortcut: string; autostart: boolean; sound: boolean; theme: 'light' | 'dark' | null; tint: string; logo: string; icon: string }
 

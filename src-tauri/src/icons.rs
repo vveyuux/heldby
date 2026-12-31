@@ -22,6 +22,9 @@ pub struct Credit {
     pub title: String,
     pub license: String,
     pub source: String,
+    /// Where an icon with a licence of its own is from, and its copyright lines.
+    pub url: Option<String>,
+    pub notice: Option<String>,
 }
 
 /// The slugs a command answers to, one of each sort.
@@ -53,6 +56,9 @@ const ALIAS: &[(&str, &str)] = &[
     // Duke, not the coffee cup: docs/brands.md
     ("java", "openjdk"),
 ];
+
+/// Proper names of programs whose icon is not in the set: docs/brands.md forbids the logo, not the name.
+const TITLES: &[(&str, &str)] = &[("codex", "Codex"), ("mysqld", "MySQL")];
 
 /// The text of each icon by its slug: slices of the embedded file, so the set costs no copy of it.
 fn set() -> &'static BTreeMap<&'static str, &'static RawValue> {
@@ -96,6 +102,19 @@ pub fn title(slug: &str) -> Option<String> {
     Some(entry.t)
 }
 
+/// The proper name of the tool that a command runs.
+pub fn tool_name(p: &Proc, root: Option<&Path>) -> Option<String> {
+    if let Some(slug) = command(p, root).tool {
+        return title(&slug);
+    }
+    if chain::own(p, root) {
+        return None;
+    }
+    let names = chain::known(p, root);
+    let lost = |n: &&str| TITLES.iter().find(|t| t.0 == *n);
+    names.iter().find_map(lost).map(|t| t.1.into())
+}
+
 /// Every icon that has a licence of its own or of its set. Simple Icons without a licence of their own are CC0 as a set and not listed here.
 pub fn credits() -> Vec<Credit> {
     #[derive(Deserialize)]
@@ -103,6 +122,8 @@ pub fn credits() -> Vec<Credit> {
         t: String,
         l: Option<String>,
         from: String,
+        u: Option<String>,
+        c: Option<String>,
     }
     let credit = |i: &&RawValue| {
         let entry: Entry = serde_json::from_str(i.get()).ok()?;
@@ -110,6 +131,8 @@ pub fn credits() -> Vec<Credit> {
             title: entry.t,
             license: entry.l?,
             source: entry.from,
+            url: entry.u,
+            notice: entry.c,
         })
     };
     set().values().filter_map(credit).collect()
@@ -365,7 +388,7 @@ mod tests {
         #[rustfmt::skip]
         let gone = [
             "aws", "bedrock", "nova", "kiro", "dynamodb", "slack", "oracle", "mysql",
-            "mysqlworkbench", "sqldeveloper", "virtualbox", "java", "dotnet", "dotnetcore",
+            "mysqlworkbench", "plsql", "sqldeveloper", "virtualbox", "java", "dotnet", "dotnetcore",
             "blazor", "nuget", "typescript", "azure", "azureai", "bing", "copilot",
             "azuredatafactory", "azuredevops", "azurelogicapps", "azuresqldatabase", "cosmosdb",
             "csharp", "entityframeworkcore", "hyperv", "microsoftentraid", "microsoftgraph",
@@ -384,8 +407,29 @@ mod tests {
     }
 
     #[test]
+    fn a_licence_of_its_own_comes_with_its_source_and_notice() {
+        let credits = credits();
+        let own: Vec<&Credit> = credits
+            .iter()
+            .filter(|c| c.source == "si" && c.license != "CC0-1.0")
+            .collect();
+        assert_eq!(own.len(), 115);
+        assert!(own.iter().all(|c| c.url.is_some()));
+        // the two whose terms ask for the notice itself; Setuptools has none at its source
+        let silent: Vec<&str> = own
+            .iter()
+            .filter(|c| ["MIT", "BSD-3-Clause"].contains(&c.license.as_str()))
+            .filter(|c| c.notice.is_none())
+            .map(|c| c.title.as_str())
+            .collect();
+        assert_eq!(silent, ["Setuptools"]);
+        let duke = own.iter().find(|c| c.title == "OpenJDK").unwrap();
+        assert!(duke.notice.as_deref().unwrap().contains("Sun"));
+    }
+
+    #[test]
     fn the_set_is_free_to_use() {
-        assert_eq!(set().len(), 3781);
+        assert_eq!(set().len(), 3780);
         let icon = |raw: &RawValue| serde_json::from_str::<Value>(raw.get()).unwrap();
         let claude = icon(get("claudecode").unwrap());
         assert!(["s", "t", "h", "b", "v"]

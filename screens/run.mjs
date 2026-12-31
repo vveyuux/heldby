@@ -17,7 +17,7 @@ const screens = [
 // What `credits` of Rust answers, from the set that the app embeds.
 const credits = JSON.parse(read('../src-tauri/icon-set/icons.json'))
   .icons.filter((i) => i.l)
-  .map((i) => ({ title: i.t, license: i.l, source: i.from }))
+  .map((i) => ({ title: i.t, license: i.l, source: i.from, url: i.u, notice: i.c }))
 const only = process.argv.slice(2)
 const names = readdirSync(join(here, 'tests')).map((file) => file.slice(0, -3))
 /** `board` is all of `board.js`, `board-map.js` and so on. */

@@ -27,8 +27,11 @@ const main=svg=>{const c={};for(const m of svg.matchAll(/#([0-9a-f]{6}|[0-9a-f]{
 const inner=s=>s.replace(/^[\s\S]*?<svg[^>]*>/,'').replace(/<\/svg>\s*$/,'').replace(/<title>.*?<\/title>/,'');
 // licences that forbid commercial use or changes, or that need their own reading
 const skip=/NC|ND|SA|GPL|custom/,dropped=[];
+const notices=JSON.parse(fs.readFileSync(new URL('icons.notices.json',import.meta.url),'utf8'));
 for(const i of json('si/package/data/simple-icons.json')){if(skip.test(i.license?.type||'')){dropped.push(i.title);continue}
- add({s:i.slug,t:i.title,h:i.hex,b:`<path d="${read(`si/package/icons/${i.slug}.svg`).match(/ d="([^"]+)"/)[1]}"/>`,v:24,l:i.license?.type,from:'si'},i.title,i.slug)}
+ // a licence of its own asks to say where the icon is from, and MIT and BSD for the notice too: the lines as read at that source
+ const own=i.license&&i.license.type!='CC0-1.0';
+ add({s:i.slug,t:i.title,h:i.hex,b:`<path d="${read(`si/package/icons/${i.slug}.svg`).match(/ d="([^"]+)"/)[1]}"/>`,v:24,l:i.license?.type,from:'si',u:own?i.source:undefined,c:notices[i.slug]},i.title,i.slug)}
 // same brand under another name in a later set, or a mark that only works in full colour
 const twin=new Set('cassandra couchdb chrome css3 ember envoy intellij jaegertracing nats rails rollup solidjs vitejs cypressio argocd godot fish powerbi eclipse grpc maven openapi hadoop codepen devicon norg npss rect embeddedc azureopenai cordova bevyengine bash googleappscript colab inertiajs mistral rstudio spyder stenciljs webcomponents wandb vertx openshift rxjs vlang plausible cogvideo cogview lobehub lobot'.split(' '));
 for(const f of fs.readdirSync(`${B}/lobe/package/icons`).sort().filter(f=>!f.includes('-')&&!twin.has(f.slice(0,-4)))){const s=f.slice(0,-4),svg=read(`lobe/package/icons/${f}`),t=svg.match(/<title>(.*?)<\/title>/)?.[1]||s;let h='';for(const c of ['color','brand-color'])try{h||=main(read(`lobe/package/icons/${s}-${c}.svg`))}catch{}
@@ -45,10 +48,11 @@ Object.assign(out.find(i=>i.s=='vuejs'),{b:'<path d="m0 0l128 220.8L256 0h-51.2L
 // (the 'nice' name AWS above keeps devicon's amazonwebservices out in the same way)
 const banned=new Set(('aws bedrock nova kiro dynamodb slack mysql mysqlworkbench sqldeveloper virtualbox java '+
  'dotnet dotnetcore blazor nuget typescript azure azureai bing copilot azuredatafactory azuredevops azurelogicapps azuresqldatabase cosmosdb csharp entityframeworkcore hyperv '+
- 'microsoftentraid microsoftgraph microsoftsqlserver msbuild msdos playwright powershell visualbasic visualstudio vscode githubcodespaces '+
+ 'plsql microsoftentraid microsoftgraph microsoftsqlserver msbuild msdos playwright powershell visualbasic visualstudio vscode githubcodespaces '+
  'adobe adobefirefly behance aftereffects dreamweaver illustrator photoshop premierepro xd linkedin salesforce lwc heroku openai openaigym codex dalle sora').split(' '));
 const all=out.length;for(let i=out.length;i--;)if(banned.has(out[i].s))out.splice(i,1);
 assert.equal(all-out.length,banned.size,'a banned icon is not in the sets');
+assert(Object.keys(notices).every(s=>out.find(i=>i.s==s)?.u),'a notice for an icon that is not there');
 const ids={cassandra:'apachecassandra',couchdb:'apachecouchdb',mosquitto:'eclipsemosquitto',sinatra:'rubysinatra',sonarqube:'sonarqubeserver',loki:'grafanaloki',vuedotjs:'vuejs',uvicorn:'python',minikube:'kubernetes',graalvm:'openjdk',linode:'akamai'};
 const by=new Map(out.map(i=>[i.s,i])),want=fs.readFileSync(new URL('icons.want.txt',import.meta.url),'utf8').trim().split(/\s+/),miss=[],common=[];
 for(const w of want){const i=by.get(ids[w]||w);i?common.includes(i.s)||common.push(i.s):miss.push(w)}

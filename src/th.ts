@@ -112,9 +112,10 @@ export const th = {
 
   // The credits
   Credits: 'เครดิต',
-  'Icons and their licences': 'icon ที่ใช้ และสัญญาอนุญาต',
+  'Icons and their licences': 'icon กับสัญญาอนุญาตของแต่ละตัว',
   'HeldBy shows icons from these sets.': 'icon ใน HeldBy มาจากชุดเหล่านี้',
-  'The names and logos belong to their owners. HeldBy is not part of them or backed by them.': 'ชื่อและโลโก้เป็นเครื่องหมายการค้าของเจ้าของ HeldBy ไม่ได้เกี่ยวข้องและไม่ได้รับการรับรองจากเจ้าของเหล่านั้น',
+  'The names and logos are trademarks of their owners. HeldBy is not affiliated with or endorsed by them.':
+    'ชื่อและโลโก้เป็นเครื่องหมายการค้าของเจ้าของแต่ละราย HeldBy ไม่ได้เกี่ยวข้องกับเจ้าของเหล่านั้น และเจ้าของก็ไม่ได้รับรอง HeldBy',
   '{n} icons with a licence of their own': 'icon {n} ตัวที่มีสัญญาอนุญาตของตัวเอง',
   Licences: 'ข้อความสัญญาอนุญาต',
 

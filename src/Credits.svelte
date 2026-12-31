@@ -20,37 +20,57 @@
 </script>
 
 <Dialog title={t('Credits')} wide={560} {onclose}>
-  <section class="card">
-    <p>{t('HeldBy shows icons from these sets.')}</p>
-    <ul lang="en">
-      {#each sets as [name, licence]}<li><span>{name}</span><small>{licence}</small></li>{/each}
-    </ul>
-    <p class="mid">{t('The names and logos belong to their owners. HeldBy is not part of them or backed by them.')}</p>
-  </section>
-  {#if all.length}
-    <section class="card">
-      <h3>{t('{n} icons with a licence of their own', { n: own.length })}</h3>
+  <!-- It has its height before the list is there, so the window opens in its place and the header stays. -->
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex (so the keyboard can scroll it) -->
+  <div class="card" tabindex="0" role="region" aria-label={t('Credits')} {@attach (el) => void el.toggleAttribute('autofocus', true)}>
+    <section>
+      <p>{t('HeldBy shows icons from these sets.')}</p>
       <ul lang="en">
-        {#each own as { title, license }}<li class="own"><span>{title}</span><small>{license}</small></li>{/each}
+        {#each sets as [name, licence]}<li><div class="name"><span>{name}</span><small>{licence}</small></div></li>{/each}
       </ul>
+      <p class="mid">{t('The names and logos are trademarks of their owners. HeldBy is not affiliated with or endorsed by them.')}</p>
     </section>
-    <section class="card">
-      <h3>{t('Licences')}</h3>
-      {#each licences as licence}
-        <h4 lang="en">{licence}</h4>
-        <pre lang="en">{texts[`./licences/${licence}.txt`]}</pre>
-      {/each}
-    </section>
-  {/if}
+    {#if all.length}
+      <section>
+        <h3>{t('{n} icons with a licence of their own', { n: own.length })}</h3>
+        <ul lang="en">
+          {#each own as { title, license, url, notice }}
+            <li class="own">
+              <div class="name"><span>{title}</span><small>{license}</small></div>
+              {#if notice}<small class="from notice">{notice}</small>{/if}
+              <small class="from">{url}</small>
+            </li>
+          {/each}
+        </ul>
+      </section>
+      <section>
+        <h3>{t('Licences')}</h3>
+        {#each licences as licence}
+          <h4 lang="en">{licence}</h4>
+          <pre lang="en">{texts[`./licences/${licence}.txt`]}</pre>
+        {/each}
+      </section>
+    {/if}
+  </div>
 </Dialog>
 
 <style>
-  section {
+  .card {
+    height: min(500px, calc(100vh - 76px));
     padding: 14px 16px;
+    overflow-y: auto;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  .card:focus-visible {
+    outline-offset: -2px;
   }
 
   section + section {
-    margin-top: 3px;
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
   }
 
   p,
@@ -77,15 +97,19 @@
     list-style: none;
   }
 
-  li {
+  .name {
     display: flex;
     gap: 12px;
     justify-content: space-between;
   }
 
-  li span {
+  .name span {
     min-width: 0;
     overflow-wrap: anywhere;
+  }
+
+  .own + .own {
+    margin-top: 8px;
   }
 
   small,
@@ -98,13 +122,21 @@
     flex: none;
   }
 
+  .from {
+    display: block;
+    font-size: 11.5px;
+    overflow-wrap: anywhere;
+  }
+
+  .notice {
+    white-space: pre-line;
+  }
+
   pre {
     margin: 6px 0 0;
     font: 400 11px/1.5 'Geist Mono Variable', ui-monospace, monospace;
     white-space: break-spaces;
     overflow-wrap: anywhere;
     color: var(--mid);
-    user-select: text;
-    -webkit-user-select: text;
   }
 </style>

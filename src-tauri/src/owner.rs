@@ -525,10 +525,7 @@ fn called(p: &Proc, root: Option<&Path>) -> String {
     let name = &chain::names(p)[0];
     // claude is Claude Code, but adb is not Android
     let plain = |x: &str| x.to_lowercase().replace(|c: char| !c.is_alphanumeric(), "");
-    let title = icons::command(p, root)
-        .tool
-        .and_then(|slug| icons::title(&slug));
-    let title = title.filter(|title| {
+    let title = icons::tool_name(p, root).filter(|title| {
         let (title, name) = (plain(title), plain(name));
         title.starts_with(&name) || name.starts_with(&title)
     });
@@ -830,6 +827,16 @@ mod tests {
         inside.boxed = true;
         let row = w.one(vec![(inside, &[80])]);
         assert_eq!(row.locked, Some("docker"));
+    }
+
+    /// Their owners forbid the logos, not the names.
+    #[test]
+    fn a_program_without_an_icon_keeps_its_proper_name() {
+        let w = World::new(&[]);
+        for (cmd, name) in [("codex", "Codex"), ("/usr/sbin/mysqld", "MySQL")] {
+            let row = w.one(vec![(w.proc(1, 0, cmd, ""), &[3000])]);
+            assert_eq!(row.name, name, "{cmd}");
+        }
     }
 
     #[test]

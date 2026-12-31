@@ -4,14 +4,14 @@ Read on 2026-12-31 from the official pages linked below. This is not legal advic
 
 ## Decision
 
-The icons of these owners are not in the set. Their rows show the icon the system has for the program, or a letter. The names stay in `chain::TOOLS`, which keeps HeldBy from stopping the wrong program.
+The icons of these owners are not in the set. Their rows keep the program's name and show another icon that applies (the app's own, or the language's), or a letter. The names stay in `chain::TOOLS`, which keeps HeldBy from stopping the wrong program.
 
 | Owner | What its page says | Page |
 |---|---|---|
 | AWS | Not allowed without written permission; fair use is plain text only | <https://aws.amazon.com/trademark-guidelines/> |
 | Slack | Not allowed without written permission | <https://slack.com/terms-of-service/slack-brand> |
 | Oracle | The logo needs written authorization | <https://www.oracle.com/legal/logos/> |
-| Oracle, MySQL | Only "conditional use" logos, and only on websites | <https://www.mysql.com/about/legal/trademark.html> |
+| Oracle, MySQL | Without written permission, only the "conditional use" logos, and only on websites | <https://www.mysql.com/about/legal/trademark.html> |
 | Microsoft | Logos and product icons need an express license | <https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks> |
 | Microsoft, Windows | Any logo, symbol or icon needs a license | <https://cdn-dynmedia-1.microsoft.com/is/content/microsoftcorp/microsoft/mscle/documents/presentations/Windows_Trademark_Guidelines_2026.pdf> |
 | Microsoft, Edge | The logo needs a license | <https://cdn-dynmedia-1.microsoft.com/is/content/microsoftcorp/microsoft/mscle/documents/presentations/Microsoft_Edge_trademark_guidelines_2026.pdf> |
@@ -24,13 +24,13 @@ The icons of these owners are not in the set. Their rows show the icon the syste
 Also out, as products or marks of these owners:
 
 - AWS: AWS, Bedrock, Nova, Kiro, DynamoDB
-- Oracle: MySQL and MySQL Workbench, SQL Developer, VirtualBox, the Java coffee cup
+- Oracle: MySQL and MySQL Workbench, SQL Developer, PL/SQL, VirtualBox, the Java coffee cup
 - Microsoft: Azure and its services, .NET, C#, Visual Basic, TypeScript, NuGet, Blazor, Playwright, VS Code, Visual Studio, PowerShell, SQL Server, Bing, Copilot and others, and GitHub Codespaces, whose icon holds the VS Code logo
 - Adobe: its product icons and Behance. Salesforce: Lightning Web Components. OpenAI: Codex, DALL-E, Sora, OpenAI Gym
 
 The full list is `banned` in `scripts/icons.mjs`; the Oracle, Windows and Edge logos are no longer picked there.
 
-No page of its own was read for these products, TypeScript, NuGet, .NET, Playwright and VS Code among them. They are out because the Microsoft page above asks for a license for its product icons, and the same care was taken with the other owners.
+Most products in the list above have no page of their own that was read, TypeScript, NuGet, .NET, Playwright and VS Code among them. They are out because their owner's page asks for permission for its logos and product icons.
 
 GitHub stays: it has a brand of its own with its own rules, which were not read either.
 
