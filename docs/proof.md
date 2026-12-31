@@ -15,7 +15,9 @@ Seen on macOS, by starting the built app and reading its windows:
 Seen on macOS, in a build with extra logging:
 
 - The small screen gets the keyboard while the other app stays in front. In one run the page had the focus 5 ms after opening began, with the cursor already in the field.
-- A system alert takes the focus: the small screen stays open and keeps what is in the field. When the alert closes, the page has the focus again within 0.1 seconds. Losing the focus after that closes it as usual.
+- A system alert takes the focus: the small screen stays open. When the alert is gone, the page has the focus again within 0.1 seconds. Losing the focus after that closes it as usual.
+- Another app comes to the front while the alert still waits: the small screen closes within 0.3 seconds and stays closed when the alert ends.
+- Hidden together with the whole app, as Cmd+H does, it opens again on the next start with the keyboard ready. The keys Cmd+H themselves: not tried.
 - Hidden while the alert is up, it stays hidden after the alert.
 
 Found on the way: `show_and_make_key` of `tauri-nspanel` gives the keys to the view around the page, which drops them. HeldBy gives them to the page itself.

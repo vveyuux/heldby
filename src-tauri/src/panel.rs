@@ -22,8 +22,10 @@ static LEFT: Mutex<Option<Instant>> = Mutex::new(None);
 static READY: AtomicBool = AtomicBool::new(false);
 /// The start opens the small screen as soon as the page is ready.
 static WAITING: AtomicBool = AtomicBool::new(false);
-/// `focus_after_answer` runs.
+/// `watch` runs.
 static WATCHING: AtomicBool = AtomicBool::new(false);
+/// The page got `shown` and no `hidden` yet.
+static OPEN: AtomicBool = AtomicBool::new(false);
 
 #[cfg(target_os = "macos")]
 mod mac {
@@ -57,12 +59,14 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
     }
     let handle = app.clone();
     popover.on_window_event(move |event| match event {
-        WindowEvent::Focused(false) if seen(&handle, "popover") => {
-            if asking() {
-                focus_after_answer(&handle);
+        WindowEvent::Focused(false) => {
+            if !seen(&handle, "popover") {
+                // Cmd+H hides it without `hide`.
+                closed(&handle);
+            } else if let Some(pid) = asking() {
+                watch(&handle, pid);
             } else {
-                hide(&handle);
-                *LEFT.lock().unwrap() = Some(Instant::now());
+                lost(&handle);
             }
         }
         WindowEvent::CloseRequested { api, .. } => {
@@ -217,6 +221,7 @@ fn reveal(app: &AppHandle, anchor: Option<Rect>) -> tauri::Result<()> {
         popover.set_position(spot)?;
     }
     focus(&popover)?;
+    OPEN.store(true, Ordering::Relaxed);
     app.emit_to("popover", "shown", began)
 }
 
@@ -231,6 +236,10 @@ fn focus(popover: &WebviewWindow) -> tauri::Result<()> {
             .map_err(|_| tauri::Error::WindowNotFound)?;
         // Not `show_and_make_key`: it gives the keys to the view around the page, which drops them.
         webview.set_focus()?;
+        // After Cmd+H no window of the app shows.
+        if let Some(main) = objc2::MainThreadMarker::new() {
+            objc2_app_kit::NSApplication::sharedApplication(main).unhideWithoutActivation();
+        }
         panel.order_front_regardless();
         panel.make_key_window();
     }
@@ -243,38 +252,56 @@ fn focus(popover: &WebviewWindow) -> tauri::Result<()> {
     Ok(())
 }
 
-/// The permission window took the focus and does not give it back: without it Esc and a click outside do nothing.
-fn focus_after_answer(app: &AppHandle) {
+/// A permission window took the keys and does not give them back: take them when it is gone, close when the user went to another app.
+fn watch(app: &AppHandle, mut pid: i32) {
     if WATCHING.swap(true, Ordering::Relaxed) {
         return;
     }
     let app = app.clone();
-    std::thread::spawn(move || loop {
-        std::thread::sleep(Duration::from_millis(200));
-        let (send, receive) = mpsc::channel();
-        let handle = app.clone();
-        let _ = app.run_on_main_thread(move || {
-            let open = seen(&handle, "popover");
-            let wait = open && asking();
-            if !wait {
-                WATCHING.store(false, Ordering::Relaxed);
-                if open {
-                    let _ = window(&handle, "popover").and_then(|w| focus(&w));
+    std::thread::spawn(move || {
+        let mut left = false;
+        loop {
+            std::thread::sleep(Duration::from_millis(200));
+            let (send, receive) = mpsc::channel();
+            let handle = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                let front = asking();
+                let pid = front.unwrap_or(pid);
+                let open = seen(&handle, "popover");
+                let next = next(open, front.is_some(), on_screen(pid), left);
+                let wait = next == Next::Wait;
+                WATCHING.store(wait, Ordering::Relaxed);
+                match next {
+                    Next::Focus => drop(window(&handle, "popover").and_then(|w| focus(&w))),
+                    Next::Close => lost(&handle),
+                    Next::Wait | Next::Stop => {}
                 }
+                let _ = send.send(wait.then_some((pid, front.is_none())));
+            });
+            match receive.recv() {
+                Ok(Some(now)) => (pid, left) = now,
+                _ => return,
             }
-            let _ = send.send(wait);
-        });
-        if receive.recv() != Ok(true) {
-            return;
         }
     });
 }
 
-/// Tells the page with `hidden`: losing the focus alone does not mean it closed.
 pub fn hide(app: &AppHandle) {
-    let _ = window(app, "popover")
-        .and_then(|w| w.hide())
-        .and_then(|()| app.emit_to("popover", "hidden", ()));
+    if window(app, "popover").and_then(|w| w.hide()).is_ok() {
+        closed(app);
+    }
+}
+
+fn lost(app: &AppHandle) {
+    hide(app);
+    *LEFT.lock().unwrap() = Some(Instant::now());
+}
+
+/// Tells the page with `hidden`, once: losing the focus alone does not mean it closed.
+fn closed(app: &AppHandle) {
+    if OPEN.swap(false, Ordering::Relaxed) {
+        let _ = app.emit_to("popover", "hidden", ());
+    }
 }
 
 /// Opens the big window. Only then is HeldBy in the Dock.
@@ -300,15 +327,43 @@ fn seen(app: &AppHandle, label: &str) -> bool {
     window(app, label).is_ok_and(|w| w.is_visible().unwrap_or(false))
 }
 
-/// The system asks for a permission, which takes the focus without a click outside.
-fn asking() -> bool {
+/// The process of the system's permission window when it has the keys: no click outside took them.
+fn asking() -> Option<i32> {
     #[cfg(target_os = "macos")]
     return objc2_app_kit::NSWorkspace::sharedWorkspace()
         .frontmostApplication()
-        .and_then(|app| app.bundleIdentifier())
-        .is_some_and(|id| id.to_string() == "com.apple.UserNotificationCenter");
+        .filter(|app| {
+            app.bundleIdentifier()
+                .is_some_and(|id| id.to_string() == "com.apple.UserNotificationCenter")
+        })
+        .map(|app| app.processIdentifier());
     #[cfg(not(target_os = "macos"))]
-    false
+    None
+}
+
+/// Has this process a window on the screen? Yes when the system does not tell.
+#[cfg(target_os = "macos")]
+fn on_screen(pid: i32) -> bool {
+    use objc2::{rc::Retained, runtime::AnyObject};
+    use objc2_foundation::{ns_string, NSArray, NSDictionary, NSNumber, NSString};
+    type Windows = NSArray<NSDictionary<NSString, AnyObject>>;
+    #[link(name = "CoreGraphics", kind = "framework")]
+    extern "C" {
+        fn CGWindowListCopyWindowInfo(option: u32, window: u32) -> *mut Windows;
+    }
+    // 1: only windows on the screen. SAFETY: a Copy function gives a list we own, or null.
+    let windows = unsafe { Retained::from_raw(CGWindowListCopyWindowInfo(1, 0)) };
+    let other = |w: Retained<NSDictionary<NSString, AnyObject>>| {
+        w.objectForKey(ns_string!("kCGWindowOwnerPID"))
+            .and_then(|owner| owner.downcast::<NSNumber>().ok())
+            .is_some_and(|owner| owner.as_i32() != pid)
+    };
+    !windows.is_some_and(|list| !list.is_empty() && list.iter().all(other))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn on_screen(_pid: i32) -> bool {
+    true
 }
 
 /// None: the system tells nothing about its screens, so it picks the place.
@@ -384,6 +439,26 @@ fn place(
 /// A click on the icon first takes the focus, which closes the small screen: that click must not open it again.
 fn same_click(left: Option<Instant>, now: Instant) -> bool {
     left.is_some_and(|left| now.duration_since(left) < Duration::from_millis(200))
+}
+
+/// What to do next about a permission window that took the keys.
+#[derive(Debug, PartialEq)]
+enum Next {
+    Wait,
+    Focus,
+    Close,
+    Stop,
+}
+
+/// `front`: the permission window has the keys. `up`: it is on the screen. `left`: it had lost the keys at the last look too.
+fn next(open: bool, front: bool, up: bool, left: bool) -> Next {
+    match (open, front, up) {
+        (false, ..) => Next::Stop,
+        (_, true, _) => Next::Wait,
+        (.., false) => Next::Focus,
+        _ if left => Next::Close,
+        _ => Next::Wait,
+    }
 }
 
 #[cfg(test)]
@@ -464,5 +539,17 @@ mod tests {
         assert!(same_click(Some(left), after(199)));
         assert!(!same_click(Some(left), after(200)));
         assert!(!same_click(None, left));
+    }
+
+    #[test]
+    fn takes_the_keys_back_only_when_the_permission_window_is_gone() {
+        assert_eq!(next(true, true, true, false), Next::Wait);
+        assert_eq!(next(true, false, false, false), Next::Focus);
+        // The user went to another app: one more look, as the window may be on its way out.
+        assert_eq!(next(true, false, true, false), Next::Wait);
+        assert_eq!(next(true, false, false, true), Next::Focus);
+        assert_eq!(next(true, false, true, true), Next::Close);
+        assert_eq!(next(false, false, false, true), Next::Stop);
+        assert_eq!(next(false, true, true, false), Next::Stop);
     }
 }
