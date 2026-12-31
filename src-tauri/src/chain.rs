@@ -708,7 +708,7 @@ fn spot(p: &Proc, root: Option<&Path>) -> Spot {
         },
         At::File(f) => {
             let f = f.to_string_lossy();
-            let rest = known_root(root).and_then(|root| inside(&f, root));
+            let rest = project(root).and_then(|root| inside(&f, root));
             let own = rest
                 .as_ref()
                 .is_some_and(|rest| !installed(rest) && !venv(&f));
@@ -724,8 +724,17 @@ fn spot(p: &Proc, root: Option<&Path>) -> Spot {
     spot
 }
 
-fn known_root(root: Option<&Path>) -> Option<&Path> {
-    root.filter(|r| !r.as_os_str().is_empty())
+/// A folder that can be a project: not unknown, not / and not a whole drive or share, because every program is in those.
+fn project(root: Option<&Path>) -> Option<&Path> {
+    root.filter(|r| {
+        let path = r.to_string_lossy().replace('\\', "/");
+        let path = path.trim_end_matches('/');
+        let share = path.strip_prefix("//").is_some_and(|share| {
+            let parts: Vec<&str> = share.split('/').collect();
+            parts.len() < 3 && !parts.contains(&"")
+        });
+        !path.is_empty() && !(drive(path) && path.len() == 2) && !share
+    })
 }
 
 /// Inside the project, but not the project's own code: .venv, .next
@@ -1171,11 +1180,11 @@ fn up(scan: &Scan, pid: u32) -> Option<&Proc> {
 }
 
 fn kids(scan: &Scan, pid: u32) -> impl DoubleEndedIterator<Item = &Proc> {
-    scan.kids(pid).iter().map(|k| &scan.procs[k])
+    scan.kids(pid).iter().filter_map(|k| scan.procs.get(k))
 }
 
 fn under(scan: &Scan, pid: u32) -> impl Iterator<Item = &Proc> {
-    scan.under(pid).iter().map(|k| &scan.procs[k])
+    scan.under(pid).iter().filter_map(|k| scan.procs.get(k))
 }
 
 fn ports(scan: &Scan, pid: u32) -> &[u16] {
@@ -1301,9 +1310,9 @@ pub fn forwarder(p: &Proc, scan: &Scan, root: Option<&Path>) -> bool {
         || (names[0] == "ssh" || names[0].starts_with("qemu-system")) && lima()
 }
 
-/// What is never stopped with something else is never in its row.
-fn guarded(p: &Proc) -> bool {
-    barrier(p, p.cwd.as_deref())
+/// What is never stopped with something else is never in its row. a = what it hangs under: a browser that runs in its own folder is no project.
+fn guarded(p: &Proc, a: &Proc) -> bool {
+    barrier(p, a.cwd.as_deref())
 }
 
 fn with_rows(mut scan: Scan, rows: Vec<Vec<u32>>) -> Scan {
@@ -1344,7 +1353,7 @@ pub fn raws(scan: Scan) -> Scan {
     let top = |pid: u32| {
         let mut p = &scan.procs[&pid];
         while let Some(a) = scan.parent(p) {
-            let apart = || guarded(p) && !same_name(p, a) && !(memory(p) && memory(a));
+            let apart = || guarded(p, a) && !same_name(p, a) && !(memory(p) && memory(a));
             if !same_port(&scan, a.pid, p.pid) || apart() {
                 break;
             }
@@ -1365,40 +1374,33 @@ pub fn join(scan: Scan) -> Scan {
         .iter()
         .flat_map(|r| r.pids.iter().map(|pid| (*pid, r.pids[0])))
         .collect();
-    let known = |p: &'_ Proc| -> Vec<String> {
-        let names = known(p, p.cwd.as_deref());
-        names.into_iter().map(String::from).collect()
-    };
     let home = |mut top: u32| loop {
         let p = &scan.procs[&top];
         let parent = scan.parent(p);
-        if guarded(p) {
-            return top;
-        }
-        let known_top = known(p);
         let back = |a: &Proc| {
-            let mut backs = BACKS
-                .iter()
-                .filter(|(name, _)| known_top.iter().any(|n| n == name));
+            let known = known(p, a.cwd.as_deref());
+            let mut backs = BACKS.iter().filter(|(name, _)| known.contains(name));
             backs.any(|(_, by)| by.is_none_or(|by| names(a).iter().any(|n| n == by)))
         };
-        if let Some(a) = parent.filter(|a| at.contains_key(&a.pid) && back(a)) {
+        if let Some(a) = parent.filter(|a| at.contains_key(&a.pid) && !guarded(p, a) && back(a)) {
             top = at[&a.pid];
             continue;
         }
         let through = |a: &&Proc| {
+            let cwd = a.cwd.as_deref();
             !at.contains_key(&a.pid)
                 && !scan.cut.contains(&a.pid)
                 && !many(&scan, a.pid)
-                && (passes(a) || runner(a, a.cwd.as_deref()) && !hits(&known(a), &[MULTI]))
+                && (passes(a) || runner(a, cwd) && !hits(&known(a, cwd), &[MULTI]))
         };
         let mut above = parent;
         while let Some(a) = above.filter(through) {
             above = scan.parent(a);
         }
-        match above.and_then(|a| at.get(&a.pid)) {
-            Some(row) if hits(&known(&scan.procs[row]), &[FRONTS]) => top = *row,
-            _ => return top,
+        let front = above.and_then(|a| scan.procs.get(at.get(&a.pid)?));
+        match front.filter(|a| hits(&known(a, a.cwd.as_deref()), &[FRONTS]) && !guarded(p, a)) {
+            Some(a) => top = a.pid,
+            None => return top,
         }
     };
     let homes = scan.raws.iter().map(|r| (home(r.pids[0]), &r.pids));
@@ -1548,8 +1550,12 @@ fn alone(a: &Proc, from: Option<u32>, pids: &[u32], scan: &Scan, root: Option<&P
 /// The way from the top of what started `pid` down to `pid` itself.
 pub fn chain(pid: u32, pids: &[u32], scan: &Scan, root: Option<&Path>) -> Vec<u32> {
     let cwd = scan.procs.get(&pid).and_then(|me| me.cwd.as_deref());
-    let root = known_root(root).or(cwd);
     let (mut path, mut top, mut at) = (vec![pid], 0, pid);
+    // nobody knows what belongs together
+    let Some(folder) = project(root).or(project(cwd)) else {
+        return path;
+    };
+    let root = Some(folder);
     while let Some(a) = up(scan, at).filter(|a| a.pid != 0) {
         if same_port(scan, a.pid, pid) && pids.contains(&a.pid) {
             path.push(a.pid);
@@ -1561,7 +1567,7 @@ pub fn chain(pid: u32, pids: &[u32], scan: &Scan, root: Option<&Path>) -> Vec<u3
         if !a.same_user
             || !(passes(a) || runner(a, root))
             || barrier(a, root)
-            || !within(&cwd, root.unwrap_or(Path::new("")))
+            || !within(&cwd, folder)
             || scan.cut.contains(&a.pid)
             || !alone(a, Some(at), pids, scan, root)
         {
@@ -1596,12 +1602,24 @@ pub fn cuts(top: u32, pids: &[u32], scan: &Scan, root: Option<&Path>) -> Ids {
     ids(scan, found)
 }
 
+/// HeldBy itself and programs of another user: never stopped, whatever they belong to.
+fn foreign(p: &Proc) -> bool {
+    p.pid == std::process::id() || !p.same_user
+}
+
+/// pids without the ones that stay anyway: such a member of a row is treated like a stranger.
+fn stoppable(scan: &Scan, pids: &[u32]) -> Vec<u32> {
+    let stops = |pid: &&u32| !scan.procs.get(pid).is_some_and(foreign);
+    pids.iter().filter(stops).copied().collect()
+}
+
 fn family_pids(top: u32, pids: &[u32], scan: &Scan, root: Option<&Path>) -> Vec<u32> {
-    let root = known_root(root);
+    let (root, pids) = (project(root), stoppable(scan, pids));
     let stays = |k: &Proc, a: &Proc| {
-        let (member, inner) = (pids.contains(&k.pid), any_under(scan, pids, k.pid));
+        let (member, inner) = (pids.contains(&k.pid), any_under(scan, &pids, k.pid));
         // a branch with a member of this row is entered, so that member is stopped
-        !member && !ports(scan, k.pid).is_empty()
+        foreign(k)
+            || !member && !ports(scan, k.pid).is_empty()
             || !inner && holds(scan, k.pid)
             // not known and not of the project: not ours to stop
             || !member
@@ -1612,6 +1630,7 @@ fn family_pids(top: u32, pids: &[u32], scan: &Scan, root: Option<&Path>) -> Vec<
             || !member && (extra(k) || barrier(k, root) && !same_name(k, a))
     };
     let (mut found, mut todo) = (vec![], vec![top]);
+    todo.retain(|pid| scan.procs.get(pid).is_some_and(|p| !foreign(p)));
     while let Some(a) = todo.pop().and_then(|pid| scan.procs.get(&pid)) {
         found.push(a.pid);
         todo.extend(
@@ -1653,7 +1672,8 @@ pub fn left(
     scan: &Scan,
     root: Option<&Path>,
 ) -> (Vec<u16>, Vec<String>) {
-    let press = if press.is_empty() { pids } else { press };
+    let press = stoppable(scan, if press.is_empty() { pids } else { press });
+    let (pids, press) = (&stoppable(scan, pids)[..], &press[..]);
     let Some(t) = scan.procs.get(&top) else {
         return Default::default();
     };
@@ -1708,7 +1728,11 @@ pub fn above(top: u32, scan: &Scan, root: Option<&Path>) -> Above {
         parent: a.map(|a| (a.pid, a.started)),
         name: a.map_or(String::new(), |a| names(a)[0].clone()),
         stoppable: a.is_some_and(|a| {
-            !shell(a) && !barrier(a, root) && ports(scan, a.pid).is_empty() && !many(scan, a.pid)
+            !shell(a)
+                && !foreign(a)
+                && !barrier(a, root)
+                && ports(scan, a.pid).is_empty()
+                && !many(scan, a.pid)
         }),
     }
 }
@@ -1848,7 +1872,7 @@ pub fn remembers(pid: u32, scan: &Scan, root: Option<&Path>) -> bool {
 
 /// (of the project, a dev server). The order before this is Docker, WSL, tools, system.
 pub fn judge(pid: u32, pids: &[u32], scan: &Scan, root: Option<&Path>) -> (bool, bool) {
-    let (Some(p), Some(folder)) = (scan.procs.get(&pid), known_root(root)) else {
+    let (Some(p), Some(folder)) = (scan.procs.get(&pid), project(root)) else {
         return (false, false);
     };
     let chain = chain(pid, pids, scan, root);
@@ -1879,12 +1903,14 @@ fn signal_pids(raw: &Raw, scan: &Scan, root: Option<&Path>) -> Vec<u32> {
     if judge(pid, &raw.pids, scan, root).1 {
         return family_pids(top.pid, &raw.pids, scan, root);
     }
-    let folder = known_root(root).or(raw.proc.cwd.as_deref());
-    if hits(names(top), &[SERVERS]) || reload(top, folder) {
+    let folder = project(root).or(raw.proc.cwd.as_deref());
+    let mut found = if hits(names(top), &[SERVERS]) || reload(top, folder) {
         chain
     } else {
         vec![pid]
-    }
+    };
+    found.retain(|pid| scan.procs.get(pid).is_some_and(|p| !foreign(p)));
+    found
 }
 
 /// Who is asked to stop, top first: a dev server with its family, a watcher with what it runs even without a project, any other program alone.
@@ -1907,6 +1933,9 @@ pub fn forced(raw: &Raw, scan: &Scan, root: Option<&Path>) -> Ids {
                 || helper(k.pid, scan, root)
                 || piece(k.pid, i, scan, root))
     };
+    if !family.contains(&top) {
+        return vec![];
+    }
     ids(scan, walk(top, scan, goes))
 }
 
@@ -1996,7 +2025,7 @@ pub fn unopened(top: u32, scan: &Scan, root: Option<&Path>, whole: bool) -> (Ids
             && !safe(k.pid)
             && (sure(k.pid) || piece(k.pid, i, scan, root))
     };
-    let force = if Some(top) != first && !safe(top) && sure(top) {
+    let force = if stops.contains(&top) && Some(top) != first && !safe(top) && sure(top) {
         walk(top, scan, goes)
     } else {
         vec![]
@@ -2094,15 +2123,21 @@ pub fn again(raw: &Raw, scan: &Scan, root: Option<&Path>) -> Vec<(Vec<u32>, Vec<
 mod tests {
     use super::*;
     use serde_json::{json, Value};
+    use std::collections::BTreeMap;
     use std::io::BufRead;
+    use std::sync::atomic::{AtomicU32, Ordering};
     use tempfile::TempDir;
 
     /// Added to every pid of an example, so that none of them is the pid of this test.
     const UP: u32 = 1 << 30;
 
-    /// Without the dot that `tempdir` puts in front, which has a meaning in the rules.
+    /// Not the random name of `tempdir`: its dot, or a word in it, can have a meaning in the rules.
     fn folder() -> TempDir {
-        tempfile::Builder::new().prefix("heldby").tempdir().unwrap()
+        static MADE: AtomicU32 = AtomicU32::new(0);
+        let (test, n) = (std::process::id(), MADE.fetch_add(1, Ordering::Relaxed));
+        let name = format!("heldby-{test}-{n}");
+        let mut folder = tempfile::Builder::new();
+        folder.prefix(&name).rand_bytes(0).tempdir().unwrap()
     }
 
     /// `/r` of the examples is a folder on this disk, with the files that the model has.
@@ -2369,6 +2404,9 @@ mod tests {
                 continue;
             }
             let line: Value = serde_json::from_str(line).unwrap();
+            if !line["lists"].is_null() {
+                continue;
+            }
             if let Some(all) = line["files"].as_array() {
                 files = json!(all).to_string();
                 disks.entry(files.clone()).or_insert_with(|| {
@@ -2422,13 +2460,44 @@ mod tests {
     fn every_example_of_the_model() {
         let file = include_str!("../tests/chain.json");
         let (examples, calls, wrong) = compare(file.as_bytes());
-        assert_eq!((examples, calls), (681, 868));
+        assert_eq!((examples, calls), (719, 981));
         assert!(
             wrong.is_empty(),
             "{} differ:\n{}",
             wrong.len(),
             wrong.join("\n")
         );
+    }
+
+    #[test]
+    fn every_list_of_the_model() {
+        let line = include_str!("../tests/chain.json").lines().nth(1).unwrap();
+        let line: Value = serde_json::from_str(line.trim_end_matches(',')).unwrap();
+        let mut ours: BTreeMap<String, Value> = BTreeMap::new();
+        macro_rules! add {
+            ($($name:ident)*) => {
+                $(ours.insert(stringify!($name).into(), json!(sorted($name.iter()))));*
+            };
+        }
+        add!(SHELLS LANGS SERVERS PACK SAYS MULTI RUNNERS FETCH BUILDERS HELPERS LOGS PASSERS WRAPS
+            GO_WORDS SCRIPTS ONLY ONLY_RUNS PICK FRONTS ENDS CLI KEEP TOOLS MEMORY JAVA_MEMORY DATABASES
+            DB_WORDS JOBS JOB_STEMS WORK MACHINES TERMINALS EDITORS BROWSERS FORWARDERS VALUE TS_VALUE
+            DEBUG_VALUE);
+        let words = |list: &[(&str, &[&str])]| -> Value {
+            let all = list
+                .iter()
+                .map(|(name, words)| (name.to_string(), json!(sorted(words.iter()))));
+            Value::Object(all.collect())
+        };
+        ours.insert("SUBS".into(), words(SUBS));
+        ours.insert("EXE_VALUE".into(), words(EXE_VALUE));
+        let backs = BACKS.iter().map(|(name, by)| (name.to_string(), json!(by)));
+        ours.insert("BACKS".into(), Value::Object(backs.collect()));
+        let model = line["lists"].as_object().unwrap();
+        for (name, words) in model {
+            assert_eq!(ours.get(name), Some(words), "{name}");
+        }
+        assert_eq!(model.len(), ours.len());
     }
 
     /// HELDBY_CASES = a file like tests/chain.json, made from random trees.
@@ -2520,6 +2589,55 @@ mod tests {
         );
         assert!(barrier(&s.procs[&std::process::id()], r()));
         assert_eq!(first(&signals(&row(&s, &[2]), &s, r())), [1, 2]);
+    }
+
+    #[test]
+    fn what_is_not_ours_gets_no_signal() {
+        let me = UP + 2;
+        let heldby = std::process::id();
+        for pid in [UP + 3, heldby] {
+            // the name of its parent does not make it stoppable, nor does the port it inherited
+            for (cmd, held, stays) in [
+                ("node web.js", &[][..], (vec![], vec![])),
+                ("node train.js", &[], (vec![], vec!["train".to_string()])),
+                (
+                    "node web.js",
+                    &[3000],
+                    (vec![3000], vec!["below".to_string()]),
+                ),
+            ] {
+                let mut kid = p(3, 2, cmd);
+                (kid.pid, kid.same_user) = (pid, pid == heldby);
+                let mut below = p(4, 0, "node below.js");
+                below.parent = Some(pid);
+                let all = vec![p(1, 0, "npm run dev"), p(2, 1, "node web.js"), kid, below];
+                let s = tree(all, &[(me, &[3000]), (pid, held)]);
+                let pids = if held.is_empty() {
+                    vec![me]
+                } else {
+                    vec![me, pid]
+                };
+                let raw = Raw {
+                    proc: s.procs[&me].clone(),
+                    pids: pids.clone(),
+                    ports: vec![],
+                };
+                assert_eq!(first(&signals(&raw, &s, r())), [1, 2]);
+                assert_eq!(first(&forced(&raw, &s, r())), [1, 2]);
+                assert_eq!(first(&family(UP + 1, &pids, &s, r())), [1, 2]);
+                let left = left(UP + 1, &pids, &pids, &s, r());
+                assert_eq!(left, stays, "{cmd} {held:?}");
+                // its own row
+                let raw = Raw {
+                    proc: s.procs[&pid].clone(),
+                    pids: vec![pid],
+                    ports: vec![],
+                };
+                assert!(signals(&raw, &s, r()).is_empty() && forced(&raw, &s, r()).is_empty());
+                assert!(family(pid, &[pid], &s, r()).is_empty());
+                assert!(!above(UP + 4, &s, r()).stoppable);
+            }
+        }
     }
 
     #[test]

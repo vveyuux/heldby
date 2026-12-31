@@ -53,7 +53,7 @@ pub struct Scan {
     pub tree: Tree,
 }
 
-/// Who started whom, worked out at the first question, so `procs` and `ports` must not change afterwards.
+/// Who started whom, worked out at the first question, so `procs` and `ports` must not change afterwards: a changed list of processes needs a new `Scan`.
 #[derive(Default)]
 pub struct Tree(OnceLock<Links>);
 
@@ -66,6 +66,8 @@ struct Links {
     span: HashMap<u32, (usize, usize)>,
     /// Where in `order` the ones with a port are.
     holders: Vec<usize>,
+    /// How many processes and holders there were.
+    counts: (usize, usize),
 }
 
 impl Links {
@@ -125,15 +127,19 @@ impl Links {
             order,
             span,
             holders,
+            counts: (procs.len(), ports.len()),
         }
     }
 }
 
 impl Scan {
     fn links(&self) -> &Links {
-        self.tree
+        let links = self
+            .tree
             .0
-            .get_or_init(|| Links::of(&self.procs, &self.ports))
+            .get_or_init(|| Links::of(&self.procs, &self.ports));
+        debug_assert_eq!(links.counts, (self.procs.len(), self.ports.len()));
+        links
     }
 
     pub fn parent(&self, p: &Proc) -> Option<&Proc> {
