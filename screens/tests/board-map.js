@@ -181,6 +181,13 @@ await z(1300)
   ok('and none lies on another', at.every(({ top }, i) => !i || top >= at[i - 1].bottom - 0.5), at.map((r) => r.top))
   look('sixty')
   await shot('sixty')
+  {
+    // While nothing but the ticks moves, only what is in sight is drawn again.
+    const canvas = $('.map canvas'),
+      d = canvas.width / canvas.clientWidth,
+      below = canvas.getContext('2d').getImageData(0, (box.clientHeight + 60) * d, canvas.width, 200 * d).data
+    ok('what is below is drawn before it comes into sight', below.some((v, i) => i % 4 === 3 && v > 120))
+  }
   // Many are stopped, and one far below says no.
   {
     box.scrollTop = 0

@@ -78,6 +78,13 @@ ok('the button is for the old ones', bar().includes(said('Stop both')) && /276 M
   document.documentElement.dispatchEvent(new PointerEvent('pointerleave'))
   await z(500)
   ok('the ticks dodge the pointer, and come back', less < full * 0.5 && near() > full * 0.8, [full, less, near()])
+
+  const context = pen.getContext('2d')
+  let pictures = 0
+  context.drawImage = (...all) => (pictures++, CanvasRenderingContext2D.prototype.drawImage.apply(context, all))
+  await z(600)
+  delete context.drawImage
+  ok('light alone takes half as many pictures', pictures > 3 && pictures < 25, pictures)
 }
 $('header button').click()
 ok('the big window opens', count('open_board') === 1)

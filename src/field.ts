@@ -11,6 +11,8 @@ const HEIGHT = 62
 const ROWS = 8
 const LINE = 7.4
 const [TICK, HIGH] = [2.1, 5]
+/** How near the pointer has to be to push a tick. */
+const NEAR = 24
 
 /** The part of one row. `x` moves to `to`, `full` and `lit` go from 0 to 1. */
 type Part = { entry: Entry; color: string; wide: number; x: number; to: number; full: number; lit: number; on: boolean; gone: boolean }
@@ -27,13 +29,30 @@ export function field(canvas: HTMLCanvasElement) {
 
   let parts: Part[] = []
   let mb = 2
-  let empty = ''
+  /** Every place of a tick in the colour of an empty one, drawn once. */
+  const empty = document.createElement('canvas')
+  let blank = ''
   let [frame, last, clock] = [0, 0, 0]
   /** The light that runs along when a row goes. */
   let wave = WIDTH * 2
   const pointer = { x: 0, y: 0, here: false, near: 0 }
+  /** Nothing moves, only the light goes up and down. */
+  let calm = false
+
+  function grid(color: string) {
+    if (color === blank) return
+    blank = color
+    empty.width = canvas.width // which also clears it
+    empty.height = canvas.height
+    const pen = empty.getContext('2d')!
+    pen.scale(sharp, sharp)
+    pen.fillStyle = color
+    for (let i = 0; i < 95; i++) for (let j = 0; j < ROWS; j++) pen.fillRect(i * COLUMN, j * LINE + 2, TICK, HIGH)
+  }
 
   function draw(now: number) {
+    // slow light looks the same with half as many pictures
+    if (calm && now - last < 30) return void (frame = requestAnimationFrame(draw))
     const still = prefersReducedMotion.current
     const time = Math.min(50, now - last)
     last = now
@@ -45,8 +64,7 @@ export function field(canvas: HTMLCanvasElement) {
 
     pen.globalAlpha = 1
     pen.clearRect(0, 0, WIDTH, HEIGHT)
-    pen.fillStyle = empty
-    for (let i = 0; i < 95; i++) for (let j = 0; j < ROWS; j++) pen.fillRect(i * COLUMN, j * LINE + 2, TICK, HIGH)
+    pen.drawImage(empty, 0, 0, canvas.width / sharp, canvas.height / sharp) // pixel for pixel, also at 125 %
 
     parts = parts.filter((part) => !part.gone || part.full > 0.02)
     for (const part of parts) {
@@ -58,13 +76,15 @@ export function field(canvas: HTMLCanvasElement) {
         for (let j = 0; j < ROWS; j++) {
           const own = chance(part.entry.ports[0] + i * 13 + j * 57)
           if (own > part.full) continue
-          let [x, y] = [part.x + i * COLUMN, j * LINE + 2]
+          let x = part.x + i * COLUMN
+          let y = j * LINE + 2
           const glow = still ? 0.5 : Math.sin(clock / 620 + own * 40 + i * 0.35) * 0.5 + 0.5
           const light = (night ? 0.42 + glow * 0.5 + (own > 0.93 ? 0.2 : 0) : 0.62 + glow * 0.38) * part.lit
-          const [dx, dy] = [x - pointer.x, y - pointer.y]
-          const far = Math.hypot(dx, dy)
-          if (far < 24 && far > 0) {
-            const push = ((1 - far / 24) * 9 * pointer.near) / far
+          const dx = x - pointer.x
+          const dy = y - pointer.y
+          const far = Math.sqrt(dx * dx + dy * dy)
+          if (far < NEAR && far > 0) {
+            const push = ((1 - far / NEAR) * 9 * pointer.near) / far
             x += dx * push
             y += dy * push
           }
@@ -72,6 +92,9 @@ export function field(canvas: HTMLCanvasElement) {
           pen.fillRect(x, y, TICK, HIGH)
         }
     }
+    const close = (one: number, other: number) => Math.abs(one - other) < 0.01
+    const pushes = pointer.near > 0.01 && pointer.y > -NEAR && pointer.y < HEIGHT + NEAR
+    calm = !pushes && wave > WIDTH * 1.5 && parts.every((part) => !part.gone && close(part.x, part.to) && close(part.full, 1) && close(part.lit, part.on ? 1 : 0.17))
     frame = still ? 0 : requestAnimationFrame(draw)
   }
 
@@ -90,7 +113,7 @@ export function field(canvas: HTMLCanvasElement) {
       const hits = new Set(pick(entries, null, q).hits)
       const fits = scale(shown.map((e) => e.mem! / 1e6), WIDTH)
       mb = fits.mb
-      empty = solve(canvas, 'light-dark(#00000012, #ffffff0c)')
+      grid(solve(canvas, 'light-dark(#00000012, #ffffff0c)'))
       const old = new Map(parts.map((part) => [part.entry.id, part]))
       let to = 0
       const next = shown.flatMap((entry) => {
@@ -108,6 +131,7 @@ export function field(canvas: HTMLCanvasElement) {
         next.push({ ...part, gone: true })
       }
       parts = next
+      calm = false
       frame ||= requestAnimationFrame(draw)
     },
     /** Where the ticks of a row are on the page. One of a folded row has the last ones of it. */

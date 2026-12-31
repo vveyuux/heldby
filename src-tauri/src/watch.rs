@@ -4,7 +4,7 @@ use crate::docker::{self, Container};
 use crate::logs::Logs;
 use crate::owner::{self, Entry};
 use crate::rerun::{self, Started};
-use crate::scan::{scan, taken, Fail, Yes};
+use crate::scan::{same_ports, scan, taken, Fail, Yes};
 use crate::state::{State, SWEEP};
 use crate::stop::{self, Step, Stopped};
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -30,6 +30,8 @@ const LOGS: Duration = Duration::from_secs(30);
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum View {
     Open,
+    /// Open too, but the person uses another app.
+    Idle,
     /// Not now, and it can come back without a word: minimized, or hidden with all of HeldBy.
     Away,
     Closed,
@@ -193,8 +195,11 @@ impl Watch {
         // not asked right after it opened: some systems still say no
         let view = if opened { View::Open } else { (self.open)() };
         let now = Instant::now();
-        let due = self.state().due(view == View::Open, now);
-        if due {
+        let due = self
+            .state()
+            .due(matches!(view, View::Open | View::Idle), now);
+        let last = self.state().calm(now).filter(|_| view == View::Idle);
+        if due && !last.is_some_and(|last| same_ports(&last)) {
             let _ = self.look();
             if self.state().asks(now) {
                 let _ = self.ask.send(());
@@ -210,9 +215,9 @@ impl Watch {
             let _ = caught(|| {
                 self.read_docker();
                 self.draw();
-                let any = self.state().has_containers();
-                if any {
-                    let mem = docker::memory();
+                let host = self.state().docker_host();
+                if let Some(host) = host {
+                    let mem = docker::memory(&host);
                     self.tell(|s, _| s.memory(mem));
                 }
             });
@@ -241,6 +246,13 @@ impl Watch {
 
     /// Stops these rows in one press. The error is the first of them.
     pub fn stop(self: &Arc<Self>, ids: &[String], yes: Yes) -> Result<(), Fail> {
+        // as in a window that was not in use until this press
+        if self.state().aged(Instant::now()) {
+            if ids.iter().any(|id| id.starts_with("docker:")) {
+                self.read_docker();
+            }
+            let _ = self.look();
+        }
         let (mut rows, mut fails) = (vec![], vec![]);
         let yes = self.tell(|s, now| {
             // only a press on a single row agrees to something

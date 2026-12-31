@@ -252,6 +252,17 @@ pub fn scan() -> Result<Scan, Fail> {
     Ok(chain::join(chain::raws(scan)))
 }
 
+/// Are the ports still those of this look, each with the same program? Much quicker than another look.
+pub fn same_ports(last: &Scan) -> bool {
+    let (Ok(held), Ok(mut taken)) = (held(), taken()) else {
+        return false;
+    };
+    taken.extend(held.iter().map(|(_, port)| port));
+    let before = last.ports.iter();
+    let before = before.flat_map(|(pid, ports)| ports.iter().map(|port| (*pid, *port)));
+    taken == last.taken && held == before.collect()
+}
+
 pub fn listening(pid: u32) -> Result<Vec<u16>, Fail> {
     Ok(held()?
         .into_iter()

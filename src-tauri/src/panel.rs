@@ -38,6 +38,8 @@ static WATCHING: AtomicBool = AtomicBool::new(false);
 static OPEN: AtomicBool = AtomicBool::new(false);
 /// The big window can be seen, as far as is known without asking the main thread.
 static BOARD: AtomicBool = AtomicBool::new(false);
+/// The big window has the focus, or was just opened.
+static USED: AtomicBool = AtomicBool::new(false);
 /// The big window was closed with its button, or never opened.
 static CLOSED: AtomicBool = AtomicBool::new(true);
 /// The language on the screens is Thai.
@@ -116,8 +118,13 @@ pub fn init(app: &AppHandle, store: &mut Store) -> tauri::Result<()> {
                 .app_handle()
                 .set_activation_policy(tauri::ActivationPolicy::Accessory);
         }
-        // it can come back by itself: from the Dock, or after Cmd+H
-        WindowEvent::Focused(true) if !BOARD.swap(true, Ordering::Relaxed) => opened(),
+        // It can come back by itself: from the Dock, or after Cmd+H. And while nobody used it, not all of it was read.
+        WindowEvent::Focused(on) => {
+            let used = USED.swap(*on, Ordering::Relaxed);
+            if *on && !(BOARD.swap(true, Ordering::Relaxed) && used) {
+                opened();
+            }
+        }
         _ => {}
     });
     #[cfg(target_os = "macos")]
@@ -754,6 +761,7 @@ pub fn open_board(app: &AppHandle, show: Option<&str>) {
         let board = window(app, "board")?;
         // before it gets the focus, or that would count as another opening
         BOARD.store(true, Ordering::Relaxed);
+        USED.store(true, Ordering::Relaxed);
         CLOSED.store(false, Ordering::Relaxed);
         board.show()?;
         board.set_focus()?;
@@ -774,8 +782,10 @@ pub fn open_board(app: &AppHandle, show: Option<&str>) {
 pub fn open(app: &AppHandle) -> View {
     let small = window(app, "board").is_ok_and(|w| w.is_minimized().unwrap_or(false));
     let closed = CLOSED.load(Ordering::Relaxed);
-    let board = view(closed, seen(app, "board"), small);
-    BOARD.store(board == View::Open, Ordering::Relaxed);
+    let used = USED.load(Ordering::Relaxed);
+    let board = view(closed, seen(app, "board"), small, used);
+    let open = matches!(board, View::Open | View::Idle);
+    BOARD.store(open, Ordering::Relaxed);
     if seen(app, "popover") {
         View::Open
     } else {
@@ -974,10 +984,11 @@ fn next(open: bool, front: bool, up: bool, left: bool) -> Next {
 }
 
 /// Of the big window. seen = the system says that it is visible, small = that it is minimized: Windows and Linux can say both.
-fn view(closed: bool, seen: bool, small: bool) -> View {
+fn view(closed: bool, seen: bool, small: bool, used: bool) -> View {
     match (closed, seen && !small) {
         (true, _) => View::Closed,
-        (_, true) => View::Open,
+        (_, true) if used => View::Open,
+        (_, true) => View::Idle,
         _ => View::Away,
     }
 }
@@ -999,8 +1010,10 @@ mod tests {
             // it is still on its way out
             (true, true, false, View::Closed),
         ] {
-            assert_eq!(view(closed, seen, small), want);
+            assert_eq!(view(closed, seen, small, true), want);
         }
+        assert_eq!(view(false, true, false, false), View::Idle);
+        assert_eq!(view(false, true, true, false), View::Away);
     }
 
     #[test]

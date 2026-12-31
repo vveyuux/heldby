@@ -90,7 +90,7 @@ fn stops_one_and_starts_it_again() {
     let now = SystemTime::UNIX_EPOCH.elapsed().unwrap().as_secs();
     // the clock of the virtual machine can be a little off
     assert!(c.started.abs_diff(now) < 300);
-    assert!(memory()[&c.id] > 0);
+    assert!(memory(&c.host)[&c.id] > 0);
     assert!(stop(&c, None).unwrap());
     own.until_open(false);
     assert!(own.found().is_none());

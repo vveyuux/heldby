@@ -22,6 +22,10 @@ const AFTER: Duration = Duration::from_secs(2);
 const ASKS: Duration = Duration::from_secs(60);
 /// Between two questions to Docker while nothing changes.
 const DOCKER: Duration = Duration::from_secs(10);
+/// Between two whole looks while the window is open and nobody uses it. Whether the ports are the same is read as often as ever.
+const CALM: Duration = Duration::from_secs(60);
+/// A row this old is read again before it is stopped. In a window that is in use none is.
+const AGED: Duration = Duration::from_secs(3);
 /// `stop` ends the helpers of a dev server at most this long after the server.
 pub const SWEEP: Duration = Duration::from_millis(3200);
 
@@ -250,8 +254,9 @@ impl State {
         self.turn += 1;
     }
 
-    pub fn has_containers(&self) -> bool {
-        !self.containers.is_empty()
+    /// Where the Docker of the containers is. None when there are none.
+    pub fn docker_host(&self) -> Option<String> {
+        self.containers.first().map(|c| c.host.clone())
     }
 
     /// In bytes, by the id of the container. Empty = Docker did not say.
@@ -788,6 +793,19 @@ impl State {
     /// Is it time to look at the ports by itself?
     pub fn due(&self, open: bool, now: Instant) -> bool {
         open || self.ended.is_some_and(|at| now < at + AFTER)
+    }
+
+    /// The last look, when that is enough as long as the ports are the same: nothing that was pressed is on its way.
+    pub fn calm(&self, now: Instant) -> Option<Arc<Scan>> {
+        let moves = self.settling(now) || self.kept.iter().any(|k| k.is(Is::Starting));
+        let look = self.look.as_ref().filter(|look| now < look.began + CALM);
+        look.filter(|_| !moves).map(|look| look.scan.clone())
+    }
+
+    pub fn aged(&self, now: Instant) -> bool {
+        self.look
+            .as_ref()
+            .is_none_or(|look| now > look.began + AGED)
     }
 
     /// Is it time to ask Docker? Yes = it is asked now.

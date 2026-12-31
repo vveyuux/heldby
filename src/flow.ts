@@ -50,6 +50,10 @@ export type Over = { group: string; id?: string } | null
 const across = (width: number) => [170, 0.504 * width - 60, width - 286]
 /** How much more than what is in sight is drawn, above and below it, as the page scrolls before the next picture is ready. */
 const MORE = 400
+/** As long as the bands only flow, that part gets a new picture this often, in ms, and what is in sight every time. */
+const REST = 500
+/** How far the pointer pushes a tick, and from how far away. */
+const NEAR = 44
 const smooth = (t: number) => t * t * (3 - 2 * t)
 
 /** The memory of the rows as ticks that flow from the computer to its projects and on to their ports, in a box that scrolls.
@@ -62,6 +66,8 @@ export function flow(canvas: HTMLCanvasElement, box: HTMLElement, { still, night
   let over: Over = null
   let [ink, low] = ['', '']
   let [frame, last, wait] = [0, 0, 0]
+  /** When all of the canvas was drawn, how far the page was scrolled then, and whether more than the ticks moves. */
+  let [whole, scrolled, glides] = [0, -1, false]
   /** On the page, and `at` on the map. */
   const pointer = { x: 0, y: 0, at: [0, 0], here: false, near: 0 }
 
@@ -76,11 +82,13 @@ export function flow(canvas: HTMLCanvasElement, box: HTMLElement, { still, night
     const toward = (from: number, to: number, part: number) => (Math.abs(to - from) < 0.02 ? to : from + (to - from) * part)
     pointer.near = still() ? 0 : toward(pointer.near, +pointer.here, share(0.2))
     let more = wait > 0
+    glides = !moves || more
     for (const group of groups.values()) Object.assign(group, { at: toward(group.at, group.to, glide), h: 0 })
     for (const part of parts) {
       const runs = +(!part.gone && part.line.state !== 'Stopped')
       const lit = !over || (over.id ? over.id === part.line.id : over.group === part.line.group) ? 1 : 0.13
       more ||= part.full > 0 || part.at !== part.to.at || part.lit !== lit
+      glides ||= part.full !== runs || part.lit !== lit || Math.abs(part.to.at - part.at) > 1 || Math.abs(part.to.h - part.h) > 1
       part.at = toward(part.at, part.to.at, glide)
       part.h = toward(part.h, part.to.h, glide)
       part.full = toward(part.full, runs, glide)
@@ -94,6 +102,7 @@ export function flow(canvas: HTMLCanvasElement, box: HTMLElement, { still, night
       group.lit = toward(group.lit, !over || over.group === id ? 1 : 0.25, turn)
       if (!parts.some((part) => part.line.group === id)) groups.delete(id)
     }
+    glides ||= !more // the last picture is a whole one
     return more && moves
   }
 
@@ -120,13 +129,16 @@ export function flow(canvas: HTMLCanvasElement, box: HTMLElement, { still, night
       const off = (phase * (14 + pace * 16)) / 14 + pace * 500
       for (let k = 0; k < Math.floor(long / 9.5); k++) {
         const way = (((k * 9.5 + off) % long) + long) % long
+        let x = xa + way
+        let y = edge(way / long) + ((j + 0.5) * h) / lanes - 0.8
+        if (y < from || y > to) continue
         const each = chance((seed + own) * 1.3 + j * 17 + Math.round((k * 9.5 + off - way) / long) * 31 + k)
         if (each < 0.2) continue
-        let [x, y] = [xa + way, edge(way / long) + ((j + 0.5) * h) / lanes - 0.8]
-        const [dx, dy] = [x - pointer.at[0], y - pointer.at[1]]
-        const far = Math.hypot(dx, dy)
-        if (far < 44 && far > 0) {
-          const push = ((1 - far / 44) ** 2 * 30 * pointer.near) / far
+        const dx = x - pointer.at[0]
+        const dy = y - pointer.at[1]
+        const far = Math.sqrt(dx * dx + dy * dy)
+        if (far < NEAR && far > 0) {
+          const push = ((1 - far / NEAR) ** 2 * 30 * pointer.near) / far
           x += dx * push
           y += dy * push
         }
@@ -168,20 +180,27 @@ export function flow(canvas: HTMLCanvasElement, box: HTMLElement, { still, night
     }
   }
 
-  function paint() {
+  function paint(now: number) {
     if (document.hidden) return
     const [width, seen, sharp] = [canvas.clientWidth, box.clientHeight, devicePixelRatio]
     const high = Math.min(height, seen + 2 * MORE)
     const top = Math.max(0, Math.min(height - high, Math.round(box.scrollTop) - MORE))
     const [wide, tall] = [width * sharp, high * sharp].map(Math.round)
-    if (canvas.width !== wide || canvas.height !== tall) Object.assign(canvas, { width: wide, height: tall })
+    const sized = canvas.width !== wide || canvas.height !== tall
+    if (sized) Object.assign(canvas, { width: wide, height: tall })
     canvas.style.height = `${high}px`
     canvas.style.translate = `0px ${top}px`
-    pen.setTransform(sharp, 0, 0, sharp, 0, 0)
-    pen.clearRect(0, 0, width, high)
-    pen.translate(0, -top)
+    const full = sized || glides || box.scrollTop !== scrolled || now - whole > REST
+    if (full) [whole, scrolled] = [now, box.scrollTop]
     const xs = across(width)
-    const range = [top, top + high]
+    const range = full ? [top, top + high] : [Math.max(top, box.scrollTop - NEAR), Math.min(top + high, box.scrollTop + seen + NEAR)]
+    pen.setTransform(sharp, 0, 0, sharp, 0, 0)
+    pen.translate(0, -top)
+    pen.save()
+    pen.beginPath()
+    pen.rect(0, range[0], width, range[1] - range[0])
+    pen.clip()
+    pen.clearRect(0, range[0], width, range[1] - range[0])
     pointer.at = inside(pointer.x, pointer.y)
     let all = 0
     for (const { part, ys } of bands()) {
@@ -194,13 +213,14 @@ export function flow(canvas: HTMLCanvasElement, box: HTMLElement, { still, night
     if (parts.length) line(xs[0], box.scrollTop + seen / 2, all, all ? ink : low)
     for (const [id, { at, h, color, lit }] of groups) line(xs[1], at, h, parts.some((part) => part.line.group === id && part.full) ? color : low, lit)
     for (const { at, h, color, full, lit, gone } of parts) if (!gone) line(xs[2], at, h, full ? color : low, Math.max(0.25, lit))
+    pen.restore()
   }
 
   function draw(now: number) {
     const more = step(Math.min(50, now - last))
     last = now
     settle()
-    paint()
+    paint(now)
     frame = more ? requestAnimationFrame(draw) : 0
   }
   /** Goes on by itself while it may move, and is one picture else. */

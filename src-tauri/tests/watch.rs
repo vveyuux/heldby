@@ -298,3 +298,32 @@ fn reads_only_while_someone_looks() {
     after(4500);
     assert_eq!(last(), end);
 }
+
+#[test]
+fn a_window_that_nobody_uses_reads_only_what_is_new() {
+    let shop = Project::new(&[("package.json", "{}"), ("server.js", SERVER)]);
+    let screen = Screen::new(&shop);
+    let last = || screen.got.lock().unwrap().last().unwrap().at;
+    let quiet = || {
+        let before = last();
+        std::thread::sleep(Duration::from_millis(4500));
+        last() == before
+    };
+    screen.show(View::Open);
+    screen.watch.opened();
+    assert!(!quiet());
+    screen.show(View::Idle);
+    // other programs open and close ports too
+    until("it never rests", quiet);
+    let port = free_port();
+    shop.open(Command::new("node").args(["server.js", &port.to_string()]));
+    listens(port);
+    until("a new server is not seen", || screen.row(port).is_some());
+    until("it never rests again", quiet);
+    // what was pressed is read again first
+    let before = last();
+    screen.stop(port);
+    let got = screen.got.lock().unwrap();
+    let pressed = got.iter().find(|s| s.at > before).unwrap();
+    assert!(pressed.taken.contains(&port));
+}

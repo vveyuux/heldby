@@ -24,7 +24,7 @@ export const help: Record<Language, Topic[]> = {
       text: [
         'It asks your computer, without a password. The system tells which of your programs waits at each port. For a program of another user, it may only say that the port is in use.',
         'HeldBy then reads how that program was started, in which folder, how long ago and how much memory it takes. The folder says which project it is.',
-        'It looks again every 2 seconds, as long as one of its screens is open.',
+        'It looks again every 2 seconds, as long as one of its screens is open. While you use another app, the big window only looks for ports that came or went, and reads the rest once a minute.',
         'Only programs that wait at a port are listed, not those that are just connected to one. Ports for UDP are not in the list.',
       ],
     },
@@ -209,7 +209,7 @@ export const help: Record<Language, Topic[]> = {
       text: [
         'ถามจากเครื่องของคุณเอง ไม่ต้องใส่รหัสผ่าน ระบบจะบอกว่าโปรแกรมไหนของคุณเปิด port ไหน แต่ถ้าเป็นของ user อื่น อาจบอกแค่ว่า port นั้นไม่ว่าง',
         'จากนั้น HeldBy จะอ่านว่าโปรแกรมนั้นเปิดด้วยคำสั่งอะไร ใน folder ไหน เปิดมานานแค่ไหน และกิน RAM เท่าไร ดูจาก folder ก็รู้ว่าเป็นของโปรเจกต์ไหน',
-        'ถ้าเปิดจอของ HeldBy อยู่ แอปจะอ่านใหม่ทุก 2 วินาที',
+        'ถ้าเปิดจอของ HeldBy อยู่ แอปจะอ่านใหม่ทุก 2 วินาที แต่ตอนที่คุณใช้แอปอื่นอยู่ หน้าต่างใหญ่จะดูแค่ว่ามี port ไหนเปิดหรือปิดไป ส่วนที่เหลืออ่านนาทีละครั้ง',
         'ในรายการมีเฉพาะโปรแกรมที่เปิด port รออยู่ ตัวที่แค่ต่อเข้าไปหาจะไม่ขึ้น และไม่รวม port แบบ UDP',
       ],
     },

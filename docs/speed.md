@@ -31,33 +31,47 @@ The measured app is a release build with one more part, `src-tauri/src/budget.rs
 - The slowest of ten has to keep the limit, not only the middle one.
 - The map and the bar draw the programs that run on the computer. With more memory in use there is more to draw, so only runs right after each other can be compared.
 
-## The first numbers
+## Before and after
 
-Three runs, before anything was changed. Middle and slowest are the range over the runs.
+Both versions in turns, two full runs of the old one and three of the new one. Where one number stands, the runs differ by less than what is shown.
 
-| | Middle of 10 | Slowest of 10 | Limit |
+| | Limit | Before | After |
 | --- | --- | --- | --- |
-| Start, until the icon is there | 171 to 174 ms | 180 to 198 ms | |
-| Small screen, from the click until drawn | 71 to 86 ms | 96 to 117 ms | 150 ms |
-| The same by starting HeldBy again | 118 to 137 ms | 137 to 163 ms | |
-| Typing, until the list has changed | 18 to 26 ms | 35 to 36 ms | 100 ms |
-| Enter, until the port is free | 63 to 67 ms | 70 to 105 ms | |
-| Big window, until drawn | 34 to 35 ms | 64 to 73 ms | |
-| One look at about 770 processes | 32 to 39 ms | 42 to 49 ms | |
+| CPU, big window without the focus | 1.5 % | **4.9 to 5.0 %** | 1.2 to 1.3 % |
+| CPU, big window in use | | 74 to 77 % | 56 to 57 % |
+| CPU, small screen open (three times in turns) | | 35 to 36 % | 21 % |
+| CPU, all closed | 0.5 % | 0.25 to 0.35 % | 0.25 to 0.30 % |
+| Memory, both opened 50 times, against once | 10 % more | **+40, +20 %** | +2, +8, **+16 %** |
+| Memory, big window open for 5 minutes | | 286, 289 MB | 274, 273, 267 MB |
+| Small screen, from the click, middle and slowest | 150 ms | 79 to 85, 128 ms | 63 to 84, 135 ms |
+| Typing, middle and slowest | 100 ms | 18 to 34, 36 ms | 16 to 19, 36 ms |
+| Enter, until the port is free | | 65 to 67 ms | 66 to 67 ms |
+| Big window, until drawn | | 34 ms | 35 ms |
+| Start, until the icon is there | | 167 to 170 ms | 171 to 172 ms, once 869 ms |
+| One look at about 820 processes | | 36 to 38 ms | 36 ms |
+| The .dmg | | 7.11 MB | 7.12 MB |
 
-| | Three runs | Limit |
-| --- | --- | --- |
-| CPU, all closed | 0.25, 0.25, 0.25 % | 0.5 % |
-| CPU, small screen open | 28, 36, 34 % | |
-| CPU, big window in use | 74, 71, 71 % | |
-| CPU, big window without the focus | **4.8, 4.9, 4.8 %** | 1.5 % |
-| Memory, all closed | 340, 380, 380 MB | |
-| Memory, big window open | 364, 348, 471 MB | |
-| Memory, both opened once, then 50 times | **176 to 246, 172 to 206 MB** (two runs) | 10 % more |
-| Memory, big window open for 5 minutes | 286, 289 MB (two runs) | |
-| The .dmg | 7.11 MB | |
-| The app on the disk | 15.53 MB | |
-| JavaScript, packed | 119 KB | |
-| Fonts, packed | 203 KB | |
+In bold: over the limit. All rows below the memory did not change: they differ less than two runs of the same version. The memory right after a window was opened or closed says little: in the old version alone it was between 221 and 471 MB from run to run, mostly by what the graphics part of WebKit held at that moment.
 
-In bold: over the limit.
+**The memory after 50 openings is not always within its limit.** It is no leak: in the first version, with only the small screen, it was 136 MB after 1 opening, 169 after 50, 165 after 150 and 160 after 300. WebKit cleans up in its own time, and the number depends on when that was.
+
+## What was changed
+
+1. **A big window that nobody uses reads less.** It still looks every 2 seconds for ports that came or went. All the rest, such as memory and Docker, is read once a minute, and at once when the window gets the focus. A row that is older than 3 seconds is read again before it is stopped.
+2. **The map draws only what is in sight,** and the part above and below twice a second. While something slides or the page scrolls it draws all of it, as before. CPU in use from 75 to 58 %.
+3. **The small screen draws its empty ticks once** and then copies that picture. CPU from 36 to 30 %.
+4. **The small screen makes 30 pictures a second while only its light goes up and down,** and 60 as soon as anything moves. CPU from 25 to 21 %, in turns with the version before it.
+5. **Docker is asked once where it is, not twice.** One command less every 10 seconds, about 0.15 % of CPU.
+
+## What was tried and taken back
+
+| Tried | Why it went |
+| --- | --- |
+| Sending the ports as text and not as a script | the memory after 50 openings was not smaller |
+| Sending nothing when nothing is new | the same |
+| Keeping the rows that did not change | neither memory nor CPU changed |
+| Emptying the canvas when a screen closes | the memory did not change |
+| One buffer for the commands of all processes | 2 ms less in a loop, nothing in the running app |
+| Leaving out the bars of the map that are out of sight | smaller than the difference between two runs |
+
+Looked at, and left as it is: the 5.7 MB of icons take 12 ms to read, once and beside the start. The fonts that no language of HeldBy needs are about 70 KB of a 15 MB app.

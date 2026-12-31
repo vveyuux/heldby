@@ -62,13 +62,12 @@ pub fn list(limit: Duration) -> Docker {
     program().map_or(Docker::Missing, |docker| list_with(&docker, told(), limit))
 }
 
-/// How much each running container uses, by its full id. Takes about 2 seconds.
-pub fn memory() -> HashMap<String, u64> {
+/// How much each running container of this Docker uses, by its full id. Takes about 2 seconds.
+pub fn memory(host: &str) -> HashMap<String, u64> {
     let text = program().and_then(|docker| {
-        let host = endpoint(&docker, told(), LOOK).ok()??;
         let format = "{{.ID}} {{.MemUsage}}";
         let args = ["stats", "--no-stream", "--no-trunc", "--format", format];
-        ask(&docker, &host, &args, LOOK).ok()
+        ask(&docker, host, &args, LOOK).ok()
     });
     stats(&text.unwrap_or_default())
 }
