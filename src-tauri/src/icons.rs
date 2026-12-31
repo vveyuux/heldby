@@ -84,6 +84,16 @@ pub fn get(slug: &str) -> Option<&'static RawValue> {
     set().get(slug).copied()
 }
 
+/// The name of an icon as its maker writes it.
+pub fn title(slug: &str) -> Option<String> {
+    #[derive(Deserialize)]
+    struct Entry {
+        t: String,
+    }
+    let entry: Entry = serde_json::from_str(get(slug)?.get()).ok()?;
+    Some(entry.t)
+}
+
 /// Every icon that has a licence of its own or of its set. Simple Icons without a licence of their own are CC0 as a set and not listed here.
 pub fn credits() -> Vec<Credit> {
     #[derive(Deserialize)]

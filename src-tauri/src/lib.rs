@@ -1,6 +1,7 @@
 pub mod chain;
 pub mod docker;
 pub mod icons;
+pub mod owner;
 pub mod panel;
 pub mod rerun;
 pub mod scan;

@@ -464,7 +464,7 @@ fn no_dots(path: &str, sep: char, rooted: bool) -> String {
 }
 
 /// What follows `root` in `f`, when `f` is in it.
-fn after_root<'a>(f: &'a str, root: &str) -> Option<&'a str> {
+pub fn after_root<'a>(f: &'a str, root: &str) -> Option<&'a str> {
     let same = |a: char, b: char| {
         a == b
             || SEPS.contains(&a) && SEPS.contains(&b)
@@ -479,19 +479,21 @@ fn after_root<'a>(f: &'a str, root: &str) -> Option<&'a str> {
     (rest.is_empty() || rest.starts_with(SEPS)).then_some(rest)
 }
 
+/// The path without symlinks, as a program that runs there has it. None = it is not there.
+pub fn real(path: &str) -> Option<String> {
+    let path = Path::new(path).has_root().then_some(path)?;
+    let path = std::fs::canonicalize(path)
+        .ok()?
+        .to_string_lossy()
+        .into_owned();
+    Some(match path.strip_prefix(r"\\?\") {
+        Some(short) if drive(short) => short.into(),
+        _ => path,
+    })
+}
+
 /// `after_root`, where the root or the way to `f` may be a symlink: /tmp on a Mac is /private/tmp
 fn inside(f: &str, root: &Path) -> Option<String> {
-    let real = |path: &str| {
-        let path = Path::new(path).has_root().then_some(path)?;
-        let path = std::fs::canonicalize(path)
-            .ok()?
-            .to_string_lossy()
-            .into_owned();
-        Some(match path.strip_prefix(r"\\?\") {
-            Some(short) if drive(short) => short.into(),
-            _ => path,
-        })
-    };
     let root = root.to_string_lossy();
     let rest = after_root(f, &root).map(String::from);
     rest.or_else(|| {
@@ -1872,14 +1874,20 @@ pub fn remembers(pid: u32, scan: &Scan, root: Option<&Path>) -> bool {
     false
 }
 
+/// A known tool, or a program that keeps its work in memory, and not the project's own code.
+pub fn tool(p: &Proc, root: Option<&Path>) -> bool {
+    !own(p, root) && (hits(names(p), &[TOOLS]) || memory(p))
+}
+
 /// (of the project, a dev server). The order before this is Docker, WSL, tools, system.
 pub fn judge(pid: u32, pids: &[u32], scan: &Scan, root: Option<&Path>) -> (bool, bool) {
     let (Some(p), Some(folder)) = (scan.procs.get(&pid), project(root)) else {
         return (false, false);
     };
     let chain = chain(pid, pids, scan, root);
-    let tool = hits(names(p), &[TOOLS, CLI, EDITORS, BROWSERS, TERMINALS]) || memory(p);
-    if tool && !own(p, root)
+    let other = hits(names(p), &[CLI, EDITORS, BROWSERS, TERMINALS]) && !own(p, root);
+    if tool(p, root)
+        || other
         || remembers(pid, scan, root)
         || p.app && place(p, root) != Some(true)
         || ours(pid, &chain, scan, folder) == Some(false)
