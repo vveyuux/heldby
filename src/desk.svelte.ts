@@ -72,14 +72,14 @@ export class Desk {
       return steadily(() => {
         this.jobs = this.jobs.filter((one) => one !== job)
         if (entries.length > 1) {
-          this.say(() => t("Some didn't stop. The reason is in their rows."))
+          this.say(() => t("Some didn't stop. Rows that are still here say why."))
           if (this.open) this.#failed = entries.map((e) => e.id)
           this.#show()
         } else {
           const { id } = entries[0]
           const changed = (fail as Fail | null)?.code === 'changed'
-          // Another program has the port now, so there may be no row to say it.
-          const lost = () => changed && !flat(this.all).some((e) => e.id === id)
+          // The program can be gone by now, and then no row says it.
+          const lost = () => changed && !flat(this.all).some((e) => e.id === id && e.fail)
           this.say(() => (lost() ? words(fail as Fail, port, [], language.now) : t("{port} isn't stopped. The reason is in its row.", { port })), { long: Math.max(this.stay, changed ? 4000 : 0) })
           this.refuse(id, fail)
         }

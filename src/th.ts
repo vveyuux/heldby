@@ -37,7 +37,7 @@ export const th = {
   '{port} is still in use by {name}': '{port} ยังมี {name} ใช้อยู่',
   'another program': 'โปรแกรมอื่น',
   "{port} isn't stopped. The reason is in its row.": '{port} ยังไม่หยุด เหตุผลอยู่ในแถว',
-  "Some didn't stop. The reason is in their rows.": 'บางตัวยังไม่หยุด เหตุผลอยู่ในแถว',
+  "Some didn't stop. Rows that are still here say why.": 'บางตัวยังไม่หยุด แถวที่ยังอยู่จะบอกเหตุผล',
   '{port} closed by itself': '{port} ปิดไปเองแล้ว',
   '{port} just changed. Choose it again.': '{port} เพิ่งเปลี่ยนไป เลือกใหม่อีกที',
   "{name} runs again. Its log won't show in the old terminal.": '{name} เปิดแล้ว แต่ log จะไม่ขึ้นใน terminal เดิม',

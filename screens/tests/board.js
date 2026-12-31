@@ -47,7 +47,7 @@ ok('no ticks behind the name of a project', $$('.project').every((p) => color(ge
   await put(off([5432, 6379, 8080]).map((e) => (e === web ? { ...web, fail: ask } : e)))
   it.no(fail('shared'))
   await z(60)
-  ok('the one that asks does it in its own row', !!note(3000, said('Stop anyway')) && [5432, 6379, 8080].every((p) => key(p).getAttribute('aria-checked') === 'false') && says() === said("Some didn't stop. The reason is in their rows."), [row(3000).innerText, says()])
+  ok('the one that asks does it in its own row', !!note(3000, said('Stop anyway')) && [5432, 6379, 8080].every((p) => key(p).getAttribute('aria-checked') === 'false') && says() === said("Some didn't stop. Rows that are still here say why."), [row(3000).innerText, says()])
   await z(900)
   ok('and has room for it', row(5432).getBoundingClientRect().top >= row(3000).getBoundingClientRect().bottom, [row(3000).getBoundingClientRect(), row(5432).getBoundingClientRect()])
   look('one asks')

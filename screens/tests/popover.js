@@ -306,7 +306,7 @@ ok('a row that comes later has to be chosen by hand', !chosen() && !go())
   look('many at once')
   it.no(fail('denied'))
   await z(40)
-  ok('and it says when some still run', bar() === said("Some didn't stop. The reason is in their rows."), bar())
+  ok('and it says when some still run', bar() === said("Some didn't stop. Rows that are still here say why."), bar())
   answers.stop_many = null
 }
 
