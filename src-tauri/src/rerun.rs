@@ -130,8 +130,21 @@ pub fn is_cut(pid: u32, started: u64) -> bool {
     kept(&CUT).contains(&(pid, started))
 }
 
-/// The command to copy, and whether all of it is known.
+/// The command to copy, and whether it surely works as it is.
 pub fn line(chain: &[u32], scan: &Scan) -> (String, bool) {
+    written(chain, scan, typed)
+}
+
+/// The command to read. It looks at no file: every look at the ports makes one for each row, and a folder of a PATH can be on a network that does not answer.
+pub fn text(pid: u32, scan: &Scan) -> String {
+    written(&[pid], scan, |cmd, _| (spelled(cmd).join(" "), true)).0
+}
+
+fn written(
+    chain: &[u32],
+    scan: &Scan,
+    typed: impl Fn(&[OsString], &[OsString]) -> (String, bool),
+) -> (String, bool) {
     let chain: Vec<&Proc> = chain.iter().filter_map(|i| scan.procs.get(i)).collect();
     let Some(top) = chain.first() else {
         return Default::default();
@@ -151,15 +164,37 @@ pub fn line(chain: &[u32], scan: &Scan) -> (String, bool) {
     }
 }
 
-/// A command as someone types it, and whether it means the same in every shell of this system.
+/// Each word with the quotes it needs.
 #[cfg(unix)]
-fn typed(cmd: &[OsString], _env: &[OsString]) -> (String, bool) {
-    let words: Vec<String> = cmd.iter().map(|a| quoted(&a.to_string_lossy())).collect();
-    (words.join(" "), true)
+fn spelled(cmd: &[OsString]) -> Vec<String> {
+    cmd.iter().map(|a| quoted(&a.to_string_lossy())).collect()
 }
 
 #[cfg(windows)]
-use typed_win as typed;
+use spelled_win as spelled;
+
+#[cfg(any(windows, test))]
+fn spelled_win(cmd: &[OsString]) -> Vec<String> {
+    cmd.iter()
+        .map(|a| quoted_win(&a.to_string_lossy()))
+        .collect()
+}
+
+/// A command as someone types it, and whether it means the same in every shell of this system.
+#[cfg(unix)]
+fn typed(cmd: &[OsString], _env: &[OsString]) -> (String, bool) {
+    (spelled(cmd).join(" "), true)
+}
+
+#[cfg(windows)]
+fn typed(cmd: &[OsString], env: &[OsString]) -> (String, bool) {
+    let own = std::env::var_os("PATH").unwrap_or_default();
+    typed_win(
+        cmd,
+        env,
+        &[[OsStr::new("PATH"), &own].join(OsStr::new("="))],
+    )
+}
 
 #[cfg(unix)]
 pub(crate) fn quoted(word: &str) -> String {
@@ -171,24 +206,34 @@ pub(crate) fn quoted(word: &str) -> String {
 }
 
 /// For cmd.exe and for PowerShell, which takes a line that begins with quotes for a text and not for a command.
-// shortcut: a program that is not in its PATH still begins with quotes when its folder has a space, and then only cmd.exe runs it; use its short name (PROGRA~1) when someone needs that
+// shortcut: a program that no PATH finds still begins with quotes when its folder has a space, and then only cmd.exe runs it; use its short name (PROGRA~1) when someone needs that
 #[cfg(any(windows, test))]
-fn typed_win(cmd: &[OsString], env: &[OsString]) -> (String, bool) {
-    let mut words: Vec<String> = cmd
-        .iter()
-        .map(|a| quoted_win(&a.to_string_lossy()))
-        .collect();
-    let short = cmd.first().filter(|_| words[0].starts_with('"'));
-    if let Some(name) = short.and_then(|file| name_in_path(Path::new(file), env)) {
-        words[0] = name;
+fn typed_win(cmd: &[OsString], env: &[OsString], own: &[OsString]) -> (String, bool) {
+    let mut words = spelled_win(cmd);
+    if let Some(file) = cmd.first().filter(|_| words[0].starts_with('"')) {
+        // `own` is what a new terminal has: another PATH, such as that of a venv, can find another program there
+        let find = |env| name_in_path(Path::new(file), env);
+        if let Some(name) = find(env).filter(|name| find(own).as_ref() == Some(name)) {
+            words[0] = name;
+        }
     }
+    let begins = words.first().is_none_or(|word| !word.starts_with('"'));
     let mut rest = cmd.iter().skip(1).map(|a| a.to_string_lossy());
-    (words.join(" "), rest.all(|word| same_in_both(&word)))
+    let same = begins && rest.all(|word| same_in_both(&word));
+    (words.join(" "), same)
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How often a PATH was searched for a name, for a test.
+    pub static SEARCHED: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
 /// Its name alone, when that finds this very file.
 #[cfg(any(windows, test))]
 fn name_in_path(file: &Path, env: &[OsString]) -> Option<String> {
+    #[cfg(test)]
+    SEARCHED.with(|n| n.set(n.get() + 1));
     let name = Path::new(file.file_name()?);
     let found = in_path(env, |dir| {
         Some(dir.join(name)).filter(|path| path.is_file())
@@ -898,8 +943,9 @@ mod tests {
         let node = at("Program Files").join("node.exe");
         let first = |file: &Path, env: &[OsString]| {
             let cmd = [file.into(), "my server.js".into()];
-            let (line, same) = typed_win(&cmd, env);
-            assert!(same);
+            let (line, same) = typed_win(&cmd, env, env);
+            // PowerShell takes one that begins with quotes for a text
+            assert_eq!(same, !line.starts_with('"'), "{line}");
             line.strip_suffix(r#" "my server.js""#).unwrap().to_string()
         };
         assert_eq!(
@@ -916,7 +962,17 @@ mod tests {
         assert_eq!(first(&odd, &path(&["Program Files"])), long);
         assert_eq!(first(Path::new("node"), &path(&["other"])), "node");
 
-        let line = |word: &str| typed_win(&["node".into(), word.into()], &[]);
+        // a new terminal has the PATH of HeldBy, and not that of an old one with a venv
+        let cmd = [node.clone().into_os_string()];
+        let with = path(&["Program Files"]);
+        for own in [vec![], path(&["other"]), path(&["other", "Program Files"])] {
+            assert_eq!(
+                typed_win(&cmd, &with, &own),
+                (quoted_win(&node.to_string_lossy()), false)
+            );
+        }
+
+        let line = |word: &str| typed_win(&["node".into(), word.into()], &[], &[]);
         for (word, want) in [
             ("run", "run"),
             (r"C:\r\a.js", r"C:\r\a.js"),

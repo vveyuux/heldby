@@ -489,7 +489,7 @@ fn running(
         kind,
         face,
         // the top one alone: under npm run dev the next one is only the shell that it opened
-        cmd: rerun::line(&chain[..1], scan).0,
+        cmd: rerun::text(chain[0], scan),
         dir: p
             .cwd
             .as_ref()
@@ -1199,6 +1199,29 @@ mod tests {
         let row = aged(vec![(p(1, 0, chroma), &[8000])], 3 * DAY);
         assert_eq!((row.kind, row.db), (Kind::Project, true));
         assert!(!row.dev && !row.old);
+    }
+
+    /// The PATH can have a folder on a network that does not answer, and a look has to come back.
+    #[test]
+    fn a_look_searches_no_path() {
+        let searched = || rerun::SEARCHED.with(|n| n.replace(0));
+        let w = World::shop();
+        let mut node = w.proc(1, 0, "node server.js", "shop");
+        let file = "/Program Files/nodejs/node";
+        (node.cmd[0], node.exe) = (file.into(), Some(file.into()));
+        node.env = vec!["PATH=/Program Files/nodejs".into()];
+        let held = || vec![(node.clone(), &[3000][..])];
+        searched();
+        let row = w.one(held());
+        assert_eq!(
+            (searched(), row.cmd.contains(file)),
+            (0, true),
+            "{}",
+            row.cmd
+        );
+        // only the command to copy does, and only on Windows
+        let _ = rerun::line(&[node.pid], &scan(held()));
+        assert_eq!(searched(), cfg!(windows) as u32);
     }
 
     #[test]
