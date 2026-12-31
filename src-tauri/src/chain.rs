@@ -56,7 +56,8 @@ pub const PACK: &[&str] = &[
 pub const SAYS: &[&str] = all![PACK, &["turbo", "nx", "npm-run-all", "npm-run-all2", "run-p"]];
 pub const MULTI: &[&str] = &[
     "turbo", "nx", "concurrently", "npm-run-all", "npm-run-all2", "run-p", "foreman", "honcho",
-    "hivemind", "goreman", "forego", "process-compose", "task", "mise", "cargo-tauri",
+    "hivemind", "goreman", "forego", "process-compose", "task", "mise", "moon",
+    "cargo-tauri",
 ];
 pub const RUNNERS: &[&str] = all![SERVERS, PACK, MULTI, &[
     "tsx", "cross-env", "dotenv", "env-cmd", "manage", "artisan", "dotnet", "go", "cargo",
@@ -1120,13 +1121,28 @@ pub fn extra(p: &Proc) -> bool {
         let nx = ["/", "\\"].map(|a| ["/", "\\"].map(|b| format!("node_modules{a}nx{b}")));
         nx.iter().flatten().any(|nx| {
             file.split_once(nx)
-                .is_some_and(|(_, f)| f.contains("daemon"))
+                .is_some_and(|(_, f)| f.contains("daemon") || f.contains("plugin-worker"))
         })
     };
     hits(
         names(p),
         &[&["conhost", "openconsole", "vbcscompiler", "msbuild"]],
     ) || hits(names(p), &[&["nx", "turbo"]]) && (words(p).first() == Some(&"daemon") || daemon())
+        || watchdog(p)
+}
+
+/// pnpm 11 and later open this shell beside a script. It ends with pnpm, and closes what pnpm left when that was killed.
+fn watchdog(p: &Proc) -> bool {
+    let text = |c: &String| {
+        c.starts_with("trap '' INT TERM HUP\n") && c.contains("\nwhile read -r line; do\n")
+    };
+    runs(p) == Some("") && told(p).cmd.iter().any(text)
+}
+
+/// overmind keeps all it opens in a tmux of its own, and closes it when one of them ends.
+fn overmind(p: &Proc) -> bool {
+    let own = |c: &String| c.starts_with("overmind-");
+    names(p).iter().any(|n| n == "tmux") && told(p).cmd.iter().any(own)
 }
 
 /// Never climbed through, and never stopped when it is found below something else.
@@ -1424,6 +1440,7 @@ pub fn helper(b: u32, scan: &Scan, root: Option<&Path>) -> bool {
 
 fn commander(p: &Proc, root: Option<&Path>) -> bool {
     shell(p)
+        || overmind(p)
         || hits(&known(p, root), &[PACK, MULTI, KEEP, PASSERS])
         || place(p, root) == Some(true) && !runner(p, root)
 }
@@ -1724,9 +1741,16 @@ pub fn left(
     (found.into_iter().collect(), unique(also))
 }
 
-/// The parent of the top of a chain, also when it cannot be stopped.
+/// What opened the top of a chain, also when it cannot be stopped.
 pub fn above(top: u32, scan: &Scan, root: Option<&Path>) -> Above {
-    let a = up(scan, top);
+    let mut a = up(scan, top);
+    // the sh -c of concurrently ends with the server
+    while let Some(shell) = a.filter(|a| runs(a) == Some("") && !many(scan, a.pid)) {
+        let Some(next) = up(scan, shell.pid).filter(|a| !barrier(a, root)) else {
+            break;
+        };
+        a = Some(next);
+    }
     Above {
         parent: a.map(|a| (a.pid, a.started)),
         name: a.map_or(String::new(), |a| names(a)[0].clone()),
@@ -1779,10 +1803,40 @@ pub fn closes(a: &Proc, scan: &Scan, root: Option<&Path>) -> bool {
                 || flag.starts_with("-kill-others")
         });
     }
+    if hits(&as_, &[&["npm-run-all", "npm-run-all2", "run-p"]]) {
+        let flag = |letter: char, long: &str| {
+            let mut own = words.iter().take_while(|x| **x != "--");
+            own.any(|x| {
+                let short = x.strip_prefix('-').unwrap_or_default();
+                let mut letters = short.chars().take_while(char::is_ascii_lowercase);
+                *x == long || letters.any(|c| c == letter)
+            })
+        };
+        return !flag('c', "--continue-on-error") || flag('r', "--race");
+    }
+    if as_.contains(&"mise") {
+        // after the name it belongs to the task
+        let flags = words.iter().skip(1).filter(|x| !["run", "r"].contains(x));
+        let mut flags = flags.take_while(|x| x.starts_with('-'));
+        return !flags.any(|x| ["-c", "--continue-on-error"].contains(x));
+    }
+    if as_.contains(&"pnpm") && words.contains(&"--no-bail") {
+        return false;
+    }
     passes(a)
         || !as_.is_empty()
+        || overmind(a)
         || names(a).iter().any(|n| n == "firebase")
         || made(a.pid, scan, root)
+}
+
+/// nx run-many leaves the others running (17, 20 and 24, also with --nxBail). Commands that it runs itself can be of one task, which closes them all.
+fn apart(a: &Proc, branch: u32, scan: &Scan) -> bool {
+    let named = |p: &Proc, name: &str| names(p).iter().any(|n| n == name);
+    let task = scan.procs.get(&branch);
+    named(a, "nx")
+        && program(a).words.iter().any(|w| w == "run-many")
+        && task.is_some_and(|p| named(p, "run-executor"))
 }
 
 /// What may close other things above, and everything that goes down. Ends at the first one that does not.
@@ -1794,7 +1848,7 @@ pub fn shared(top: u32, pids: &[u32], scan: &Scan, root: Option<&Path>) -> Optio
         let as_ = runs_as(a, root);
         let fire = names(a).iter().any(|n| n == "firebase");
         // docker compose up is two processes
-        if barrier(a, root) && !fire && !hits(names(a), &[CLI]) {
+        if barrier(a, root) && !fire && !hits(names(a), &[CLI]) && !overmind(a) {
             break;
         }
         let (more, work) = others(a, Some(at), pids, scan, root);
@@ -1813,10 +1867,11 @@ pub fn shared(top: u32, pids: &[u32], scan: &Scan, root: Option<&Path>) -> Optio
         let beside = kids(scan, a.pid).filter(|k| k.pid != at);
         let docker: Vec<String> = beside.flat_map(|k| open(k.pid, pids, scan)).collect();
         if !more.is_empty() || !work.is_empty() || !docker.is_empty() {
-            if closes(a, scan, root) {
+            if !apart(a, at, scan) && closes(a, scan, root) {
                 if by.is_empty() {
                     by = match script_file(a) {
                         Some(file) => file.rsplit(SEPS).next().unwrap_or_default().into(),
+                        None if overmind(a) => "overmind".into(),
                         None => as_.first().map_or(names(a)[0].clone(), |n| n.to_string()),
                     };
                 }
@@ -1934,7 +1989,8 @@ fn signal_pids(raw: &Raw, scan: &Scan, root: Option<&Path>) -> Vec<u32> {
         return family_pids(top.pid, &raw.pids, scan, root);
     }
     let folder = project(root).or(raw.proc.cwd.as_deref());
-    let mut found = if hits(names(top), &[SERVERS]) || reload(top, folder) {
+    let watches = serving(top) == Some(true) || reload(top, folder);
+    let mut found = if hits(names(top), &[SERVERS]) || watches {
         chain
     } else {
         vec![pid]
@@ -2538,7 +2594,7 @@ mod tests {
     fn every_example_of_the_model() {
         let file = include_str!("../tests/chain.json");
         let (examples, calls, wrong) = compare(file.as_bytes());
-        assert_eq!((examples, calls), (728, 990));
+        assert_eq!((examples, calls), (755, 1022));
         assert!(
             wrong.is_empty(),
             "{} differ:\n{}",

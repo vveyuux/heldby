@@ -127,3 +127,92 @@ Seen in headless browsers, Chromium and WebKit. The clock was set by hand and th
 Found on the way: the build replaced `light-dark()` in the CSS with something that only follows the system, so a theme chosen by hand did nothing. `cssTarget` in `vite.config.ts` stops that.
 
 Windows and Linux: not tried yet.
+
+## 5. Stop with real runners
+
+2026-12-31, HeldBy 0.1.0.
+
+Each runner opened a small `web` and `api` in a throwaway project. `web` was stopped with the stop of HeldBy (`src-tauri/tests/tools.rs`), first without a yes and then, when HeldBy warned, with one. Before the yes nothing had closed, in every run. 4 seconds later the test looked at what was gone. On macOS the server ended by the signal. On Ubuntu each runner was tried three times: the server ended by the signal, with code 0 and with code 143. The one with `microfrontends.json` was tried once.
+
+"Warns" means: HeldBy named the port of `api` before it stopped anything.
+
+macOS 26.5:
+
+| Runner | HeldBy | `api` |
+| --- | --- | --- |
+| turbo 2.11.19 `turbo dev`, plain and with its own screen (`--ui=tui`) | warns | closed |
+| turbo 2.11.19 `turbo dev --continue` | stops at once | kept running |
+| turbo 2.11.19 `turbo dev` where a third app runs `docker run` | warns, also about `docker` | closed, the container too |
+| concurrently 10.1.0 | stops at once | kept running |
+| concurrently 10.1.0 `-k` | warns | closed |
+| concurrently 10.1.0 `--restart-tries 2` | stops at once, then says that concurrently opened it again | kept running |
+
+Ubuntu 22.04 (arm64, in a container):
+
+| Runner | HeldBy | `api` |
+| --- | --- | --- |
+| turbo 1.13.4, 2.0.14, 2.11.19 `turbo dev`; 2.11.19 also `turbo watch dev`, `--ui=tui`, `--continue=never` | warns | closed |
+| turbo 2.11.19 `--continue`, `--continue=dependencies-successful` | stops at once | kept running |
+| turbo 2.11.19 with `microfrontends.json` | warns, also about the port of the proxy | closed, the proxy too |
+| concurrently 10.1.0 | stops at once | kept running |
+| concurrently 7.6.0 `--kill-others`; 10.1.0 `-k`, `--kill-others-on-fail` | warns | closed |
+| nx 17.3.2, 20.8.4, 24.2.1 `nx run-many -t dev` with the scripts of `package.json`, also with `--nxBail` | stops at once | kept running |
+| nx 24.2.1 `nx run-many` where one task has two commands (`nx:run-commands`) | warns | closed, but not after code 0 |
+| nx 24.2.1 `nx run-many` where each task has one command (`nx:run-commands`) | warns for nothing: it looks like the line above | kept running |
+| npm-run-all2 9.1.0 `run-p` | warns | closed under yarn 1.22, kept running under npm and pnpm |
+| npm-run-all 4.1.5 `run-p`, under npm | warns for nothing | kept running |
+| both with `-c` | stops at once | kept running |
+| npm-run-all2 9.1.0 with `-r`, also with `-c -r` | warns | closed |
+| foreman 0.90, honcho 2.0.0, hivemind 1.1.0 | warns | closed |
+| overmind 2.5.1 | warns | closed |
+| overmind 2.5.1 `--any-can-die` | warns for nothing: only overmind itself knows the flag | kept running |
+| goreman 0.3.19 | warns for nothing | kept running |
+| goreman 0.3.19 `-exit-on-error`, or `exit_on_error` in `.goreman` | warns | closed, but not after code 0 |
+| process-compose 1.130.0 | warns for nothing | kept running |
+| process-compose 1.130.0 with `restart: exit_on_failure` | warns | closed, but not after code 0 |
+| process-compose 1.130.0 with `restart: always` | warns for nothing, then says that it was opened again | kept running |
+| Task 3.40.0 | warns | closed, but not after code 0 |
+| Task 3.55.0 | warns for nothing | kept running |
+| Task 3.55.0 with `--failfast` or `failfast: true` | warns | closed, but not after code 0 |
+| mise 2026.12.23 `mise run` | warns | closed, but not after code 0 |
+| mise 2026.12.23 `mise run -c` | stops at once | kept running |
+| moon 2.6.10 `moon run` | warns | closed, but not after code 0 |
+| pnpm 12.31.0 `pnpm -r --parallel dev` | warns | closed, but not after code 0 |
+| the same with `--no-bail` | stops at once | kept running |
+| lerna 10.1.3 `lerna run dev --parallel` | warns for nothing | kept running |
+
+- Nothing closed without a warning in any of these runs, after the changes below.
+- HeldBy still warns for nothing where a file of the project or the version of the tool decides and the command does not show it. A warning too many costs one more click, a missing one costs a running program.
+- With one server under it, none of the runners led to a warning, except goreman, which holds a port of its own (8555) and closes with its last server.
+
+Changed because of this:
+
+- pnpm 11 and 12 open a small shell of their own beside every script. HeldBy took it for work of the user: each stop of a plain `pnpm dev` warned that `dash` would close too, and "Start again" would have left pnpm out.
+- moon and overmind closed `api` without a warning.
+- `nx run-many`, `run-p -c`, `mise run -c` and `pnpm --no-bail` were warned about for nothing. So was nx 20 with only one server.
+- On Ubuntu a server that concurrently opened again (`--restart-tries`) came back without a reason. Now HeldBy names concurrently there too.
+- `tsx watch` outside of a project stayed when its server was stopped, and would have opened it again after the next change of a file.
+
+Watchers and servers that open others, on the same Ubuntu. HeldBy stopped all of it at once, without a warning, and nothing was left or came back:
+
+| Tool | The server it opens |
+| --- | --- |
+| nodemon 3.1.15, `node --watch` (22.24), `tsx watch` 4.23.18, uvicorn 0.54.0 `--reload` | the same command each time |
+| air 1.69.0, also with its proxy, which is in the row of the server | the same command each time |
+| cargo-watch 8.5.3 `-x run` | the same command each time |
+| nodemon with `go run .` (Go 1.27) | another path below `/tmp/go-build` each time |
+| netlify-cli 27.33.0 `netlify dev` | one row with its own ports, stopped from the port of the inner server and from its own |
+| wrangler 4.177.0 `wrangler dev` | one row, `workerd` holds ports of its own |
+| Vite 7.3.8 and 8.4.6 with `@cloudflare/vite-plugin` 1.72.4 and 2.2.3 | one row, `workerd` holds ports of its own |
+| Nuxt 3.21.11 `nuxi dev` | one row, no other program holds a port |
+| Gatsby 5.16.4 `gatsby develop` | one row, only its child holds the port |
+
+- nodemon, `node --watch`, `tsx watch`, air and cargo-watch were also tried with a server that does not hear SIGTERM. Everything was gone after 3 seconds at the latest. No watcher opened the server again.
+- None of these watchers ignores SIGTERM. One that does, outside of a project, would open its server again after each stop, and HeldBy would not say why.
+
+Not tried:
+
+- On Windows: nothing of this. On macOS: only turbo and concurrently.
+- A real service that the system keeps running, and whether the command that HeldBy shows for it works. Homebrew ran no service on the Mac, and nothing was installed or started for this.
+- cargo-tauri, forego, `dotnet watch`, watchexec, Vercel, and `turbo dev` with a container on Ubuntu.
+- The same from the screen of HeldBy. The test called the functions behind it.
