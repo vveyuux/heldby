@@ -191,7 +191,29 @@ test('a command names the number that was typed when the row holds it', () => {
   assert.equal(label('หยุด 8443', thai), 'หยุด 8443')
   assert.equal(label('open 8443'), 'Open 8443')
   assert.equal(label('start 8443', en, [{ ...api, state: 'Stopped' }]), 'Start 8443 again')
+  assert.equal(label('copy 8443'), 'Copy link to 8443')
   assert.equal(label('stop 8080'), 'Stop 8080')
   assert.equal(label('stop 844'), 'Stop 8080')
   assert.deepEqual(first([web, api], 'stop 8443'), { do: 'stop', id: api.id })
+})
+
+test('"stop all" never means one program', () => {
+  for (const name of ['allure', 'all']) {
+    const rows = [other(5000, name, 'reports'), other(3000, 'x', 'other')]
+    nothing(rows, 'stop all', 'kill all', 'หยุดทั้ง', 'หยุด ทั้ง', 'ปิดทั้ง', 'stop all 5000', `stop all ${name}`)
+    stops(rows, rows[0].id, name === 'all' ? 'stop 5000' : 'stop allure')
+  }
+})
+
+test('Thai is typed without spaces too', () => {
+  const rows = [row(3000, 'เว็บ'), api]
+  stops(rows, rows[0].id, 'หยุด3000', 'ปิดเว็บ', 'หยุดเว็บ')
+  both(rows, 'เปิด3000', (act) => assert.deepEqual(act, { do: 'open', id: rows[0].id }))
+  both(rows, 'หยุดทั้งshop', (act) => assert.deepEqual(act, { do: 'stopAll', id: web.group }))
+  both([{ ...rows[0], state: 'Stopped' }, api], 'เปิดใหม่3000', (act) => assert.deepEqual(act, { do: 'start', id: rows[0].id }))
+  nothing(rows, 'หยุด30', 'หยุดทั้ง')
+  const gold = [other(3000, 'ปิดทอง', 'ปิดทอง'), other(4000, 'ทอง', 'mine')]
+  nothing(gold, 'ปิด', 'ปิดท', 'ปิดทอ', 'ปิดทอง')
+  goes(gold, gold[0].id, 'ปิดทอง')
+  stops(gold, gold[0].id, 'หยุดปิดทอง', 'หยุด ปิดทอง')
 })

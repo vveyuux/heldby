@@ -10,7 +10,7 @@
   import { isDark, look, spread } from './look.svelte.ts'
   import { digits } from './pick.ts'
   import type Row from './Row.svelte'
-  import { isPane, may, search, stopAllOf, sure, ways, type Pane, type Way } from './ways.ts'
+  import { isPane, may, search, spaced, stopAllOf, sure, ways, type Pane, type Way } from './ways.ts'
 
   type Props = {
     desk: Desk
@@ -154,7 +154,7 @@
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
           {/if}
         </span>
-        <span class="label">{#each pieces(way.label, words) as { part, hit }, n (n)}{#if hit}<mark>{part}</mark>{:else}{part}{/if}{/each}</span>
+        <span class="label">{#each pieces(way.label, spaced(made, words)) as { part, hit }, n (n)}{#if hit}<mark>{part}</mark>{:else}{part}{/if}{/each}</span>
         <small>{way.kind}</small>
       </div>
     {:else}

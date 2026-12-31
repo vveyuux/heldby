@@ -18,8 +18,7 @@ const PANES = {
 export type Pane = keyof typeof PANES
 
 type Do = 'show' | 'stop' | 'start' | 'open' | 'copy' | 'stopAll' | 'theme' | 'rename' | Pane
-/** `id` is that of a row, and for `stopAll` and `rename` the group of a project. */
-/** `port` is the one that `label` names, of the `ports` of the row. */
+/** `id` is that of a row, and for `stopAll` and `rename` the group of a project. `port` is the one that `label` names, of the `ports` of the row. */
 export type Way = { label: string; also: string; kind: string; art?: Art; port?: number; ports?: number[]; act: { do: Do; id?: string } }
 
 export const isPane = (what: Do): what is Pane => what in PANES
@@ -98,11 +97,23 @@ const WHOLE = {
 const split = (q: string) => q.toLowerCase().split(/\s+/).filter(Boolean)
 const asked = (what: keyof typeof WHOLE, words: string[]) => WHOLE[what].some((all) => all.every((word) => words.includes(word)))
 
+const THAI_VERBS = ['หยุดทั้ง', 'ปิดทั้ง', 'เปิดใหม่', 'หยุด', 'ปิด', 'เปิด']
+
+/** Thai is typed without spaces. A word that fits nothing and begins with a verb is the verb and the rest. */
+export const spaced = (all: Way[], q: string) =>
+  split(q)
+    .map((word) => {
+      const verb = THAI_VERBS.find((verb) => word !== verb && word.startsWith(verb))
+      return verb && !find(all, word).length ? `${verb} ${word.slice(verb.length)}` : word
+    })
+    .join(' ')
+
 /** What a question finds, in the order of the list. Without a whole command word a row stands before what can be done to it. */
 export function search<T extends Way>(all: T[], entries: Entry[], q: string): T[] {
-  const words = split(q)
+  const question = spaced(all, q)
+  const words = split(question)
   const command = Object.keys(WHOLE).some((what) => asked(what as keyof typeof WHOLE, words))
-  const found = find(all, q, command ? undefined : (way) => +(way.act.do !== 'show'))
+  const found = find(all, question, command ? undefined : (way) => +(way.act.do !== 'show'))
   if (words.length !== 1 || !isPort(words[0])) return found.map((way) => naming(way, words))
   // A port alone: the row that holds it comes first, also before a project of that name.
   const held = new Set(holders(entries, +words[0]).map((e) => e.id))
@@ -110,9 +121,8 @@ export function search<T extends Way>(all: T[], entries: Entry[], q: string): T[
   return found.sort((a, b) => holds(b) - holds(a)).map((way) => naming(way, words))
 }
 
-/** A stop, start or open names the number that was typed when its row holds it, not only the first one. */
+/** A command on a row names the number that was typed when its row holds it, not only the first one. */
 function naming<T extends Way>(way: T, words: string[]): T {
-  if (way.act.do === 'copy') return way
   const typed = words.find((word) => way.ports?.some((port) => `${port}` === word))
   return typed ? { ...way, port: +typed, label: way.label.replace(`${way.port}`, typed) } : way
 }
@@ -137,8 +147,9 @@ export function sure(found: Way[], entries: Entry[], q: string): number {
   if (!found.length) return -1
   const { do: what, id } = found[0].act
   if (what !== 'stop' && what !== 'stopAll' && what !== 'start') return 0
-  const words = split(q)
-  if (!asked(what, words)) return -1
+  const words = split(spaced(found, q))
+  // "stop all" with no "Stop all" to be found is not a stop of one program that begins with "all".
+  if (!asked(what, words) || (what === 'stop' && asked('stopAll', words))) return -1
   if (what === 'start') return 0
   const verbs = WHOLE[what].flat()
   const numbers = words.filter(isPort)
