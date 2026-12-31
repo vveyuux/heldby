@@ -136,12 +136,12 @@ pub fn line(chain: &[u32], scan: &Scan) -> (String, bool) {
     let Some(top) = chain.first() else {
         return Default::default();
     };
-    let old = mine(top.pid, top.started).map(|r| r.cmd);
-    let whole = chain.iter().find(|p| p.whole).map(|p| &p.cmd);
-    match old.as_ref().or(whole) {
-        Some(cmd) => {
-            let words: Vec<String> = cmd.iter().map(|a| quoted(&a.to_string_lossy())).collect();
-            (words.join(" "), cmd.iter().all(|a| a.to_str().is_some()))
+    let old = mine(top.pid, top.started);
+    let whole = chain.iter().find(|p| p.whole).map(|p| (&p.cmd, &p.env));
+    match old.as_ref().map(|r| (&r.cmd, &r.env)).or(whole) {
+        Some((cmd, env)) => {
+            let (line, same) = typed(cmd, env);
+            (line, same && cmd.iter().all(|a| a.to_str().is_some()))
         }
         // a title, it has spaces of its own
         None => (
@@ -150,6 +150,16 @@ pub fn line(chain: &[u32], scan: &Scan) -> (String, bool) {
         ),
     }
 }
+
+/// A command as someone types it, and whether it means the same in every shell of this system.
+#[cfg(unix)]
+fn typed(cmd: &[OsString], _env: &[OsString]) -> (String, bool) {
+    let words: Vec<String> = cmd.iter().map(|a| quoted(&a.to_string_lossy())).collect();
+    (words.join(" "), true)
+}
+
+#[cfg(windows)]
+use typed_win as typed;
 
 #[cfg(unix)]
 pub(crate) fn quoted(word: &str) -> String {
@@ -160,11 +170,59 @@ pub(crate) fn quoted(word: &str) -> String {
     format!("'{}'", word.replace('\'', r"'\''"))
 }
 
-// shortcut: cmd.exe still reads a % inside of quotes, when someone copies such a command
-#[cfg(windows)]
-fn quoted(word: &str) -> String {
+/// For cmd.exe and for PowerShell, which takes a line that begins with quotes for a text and not for a command.
+// shortcut: a program that is not in its PATH still begins with quotes when its folder has a space, and then only cmd.exe runs it; use its short name (PROGRA~1) when someone needs that
+#[cfg(any(windows, test))]
+fn typed_win(cmd: &[OsString], env: &[OsString]) -> (String, bool) {
+    let mut words: Vec<String> = cmd
+        .iter()
+        .map(|a| quoted_win(&a.to_string_lossy()))
+        .collect();
+    let short = cmd.first().filter(|_| words[0].starts_with('"'));
+    if let Some(name) = short.and_then(|file| name_in_path(Path::new(file), env)) {
+        words[0] = name;
+    }
+    let mut rest = cmd.iter().skip(1).map(|a| a.to_string_lossy());
+    (words.join(" "), rest.all(|word| same_in_both(&word)))
+}
+
+/// Its name alone, when that finds this very file.
+#[cfg(any(windows, test))]
+fn name_in_path(file: &Path, env: &[OsString]) -> Option<String> {
+    let name = Path::new(file.file_name()?);
+    let found = in_path(env, |dir| {
+        Some(dir.join(name)).filter(|path| path.is_file())
+    })?;
+    let real = |path: &Path| path.canonicalize().ok();
+    let same = real(&found)? == real(file)?;
+    name.to_str()
+        .filter(|name| same && plain_win(name))
+        .map(str::to_string)
+}
+
+/// Needs no quotes. PowerShell cuts `-Dspring.profiles.active=dev` in two at the first dot.
+#[cfg(any(windows, test))]
+fn plain_win(word: &str) -> bool {
     let plain = |c: char| c.is_alphanumeric() || r"-_./\:=+".contains(c);
-    if !word.is_empty() && word.chars().all(plain) {
+    !word.is_empty() && word.chars().all(plain) && !(word.starts_with('-') && word.contains('.'))
+}
+
+/// Quotes keep a space, & | ; < > ( ) and more as they are in both shells. For the rest each has its own way, and so has every version of PowerShell.
+#[cfg(any(windows, test))]
+fn same_in_both(word: &str) -> bool {
+    let mut pairs = word.chars().zip(word.chars().skip(1));
+    let var = |c: char| c.is_alphanumeric() || "_{($:?^".contains(c);
+    plain_win(word)
+        || !(word.is_empty()
+            || word.ends_with('\\')
+            || word.contains(|c: char| "\"`\u{201c}\u{201d}\u{201e}".contains(c) || c.is_control())
+            || word.matches('%').count() > 1
+            || pairs.any(|(a, b)| a == '$' && var(b)))
+}
+
+#[cfg(any(windows, test))]
+fn quoted_win(word: &str) -> String {
+    if plain_win(word) {
         return word.into();
     }
     // a program reads \ before a quote as an escape, and only there
@@ -245,8 +303,8 @@ pub fn start(r: &Recipe, log: &Path, wait: Duration, seen: &dyn Fn(&Set)) -> Res
 }
 
 /// The names and values of its environment.
-fn vars(r: &Recipe) -> impl Iterator<Item = (&OsStr, &OsStr)> {
-    r.env.iter().filter_map(|var| {
+fn vars(env: &[OsString]) -> impl Iterator<Item = (&OsStr, &OsStr)> {
+    env.iter().filter_map(|var| {
         let bytes = var.as_encoded_bytes();
         // Windows has names that begin with a =
         let at = 1 + bytes.get(1..)?.iter().position(|b| *b == b'=')?;
@@ -254,6 +312,13 @@ fn vars(r: &Recipe) -> impl Iterator<Item = (&OsStr, &OsStr)> {
         let part = |part| unsafe { OsStr::from_encoded_bytes_unchecked(part) };
         Some((part(&bytes[..at]), part(&bytes[at + 1..])))
     })
+}
+
+/// The first that `file` finds in the folders of the PATH in this environment.
+fn in_path(env: &[OsString], file: impl Fn(&Path) -> Option<PathBuf>) -> Option<PathBuf> {
+    let (_, dirs) =
+        vars(env).find(|(k, _)| *k == "PATH" || cfg!(windows) && k.eq_ignore_ascii_case("PATH"))?;
+    std::env::split_paths(dirs).find_map(|dir| file(&dir))
 }
 
 /// The file that the command means: found with its own PATH, because the one that ran may be gone after an update.
@@ -269,10 +334,7 @@ fn program(r: &Recipe) -> Option<PathBuf> {
     let found = if name.components().count() > 1 {
         file(Path::new(""))
     } else {
-        let mut vars = vars(r);
-        let path =
-            vars.find(|(k, _)| *k == "PATH" || cfg!(windows) && k.eq_ignore_ascii_case("PATH"));
-        path.and_then(|(_, dirs)| std::env::split_paths(dirs).find_map(|dir| file(&dir)))
+        in_path(&r.env, file)
     };
     found.or_else(|| r.exe.clone().filter(|exe| runs(exe)))
 }
@@ -359,7 +421,7 @@ fn open(r: &Recipe, log: &Path) -> Result<Set, Fail> {
         .args(&r.cmd[1..])
         .current_dir(&r.cwd)
         .env_clear()
-        .envs(vars(r))
+        .envs(vars(&r.env))
         .stdin(stdin)
         .stdout(to_log())
         .stderr(to_log());
@@ -815,8 +877,78 @@ mod tests {
         } else {
             r#"'a'\''b' '' x=1 '$HOME' 'C:\my "x"\'"#
         };
-        assert_eq!(line(&[NODE], &s), (want.into(), true));
+        // no form of these is right in both shells of Windows
+        assert_eq!(line(&[NODE], &s), (want.into(), cfg!(unix)));
         assert_eq!(line(&[], &s), (String::new(), false));
+    }
+
+    #[test]
+    fn a_line_for_both_shells_of_windows() {
+        let dir = tempfile::tempdir().unwrap();
+        let at = |path: &str| dir.path().join(path);
+        for folder in ["Program Files", "other"] {
+            std::fs::create_dir(at(folder)).unwrap();
+            std::fs::write(at(folder).join("node.exe"), "").unwrap();
+        }
+        std::fs::write(at("Program Files").join("my node.exe"), "").unwrap();
+        let path = |dirs: &[&str]| {
+            let dirs = std::env::join_paths(dirs.iter().map(|d| at(d))).unwrap();
+            vec![[OsStr::new("PATH"), &dirs].join(OsStr::new("="))]
+        };
+        let node = at("Program Files").join("node.exe");
+        let first = |file: &Path, env: &[OsString]| {
+            let cmd = [file.into(), "my server.js".into()];
+            let (line, same) = typed_win(&cmd, env);
+            assert!(same);
+            line.strip_suffix(r#" "my server.js""#).unwrap().to_string()
+        };
+        assert_eq!(
+            first(&node, &path(&["none", "Program Files", "other"])),
+            "node.exe"
+        );
+        // that name would run another one, or nothing, or needs quotes itself
+        let long = quoted_win(&node.to_string_lossy());
+        assert_eq!(first(&node, &path(&["other", "Program Files"])), long);
+        assert_eq!(first(&node, &path(&["none"])), long);
+        assert_eq!(first(&node, &[]), long);
+        let odd = at("Program Files").join("my node.exe");
+        let long = quoted_win(&odd.to_string_lossy());
+        assert_eq!(first(&odd, &path(&["Program Files"])), long);
+        assert_eq!(first(Path::new("node"), &path(&["other"])), "node");
+
+        let line = |word: &str| typed_win(&["node".into(), word.into()], &[]);
+        for (word, want) in [
+            ("run", "run"),
+            (r"C:\r\a.js", r"C:\r\a.js"),
+            ("--port=3000", "--port=3000"),
+            (
+                "-Dspring.profiles.active=dev",
+                "\"-Dspring.profiles.active=dev\"",
+            ),
+            ("a & b; c | d > e", "\"a & b; c | d > e\""),
+            ("^(a|b)$", "\"^(a|b)$\""),
+            ("a,b", "\"a,b\""),
+            ("it's", "\"it's\""),
+            ("50%", "\"50%\""),
+            ("@x/y", "\"@x/y\""),
+        ] {
+            assert_eq!(line(word), (format!("node {want}"), true));
+        }
+        for word in [
+            "",
+            "$HOME",
+            "${a}",
+            "$(a)",
+            "$$",
+            "a`b",
+            "say \"x\"",
+            "%PATH%",
+            r"C:\my dir\",
+            "\u{201c}x\u{201d}",
+            "a\nb",
+        ] {
+            assert!(!line(word).1, "{word}");
+        }
     }
 
     #[test]
