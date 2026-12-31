@@ -1,4 +1,4 @@
-// window <url> <width> <height> <light|dark> <mock.js> <where pictures go, without .png> <check.js>
+// window <url> <width> <height> <light|dark> <mock.js> <where pictures go, without .png> <check.js> [sharp]
 // Opens one screen in the WebView of this Mac. Nobody sees it, and it never takes the focus.
 import Cocoa
 import WebKit
@@ -70,6 +70,11 @@ let occlusion = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
 if view.responds(to: occlusion) {
   typealias Set = @convention(c) (AnyObject, Selector, Bool) -> Void
   unsafeBitCast(view.method(for: occlusion), to: Set.self)(view, occlusion, false)
+}
+// For the README: two pixels for a point on any screen, and nothing behind the round corners.
+if given.count > 8 {
+  view.setValue(2, forKey: "overrideDeviceScaleFactor")
+  view.setValue(false, forKey: "drawsBackground")
 }
 let window = Window(contentRect: size, styleMask: [.borderless], backing: .buffered, defer: false)
 window.appearance = NSAppearance(named: given[4] == "dark" ? .darkAqua : .aqua)

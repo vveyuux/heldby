@@ -1,5 +1,6 @@
 // pnpm screens [name…] : opens the app in the WebView of a Mac with a mock in the place of Rust, and checks
 // both screens in both themes and both languages. Needs macOS and the command line tools of Xcode.
+// `pnpm screens readme` checks nothing: it takes the pictures for docs/, see tests/readme.js.
 import { execFile, execFileSync } from 'node:child_process'
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -44,11 +45,13 @@ for (const name of names) {
   writeFileSync(join(out, `${name}.js`), `${help}\ntry{\n${read(`tests/${name}.js`)}\n}catch(e){out.push('THROW '+e.message)}\n${end}`)
 }
 
+/** The pictures of the README: only when they are asked for, in English, and sharp. */
+const README = 'readme'
 const check = ({ name, screen: [screen, width, height], theme, language }) =>
   new Promise((done) => {
     const label = `${name} ${screen} ${theme} ${language}`
     const [mock, picture, test] = [`${language}.js`, label.replaceAll(' ', '-'), `${name}.js`].map((file) => join(out, file))
-    execFile(join(out, 'window'), [`${url}?screen=${screen}&check=${name}#8`, width, height, theme, mock, picture, test], { timeout: 240_000 }, (error, said) => {
+    execFile(join(out, 'window'), [`${url}?screen=${screen}&check=${name}#8`, width, height, theme, mock, picture, test, ...(name === README ? ['sharp'] : [])], { timeout: 240_000 }, (error, said) => {
       const lines = said.trim().split('\n')
       const bad = lines.filter((line) => /^(FAIL|THROW) /.test(line))
       if (error || !lines[0]) bad.push(`THROW no answer ${error?.message ?? ''}`)
@@ -62,8 +65,8 @@ const on = (name) => {
   return its.length ? its : screens
 }
 const jobs = names
-  .filter((name) => !only.length || only.some((part) => is(name, part)))
-  .flatMap((name) => on(name).flatMap((screen) => ['dark', 'light'].flatMap((theme) => ['en', 'th'].map((language) => ({ name, screen, theme, language })))))
+  .filter((name) => (only.length ? only.some((part) => is(name, part)) : name !== README))
+  .flatMap((name) => on(name).flatMap((screen) => ['dark', 'light'].flatMap((theme) => (name === README ? ['en'] : ['en', 'th']).map((language) => ({ name, screen, theme, language })))))
 const again = []
 let good = 0
 let failed = 0
