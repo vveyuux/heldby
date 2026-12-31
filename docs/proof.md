@@ -77,3 +77,31 @@ Seen on macOS 26.5 with throwaway projects. A test program outside of HeldBy ope
 Not tried yet: a restart from HeldBy itself. macOS may then ask whether HeldBy can use Documents or the local network. The test program ran from a terminal, so this says nothing about those questions.
 
 On Ubuntu 22.04 the same start was only tried by the tests, with small Node.js servers, directly and through npm. On Windows nobody has seen it run: only a compile check.
+
+## 4. Cartridge scene
+
+2026-12-31, HeldBy 0.1.0.
+
+Seen on macOS 26.5 with an Apple M5, in the window of a release build with extra code that opened the big window and counted. The card was 653×196, the program in it was running, and the display showed 60 frames per second. Two runs:
+
+| Theme | Pixels drawn | Measured | Mean | Longest wait between two frames |
+| --- | --- | --- | --- | --- |
+| Light | 1306×392, as on a Retina display | 5.0 seconds | 60 frames per second | 18 ms, which is 55 per second |
+| Dark | 980×294, as on a display without Retina | 4.6 seconds, then the window lost the focus | 60 frames per second | 18 ms, which is 55 per second |
+
+- No frame was dropped, and the scene never had to lower its resolution.
+- CPU while it drew the light theme at 1306×392: 4% for HeldBy, 4% for the page and 6% for the graphics process of WebKit, of one core.
+- After the window lost the focus nothing was drawn any more. Over 8 seconds the page used 0.1% and all other processes 0.0%. Another window covered it at that time.
+
+Not tried yet in the app: the dark theme at 1306×392, and the CPU while the window is still in sight but another one has the focus.
+
+Seen in headless browsers, Chromium and WebKit, with a clock set by hand:
+
+- Without the focus nothing is drawn, also when the page is in sight. A program that stops or starts then is drawn once, in its new state.
+- With reduced motion every change is drawn once, in its last state.
+- A lost graphics context comes back with the same picture.
+- Without WebGL2, or when the shader does not compile, there is no scene and nothing is left in the card.
+
+Found on the way: the build replaced `light-dark()` in the CSS with something that only follows the system, so a theme chosen by hand did nothing. `cssTarget` in `vite.config.ts` stops that.
+
+Windows and Linux: not tried yet.
