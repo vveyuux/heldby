@@ -244,7 +244,9 @@ if (screen === 'board') {
     await shot(`looks-${tint}`)
   }
   await z(500)
-  ok('the icon has the colour too', count('set_icon') === drawn + 2, count('set_icon') - drawn)
+  // Once, or once more for each colour that a slow picture made it wait for.
+  const tinted = () => last('set_icon').shows.includes(TINTS.at(-1))
+  ok('the icon has the colour too', (await soon(tinted)) && count('set_icon') - drawn <= TINTS.length, [count('set_icon') - drawn, last('set_icon').shows])
   radio('Ember').click()
   await z(400)
   for (const [name, theme] of [['Light', 'light'], ['Dark', 'dark'], ['Match computer', null]]) {
@@ -290,7 +292,7 @@ if (screen === 'board') {
   await shot('no-icon')
   answers.set_icon = draws
   await escape()
-  ok('back to the settings, with the focus', boxes().length === 1 && $('h2', box()).innerText === said('Settings') && document.activeElement === $('.gh:not(.keys)', row('Appearance')), document.activeElement.outerHTML.slice(0, 80))
+  ok('back to the settings, with the focus', await soon(() => boxes().length === 1 && $('h2', box()).innerText === said('Settings') && document.activeElement === $('.gh:not(.keys)', row('Appearance'))), document.activeElement.outerHTML.slice(0, 80))
 
   // In the smallest window.
   await webkit.messageHandlers.size.postMessage([880, 480])

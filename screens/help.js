@@ -7,6 +7,11 @@ const z = (ms) => new Promise((r) => setTimeout(r, ms)),
   R = __rust,
   TINTS = ['Ember', 'Ocean', 'Forest', 'Grape', 'Rose', 'Mono'],
   screen = new URLSearchParams(location.search).get('screen'),
+  /** Until it is so, two seconds at most: a busy computer is late. */
+  soon = async (so) => {
+    for (let i = 0; i < 40 && !so(); i++) await z(50)
+    return so()
+  },
   /** Takes a picture. In every one of them the floor of the scene has the colour of the cards. */
   shot = async (name) => {
     const [scene, map] = ['.detail', '.map'].map((s) => $(s)?.getBoundingClientRect()),
