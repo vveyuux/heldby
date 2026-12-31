@@ -477,7 +477,7 @@ impl<'a> Row<'a> {
             let on = scan.ports.get(pid);
             on.is_some_and(|on| on.iter().any(|port| ports.contains(port)))
         };
-        let servers = force.iter().filter(held).copied().collect();
+        let servers: Vec<Id> = force.iter().filter(held).copied().collect();
         if yes == Yes::Force {
             // a child with the same port does not always go down with its parent
             let rest = self.stopped.pids.iter().filter(|id| !force.contains(id));
@@ -492,6 +492,10 @@ impl<'a> Row<'a> {
         }
         let mut force = Force {
             all: procs(&force).into_iter().cloned().collect(),
+            ports: servers
+                .iter()
+                .flat_map(|(pid, _)| scan.ports[pid].iter().copied())
+                .collect(),
             servers,
             root: self.stopped.root.clone(),
             press: press.clone(),
@@ -618,8 +622,9 @@ struct Press {
 /// What may be forced of one row, top first.
 struct Force {
     all: Vec<Proc>,
-    /// Those of it that held a port.
+    /// Those of it that held a port of the row, and all that they held.
     servers: Vec<Id>,
+    ports: Vec<u16>,
     root: Option<PathBuf>,
     press: Arc<Press>,
 }
@@ -676,12 +681,13 @@ impl Force {
         let root = self.root.as_deref();
         for k in self.opened(pid, now) {
             let fits = self.server(k)
-                || chain::helper(k.pid, now, root)
-                || if self.opens(k) {
-                    self.leads(k, now)
-                } else {
-                    chain::piece(k.pid, pid, now, root)
-                };
+                || !self.other(k, now)
+                    && (chain::helper(k.pid, now, root)
+                        || if self.opens(k) {
+                            self.leads(k, now)
+                        } else {
+                            chain::piece(k.pid, pid, now, root)
+                        });
             if fits {
                 found.push(k);
                 self.below(k.pid, now, found);
@@ -705,6 +711,18 @@ impl Force {
         let old = self.all.iter();
         let mut old = old.filter(|old| self.servers.contains(&(old.pid, old.started)));
         old.any(|old| old.exe == p.exe && old.cmd == p.cmd)
+    }
+
+    /// Is there a port in this branch that the server did not have? Then it is a row of its own. The server itself can come back on another one.
+    fn other(&self, p: &Proc, now: &Scan) -> bool {
+        let mut holders = now
+            .holders(p.pid)
+            .filter(|pid| !self.server(&now.procs[pid]));
+        holders.any(|pid| {
+            now.ports[&pid]
+                .iter()
+                .any(|port| !self.ports.contains(port))
+        })
     }
 
     /// A shell or a runner, which is only as good as what it opens.
@@ -1240,6 +1258,7 @@ mod tests {
             let mut force = Force {
                 all: old.to_vec(),
                 servers: vec![(old[1].pid, 100)],
+                ports: vec![3000],
                 root: Some(at.into()),
                 press: press(&[&old[..], std::slice::from_ref(&train)].concat()),
             };
@@ -1305,6 +1324,7 @@ mod tests {
         let mut force = Force {
             all: vec![nodemon.clone(), proc(2, 1, web, at)],
             servers: vec![(UP + 2, 100)],
+            ports: vec![3000],
             root: Some(at.into()),
             press: press(std::slice::from_ref(&nodemon)),
         };
@@ -1315,6 +1335,31 @@ mod tests {
         let worker = new(4, 1, "python -c spawn_main()");
         assert_eq!(grown(&uvicorn, &[(worker, on)]), [4]);
 
+        // A program with a port of its own has a row of its own, and so has what it opened.
+        let server = proc(1, 0, "python server.py", at);
+        let other: &[u16] = &[4000];
+        let found = [
+            grown(
+                &server,
+                &[(new(4, 1, "node node_modules/mailhog/index.js"), other)],
+            ),
+            grown(&server, &[(new(4, 1, "python -c serve()"), other)]),
+            grown(
+                &server,
+                &[
+                    (new(4, 1, "node node_modules/x/index.js"), none),
+                    (new(5, 4, "node api.mjs"), other),
+                ],
+            ),
+            // the server itself can come back on another one
+            grown(&nodemon, &[(new(4, 1, web), other)]),
+            grown(
+                &nodemon,
+                &[(new(4, 1, "sh -c x"), none), (new(5, 4, web), other)],
+            ),
+        ];
+        assert_eq!(found, [vec![], vec![], vec![], vec![4], vec![4, 5]]);
+
         // A job that nobody named, with the same helper that the server has: below a server that is slow to close,
         let vite = proc(1, 0, "node node_modules/.bin/vite", at);
         let job = |parent: u32| {
@@ -1324,7 +1369,6 @@ mod tests {
         // below a server that is back,
         let back = [&[(new(4, 1, web), on)], &job(4)[..]].concat();
         // and one that took over the socket, while the server closed its own
-        let server = proc(1, 0, "python server.py", at);
         let train = [(new(6, 1, "python train.py"), on)];
         let found = [
             grown(&vite, &job(1)),
