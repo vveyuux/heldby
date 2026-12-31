@@ -89,3 +89,11 @@ test('the version in a signature cannot be written by hand', () => {
   assert.ok(signed(Buffer.from(FILE), OLD, KEY, '0.1.5'))
   assert.ok(!signed(Buffer.from(FILE), text(OLD, ['version:0.1.5', 'version:0.2.0']), KEY, '0.2.0'))
 })
+
+test('the release runs only actions that nobody can change afterwards, and nothing from a cache', () => {
+  const text = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')
+  const uses = [...text.matchAll(/uses: (.*)/g)].map(([, action]) => action)
+  assert.ok(uses.length > 5)
+  assert.deepEqual(uses.filter((action) => !/^[\w/-]+@[0-9a-f]{40} # \S/.test(action)), [])
+  assert.ok(!/^ *(cache|- uses: .*cache.*):/m.test(text) && !uses.some((action) => /cache/.test(action)))
+})
