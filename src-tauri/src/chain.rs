@@ -687,7 +687,8 @@ fn debugger(x: &str) -> bool {
     })
 }
 
-fn kind(p: &Proc) -> &str {
+/// The name of the file that runs: node, sh, postgres
+pub fn kind(p: &Proc) -> &str {
     &told(p).kind
 }
 
