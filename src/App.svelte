@@ -1,6 +1,6 @@
 <script lang="ts">
   import { getCurrentWindow } from '@tauri-apps/api/window'
-  import { cancel, hide, line, onPorts, snapshot, start, stop, stopKeeper, type Snapshot } from './api.ts'
+  import { cancel, line, onPorts, snapshot, start, stop, stopKeeper, type Snapshot } from './api.ts'
   import { art } from './faces.svelte.ts'
   import { see } from './colours.svelte.ts'
   import { t } from './i18n.svelte.ts'
@@ -39,8 +39,6 @@
 
   const quiet = () => {} // the row says why, from the next snapshot
 </script>
-
-<svelte:window onkeydown={(e) => screen === 'popover' && e.key === 'Escape' && hide()} />
 
 {#if screen === 'popover'}
   <Popover bind:this={small} {now} {copy} />

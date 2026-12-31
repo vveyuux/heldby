@@ -536,6 +536,11 @@ ok('a row that comes later has to be chosen by hand', !chosen() && !go())
     other = (key) => document.activeElement.dispatchEvent(Object.defineProperty(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }), 'keyCode', { value: 229 }))
   other('Enter')
   ok('its Enter stops nothing', count('stop') === n)
+  const hides = count('hide')
+  other('Escape')
+  ok('its Escape closes nothing', count('hide') === hides)
+  tap('Escape')
+  ok('but a real one does', count('hide') === hides + 1)
   await type('shop')
   other('ArrowDown')
   await z(20)
@@ -719,6 +724,52 @@ await z(60)
   const [a, b] = [$('li.selected').getBoundingClientRect(), $('.list').getBoundingClientRect()]
   ok('the arrows keep the row in sight', a.top >= b.top && a.bottom <= b.bottom, [a, b])
 }
+// A window above the taskbar goes up when it grows, and all in it with it. The page itself does not see that.
+{
+  const last = entry(60000, 'wiki', of('wiki'))
+  answers.stop = answers.stop_many = null
+  R.room = 1000
+  await open()
+  await put(eight.slice(0, 5))
+  await z(1300)
+  let n = count('stop')
+  await put([...eight.slice(0, 5), last])
+  click(key(5432))
+  ok('a row takes no click when the window grew', count('stop') === n)
+  click($('.pick', row(5432)))
+  await z(10)
+  ok('and is not chosen', !chosen(), chosen())
+  await z(1050)
+  click(key(5432))
+  ok('a second later it does', count('stop') === n + 1)
+
+  // The button below the list goes down with the edge of the window, some frames after the look.
+  await open()
+  await put(eight.slice(3, 6))
+  await z(1300)
+  n = count('stop_many')
+  await put([...eight.slice(3, 6), last])
+  await z(60)
+  click(go())
+  ok('nor does the button', count('stop_many') === n)
+  await z(1050)
+  click(go())
+  ok('and it does a second later', count('stop_many') === n + 1)
+
+  // Nothing moves when it opens, or when only the numbers are new.
+  await open()
+  await put(eight.slice(0, 5))
+  await z(1300)
+  await open()
+  n = count('stop')
+  await put(eight.slice(0, 5).map((e) => ({ ...e, mem: e.mem + 5e6 })))
+  click(key(5432))
+  ok('it takes a click at once when it opens as high as before', count('stop') === n + 1)
+  await R.resize()
+  await webkit.messageHandlers.size.postMessage(620)
+  R.room = 0
+}
+
 $('.list').scrollTop = 200
 await open()
 ok('it opens at the top of the list', $('.list').scrollTop === 0, $('.list').scrollTop)

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick, type ComponentProps } from 'svelte'
   import { prefersReducedMotion, Tween } from 'svelte/motion'
-  import { cancel, fit, onHidden, onShown, openBoard, ready, start, stop, stopKeeper, stopMany, type Entry, type Fail, type Snapshot, type Yes } from './api.ts'
+  import { cancel, fit, hide, onHidden, onShown, openBoard, ready, start, stop, stopKeeper, stopMany, type Entry, type Fail, type Snapshot, type Yes } from './api.ts'
   import { art } from './faces.svelte.ts'
   import { field } from './field.ts'
   import { called, list, size } from './format.ts'
@@ -11,7 +11,7 @@
   import { bar, digits, flat, fresh, holders, isPort, next, pick, stoppable } from './pick.ts'
   import Row from './Row.svelte'
   import { fill, pour, thud } from './sound.ts'
-  import { ok, steadily } from './steady.ts'
+  import { moved, ok, steadily } from './steady.ts'
 
   type Props = { now: Snapshot | null; copy: (id: string, text?: string) => ReturnType<ComponentProps<typeof Row>['oncopy']> }
   let { now, copy }: Props = $props()
@@ -292,7 +292,8 @@
   function keys(e: KeyboardEvent) {
     if (e.isComposing || e.keyCode === 229) return // of an input method, WebKit does not always say so
     const free = e.target === input || e.target === document.body
-    if (e.key === 'Enter') {
+    if (e.key === 'Escape') void hide()
+    else if (e.key === 'Enter') {
       if (!free || e.repeat) return
       waiting = false
       if (chosen?.many.length) toggle(chosen)
@@ -329,17 +330,19 @@
    * On a low screen Rust gives less, and then the list gives way. */
   function fits(el: HTMLElement) {
     let [sent, timer] = [0, 0]
-    const send = (height: number) => {
-      if (height !== sent) void fit((sent = height)).catch(quiet)
+    const send = (height: number, again = false) => {
+      if (height === sent && !again) return
+      // A window above a taskbar goes up when it grows, with all that is in it. `steadily` cannot see that.
+      if (height > sent && !folding) moved([...document.querySelectorAll<HTMLElement>('[data-id]')].map((it) => it.dataset.id!), performance.now())
+      void fit((sent = height)).catch(quiet)
     }
     const box = el.querySelector<HTMLElement>('.list')!
     const rows = box.querySelector('div')!
     measure = (again = false) => {
-      if (again) sent = 0
       const rest = el.offsetHeight - box.offsetHeight
       const parts = [...rows.querySelectorAll('li:not([inert]) > *, :scope > p')]
       const soon = rest + Math.min(LIST, parts.reduce((all, part) => all + part.scrollHeight, 10))
-      if (soon > sent) send(soon)
+      if (soon > sent || again) send(soon, again)
       clearTimeout(timer)
       timer = setTimeout(() => send(Math.ceil(rest + Math.min(LIST, rows.getBoundingClientRect().height))), 200)
     }
