@@ -72,6 +72,10 @@ export const why: Record<string, Record<Language, string>> = {
     en: '{detail} opened it again. To keep it off, stop {detail} first.',
     th: '{detail} เปิดตัวนี้ขึ้นมาใหม่ ถ้าอยากให้หยุดจริง ต้องหยุด {detail} ก่อน',
   },
+  broken: {
+    en: 'Something went wrong in HeldBy itself. Look at this row again, then try once more.',
+    th: 'HeldBy ทำงานผิดพลาดเอง ดูแถวนี้อีกที แล้วลองใหม่',
+  },
 
   // Before stopping
   removes: {

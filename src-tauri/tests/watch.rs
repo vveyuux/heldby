@@ -28,7 +28,7 @@ else {
       setTimeout(() => { console.error("Error: boom"); process.exit(1); }, 5000);
     }
   }, 50);
-  else setInterval(() => {}, 1000);
+  else { setInterval(() => {}, 1000); fs.writeFileSync("up", ""); }
 }
 "#;
 
@@ -131,8 +131,9 @@ fn a_start_that_does_not_come_up_can_be_cancelled() {
     assert!(e.state == State::Starting && e.cancel);
     // opened after the start came back
     std::fs::write(shop.dir.join("more"), "").unwrap();
-    let more = shop.dir.join("more");
-    until("nobody reads the file", || !more.exists());
+    // not before it is deaf too
+    let up = shop.dir.join("up");
+    until("the second one never runs", || up.exists());
     let fail = screen.watch.cancel(&e.id, Yes::No).unwrap_err();
     assert_eq!((fail.code, fail.ask), ("slow", Yes::Force));
     assert!(screen.is(port, State::Starting));

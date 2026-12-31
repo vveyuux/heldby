@@ -1,4 +1,4 @@
-use crate::watch::clock;
+use crate::watch::{clock, Snapshot};
 use crate::{scan, WATCH};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -31,6 +31,8 @@ static WAITING: AtomicBool = AtomicBool::new(false);
 static WATCHING: AtomicBool = AtomicBool::new(false);
 /// The page got `shown` and no `hidden` yet.
 static OPEN: AtomicBool = AtomicBool::new(false);
+/// The big window can be seen, as far as is known without asking the main thread.
+static BOARD: AtomicBool = AtomicBool::new(false);
 
 #[cfg(target_os = "macos")]
 mod mac {
@@ -85,6 +87,7 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         WindowEvent::CloseRequested { api, .. } => {
             api.prevent_close();
             let _ = board.hide();
+            BOARD.store(false, Ordering::Relaxed);
             let _ = board.emit_to("board", "hidden", ());
             #[cfg(target_os = "macos")]
             let _ = board
@@ -92,7 +95,7 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
                 .set_activation_policy(tauri::ActivationPolicy::Accessory);
         }
         // it can come back by itself: from the Dock, or after Cmd+H
-        WindowEvent::Focused(true) => opened(),
+        WindowEvent::Focused(true) if !BOARD.swap(true, Ordering::Relaxed) => opened(),
         _ => {}
     });
     #[cfg(target_os = "macos")]
@@ -200,6 +203,16 @@ fn ask_quit(app: &AppHandle) {
 
 /// Quits without a question. The windows go at once, a stop that is not over gets its time.
 pub fn quit(app: &AppHandle) {
+    leave(app);
+    app.exit(0);
+}
+
+/// Takes HeldBy off the screen, and waits for a stop that is not over. Once: a Quit comes here and then to the end of the app.
+pub fn leave(app: &AppHandle) {
+    static LEAVING: AtomicBool = AtomicBool::new(false);
+    if LEAVING.swap(true, Ordering::Relaxed) {
+        return;
+    }
     for label in ["popover", "board"] {
         let _ = window(app, label).and_then(|w| w.hide());
     }
@@ -209,7 +222,6 @@ pub fn quit(app: &AppHandle) {
     if let Some(watch) = WATCH.get() {
         watch.finish();
     }
-    app.exit(0);
 }
 
 /// Linux makes a tray icon without an error even when the desktop has no place for it.
@@ -456,6 +468,8 @@ pub fn open_board(app: &AppHandle, show: Option<&str>) {
         #[cfg(target_os = "macos")]
         app.set_activation_policy(tauri::ActivationPolicy::Regular)?;
         let board = window(app, "board")?;
+        // before it gets the focus, or that would count as another opening
+        BOARD.store(true, Ordering::Relaxed);
         board.show()?;
         board.set_focus()?;
         app.emit_to("board", "shown", began)?;
@@ -467,9 +481,22 @@ pub fn open_board(app: &AppHandle, show: Option<&str>) {
     }
 }
 
-/// Is any screen open?
+/// Is any screen open? Asks the main thread.
 pub fn open(app: &AppHandle) -> bool {
-    seen(app, "popover") || seen(app, "board")
+    // Windows and Linux say that a minimized window is visible
+    let small = window(app, "board").is_ok_and(|w| w.is_minimized().unwrap_or(false));
+    let board = seen(app, "board") && !small;
+    BOARD.store(board, Ordering::Relaxed);
+    seen(app, "popover") || board
+}
+
+/// Sends the ports to the screens that are open. Asks nobody, as it is called under a lock. A screen that opens gets the last ones by itself.
+pub fn send(app: &AppHandle, ports: &Snapshot) {
+    for (label, open) in [("popover", &OPEN), ("board", &BOARD)] {
+        if open.load(Ordering::Relaxed) {
+            let _ = app.emit_to(label, "ports", ports);
+        }
+    }
 }
 
 fn window(app: &AppHandle, label: &str) -> tauri::Result<WebviewWindow> {

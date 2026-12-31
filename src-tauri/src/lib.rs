@@ -14,7 +14,7 @@ pub mod watch;
 use icons::Credit;
 use scan::{Fail, Yes};
 use std::sync::{Arc, OnceLock};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 use tauri_plugin_autostart::MacosLauncher;
 use watch::{Snapshot, Watch};
 
@@ -24,59 +24,60 @@ static WATCH: OnceLock<Arc<Watch>> = OnceLock::new();
 fn begin(app: AppHandle) {
     std::thread::spawn(move || {
         let path = app.path();
-        // without these folders HeldBy works, and only forgets names and logs
-        let names = path.app_config_dir().unwrap_or_default();
+        // An empty path is no folder: then nothing is written.
+        let names = path.app_config_dir().map(|dir| dir.join("names.json"));
         let logs = path.app_cache_dir().unwrap_or_default();
         let screens = app.clone();
         let _ = WATCH.set(Watch::new(
-            names.join("names.json"),
+            names.unwrap_or_default(),
             &logs,
             move || panel::open(&screens),
-            // also to a hidden screen: it opens with what it got last
-            move |snapshot| drop(app.emit("ports", &snapshot)),
+            move |snapshot| panel::send(&app, &snapshot),
         ));
     });
 }
 
-/// Does this where it may take long. The page can ask before the start is over.
-async fn away<T: Send + 'static>(work: impl FnOnce(&Arc<Watch>) -> T + Send + 'static) -> T {
+/// Does this where it may take long. The page can ask before the start is over, and gets an answer also after a panic.
+async fn away<T: Send + 'static>(
+    work: impl FnOnce(&Arc<Watch>) -> T + Send + 'static,
+) -> Result<T, Fail> {
     let work = tauri::async_runtime::spawn_blocking(|| work(WATCH.wait()));
-    work.await.expect("the work of a command ended early")
+    work.await.map_err(|_| Fail::new("broken", ""))
 }
 
 #[tauri::command]
 async fn snapshot() -> Result<Snapshot, Fail> {
-    away(|watch| watch.snapshot()).await
+    away(|watch| watch.snapshot()).await?
 }
 
 #[tauri::command]
 async fn stop(id: String, yes: Yes) -> Result<(), Fail> {
-    away(move |watch| watch.stop(&[id], yes)).await
+    away(move |watch| watch.stop(&[id], yes)).await?
 }
 
 #[tauri::command]
 async fn stop_many(ids: Vec<String>) -> Result<(), Fail> {
-    away(move |watch| watch.stop(&ids, Yes::No)).await
+    away(move |watch| watch.stop(&ids, Yes::No)).await?
 }
 
 #[tauri::command]
 async fn start(id: String) -> Result<(), Fail> {
-    away(move |watch| watch.start(&id)).await
+    away(move |watch| watch.start(&id)).await?
 }
 
 #[tauri::command]
 async fn cancel(id: String, yes: Yes) -> Result<(), Fail> {
-    away(move |watch| watch.cancel(&id, yes)).await
+    away(move |watch| watch.cancel(&id, yes)).await?
 }
 
 #[tauri::command]
 async fn rename(group: String, name: Option<String>) -> Result<(), Fail> {
-    away(move |watch| watch.rename(&group, name)).await
+    away(move |watch| watch.rename(&group, name)).await?
 }
 
 #[tauri::command]
 async fn stop_keeper(id: String) -> Result<(), Fail> {
-    away(move |watch| watch.stop_keeper(&id)).await
+    away(move |watch| watch.stop_keeper(&id)).await?
 }
 
 #[derive(serde::Serialize)]
@@ -87,7 +88,7 @@ struct Line {
 
 #[tauri::command]
 async fn line(id: String) -> Result<Line, Fail> {
-    let line = away(move |watch| watch.line(&id)).await;
+    let line = away(move |watch| watch.line(&id)).await?;
     let (text, whole) = line.ok_or_else(|| Fail::new("changed", ""))?;
     Ok(Line { text, whole })
 }
@@ -98,7 +99,7 @@ fn icon(slug: String) -> Option<&'static serde_json::value::RawValue> {
 }
 
 #[tauri::command]
-async fn app_icon(id: String) -> Option<String> {
+async fn app_icon(id: String) -> Result<Option<String>, Fail> {
     away(move |watch| app_icon::get(&watch.exe(&id)?)).await
 }
 
@@ -180,14 +181,15 @@ pub fn run() {
     // Before `run`, or the Dock shows the icon for a moment.
     #[cfg(target_os = "macos")]
     app.set_activation_policy(tauri::ActivationPolicy::Accessory);
-    app.run(|_app, event| match event {
+    app.run(|app, event| match event {
         #[cfg(target_os = "macos")]
         tauri::RunEvent::Reopen {
             has_visible_windows: false,
             ..
-        } => panel::show(_app, None),
-        // also when the computer shuts down
+        } => panel::show(app, None),
+        // Also after a Quit in the Dock, or when the system ends the app: Windows gives 5 seconds then.
         tauri::RunEvent::Exit => {
+            panel::leave(app);
             if let Some(watch) = WATCH.get() {
                 watch.quit();
             }

@@ -60,7 +60,7 @@ test('the rows of a project go from its full colour towards the card', () => {
 })
 
 const codes =
-  'scan gone_folder no_program no_start exited taken docker_failed changed locked denied still_there slow force removes machine shared containers service not_saved unsaved busy moved came_back shortcut_taken icon update ' +
+  'scan gone_folder no_program no_start exited taken docker_failed changed locked denied still_there slow force removes machine shared containers service not_saved unsaved busy broken moved came_back shortcut_taken icon update ' +
   'locked_docker locked_group locked_system locked_airplay locked_other_user locked_wsl locked_windows'
 
 const holes = (text) => [...new Set(text.match(/\{\w+\}/g))].sort()

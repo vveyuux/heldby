@@ -75,6 +75,8 @@ fn find(exe: &Path, data: &[PathBuf], bins: &[PathBuf]) -> Option<(&'static str,
     });
     // it can also be the path of a file
     let mut files = [PathBuf::from(name)].into_iter().chain(named);
+    // a picture for a whole screen is too much for the page
+    let fits = |file: &PathBuf| file.metadata().is_ok_and(|m| m.len() <= 1 << 20);
     files.find_map(|file| {
         let kind = match file.extension()?.to_str()? {
             "png" => "png",
@@ -82,35 +84,58 @@ fn find(exe: &Path, data: &[PathBuf], bins: &[PathBuf]) -> Option<(&'static str,
             _ => return None,
         };
         // without a root it would be looked up in the folder of HeldBy
-        let bytes = file.has_root().then(|| std::fs::read(&file))?;
+        let ours = file.has_root() && fits(&file);
+        let bytes = ours.then(|| std::fs::read(&file))?;
         Some((kind, bytes.ok()?))
     })
 }
 
 #[cfg(windows)]
 fn read(exe: &Path) -> Option<(&'static str, Vec<u8>)> {
+    use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED};
+    // the shell needs it on every thread that asks
+    let ready = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+    let icon = shell(exe);
+    if ready.is_ok() {
+        unsafe { CoUninitialize() };
+    }
+    Some(("png", icon?))
+}
+
+/// The icon that the Explorer shows, as a PNG.
+#[cfg(windows)]
+fn shell(exe: &Path) -> Option<Vec<u8>> {
     use windows::core::HSTRING;
     use windows::Win32::Graphics::Gdi::{
         DeleteObject, GetDC, GetDIBits, GetObjectW, ReleaseDC, BITMAP, BITMAPINFO,
         BITMAPINFOHEADER, DIB_RGB_COLORS,
     };
     use windows::Win32::Storage::FileSystem::FILE_FLAGS_AND_ATTRIBUTES;
-    use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
-    use windows::Win32::UI::Shell::{SHGetFileInfoW, SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON};
+    use windows::Win32::UI::Controls::{IImageList, ILD_TRANSPARENT};
+    use windows::Win32::UI::Shell::{
+        SHGetFileInfoW, SHGetImageList, SHFILEINFOW, SHGFI_SYSICONINDEX, SHIL_EXTRALARGE,
+    };
     use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, GetIconInfo, ICONINFO};
     let (width, height, mut pixels) = unsafe {
-        // the shell needs it on every thread that asks, and once more does no harm
-        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         let mut file = SHFILEINFOW::default();
         let size = size_of::<SHFILEINFOW>() as u32;
-        let what = SHGFI_ICON | SHGFI_LARGEICON;
         let none = FILE_FLAGS_AND_ATTRIBUTES(0);
-        if SHGetFileInfoW(&HSTRING::from(exe), none, Some(&mut file), size, what) == 0 {
+        if SHGetFileInfoW(
+            &HSTRING::from(exe),
+            none,
+            Some(&mut file),
+            size,
+            SHGFI_SYSICONINDEX,
+        ) == 0
+        {
             return None;
         }
+        // 48 pixels: the 32 of a normal one are too few at 150 %
+        let all: IImageList = SHGetImageList(SHIL_EXTRALARGE as i32).ok()?;
+        let handle = all.GetIcon(file.iIcon, ILD_TRANSPARENT.0).ok()?;
         let mut icon = ICONINFO::default();
-        let found = GetIconInfo(file.hIcon, &mut icon);
-        let _ = DestroyIcon(file.hIcon);
+        let found = GetIconInfo(handle, &mut icon);
+        let _ = DestroyIcon(handle);
         found.ok()?;
         let mut bitmap = BITMAP::default();
         let size = size_of::<BITMAP>() as i32;
@@ -160,7 +185,7 @@ fn read(exe: &Path) -> Option<(&'static str, Vec<u8>)> {
     let mut png = png::Encoder::new(&mut out, width, height);
     png.set_color(png::ColorType::Rgba);
     png.write_header().ok()?.write_image_data(&pixels).ok()?;
-    Some(("png", out))
+    Some(out)
 }
 
 #[cfg(test)]
@@ -202,6 +227,11 @@ mod tests {
         assert!(icon("/opt/a/paint").is_none());
         write("pixmaps/paint.svg", "<svg/>");
         assert_eq!(icon("/opt/a/paint"), Some(("svg+xml", b"<svg/>".to_vec())));
+        write(
+            "icons/hicolor/128x128/apps/paint.png",
+            &"x".repeat((1 << 20) + 1),
+        );
+        assert_eq!(icon("/opt/a/paint").unwrap().0, "svg+xml");
         write("icons/hicolor/128x128/apps/paint.png", "png");
         assert_eq!(icon("/opt/a/paint"), Some(("png", b"png".to_vec())));
         assert!(icon("/opt/a/other").is_none());

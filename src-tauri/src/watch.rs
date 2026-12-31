@@ -2,14 +2,15 @@
 
 use crate::docker::{self, Container};
 use crate::logs::Logs;
-use crate::owner;
+use crate::owner::{self, Entry};
 use crate::rerun::{self, Started};
 use crate::scan::{scan, taken, Fail, Yes};
 use crate::state::{State, SWEEP};
 use crate::stop::{self, Step, Stopped};
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub use crate::state::Snapshot;
@@ -37,6 +38,14 @@ pub struct Watch {
     bell: Sender<bool>,
     /// Docker has something new.
     ask: Sender<()>,
+    /// What became of the look at the start.
+    first: OnceLock<Result<(), Fail>>,
+}
+
+/// Goes on after a panic: what broke is told by the row, and by the system on stderr. The locks do not stay closed either, see `locked`.
+fn caught<T>(work: impl FnOnce() -> T) -> Result<T, Fail> {
+    // without the text of the panic, as nobody knows what is in it
+    catch_unwind(AssertUnwindSafe(work)).map_err(|_| Fail::new("broken", ""))
 }
 
 fn locked<T>(of: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -66,6 +75,7 @@ impl Watch {
             send: Box::new(send),
             bell,
             ask,
+            first: OnceLock::new(),
         });
         let (ports, docker) = (watch.clone(), watch.clone());
         std::thread::spawn(move || ports.watch(rung));
@@ -81,8 +91,17 @@ impl Watch {
     fn tell<T>(&self, change: impl FnOnce(&mut State, Instant) -> T) -> T {
         let (mut state, now) = (self.state(), Instant::now());
         let done = change(&mut state, now);
-        state.snapshot(now).map(&self.send);
+        // what cannot be shown must not end what was changed
+        let _ = caught(|| state.snapshot(now).map(&self.send));
         done
+    }
+
+    /// Does what was pressed on these rows. When it breaks off, they can be pressed again.
+    fn work(&self, ids: &[&str], work: impl FnOnce() -> Result<(), Fail>) -> Result<(), Fail> {
+        caught(work).unwrap_or_else(|fail| {
+            self.tell(|s, now| ids.iter().for_each(|id| s.broke(id, fail.clone(), now)));
+            Err(fail)
+        })
     }
 
     /// Reads the ports. Comes back when the screens have this look or a later one.
@@ -115,16 +134,22 @@ impl Watch {
         };
         for id in ended {
             let watch = self.clone();
-            std::thread::spawn(move || watch.clean(&id));
+            std::thread::spawn(move || {
+                let _ = watch.work(&[&id], || {
+                    watch.clean(&id);
+                    Ok(())
+                });
+            });
         }
     }
 
     /// Reads the ports while a screen is open, and a moment longer after a stop. Else it sleeps.
     fn watch(self: Arc<Self>, bell: Receiver<bool>) {
-        let _ = self.look();
+        let first = caught(|| self.look()).unwrap_or_else(Err);
+        let _ = self.first.set(first);
         let _ = self.ask.send(());
         let (mut looked, mut logged) = (Instant::now(), Instant::now());
-        let mut awake = (self.open)();
+        let mut awake = caught(|| (self.open)()).unwrap_or(true);
         loop {
             let logs = locked(&self.logs).busy().then(|| logged + LOGS);
             let next = [awake.then(|| looked + TICK), logs].into_iter().flatten();
@@ -135,42 +160,52 @@ impl Watch {
             if rung == Err(RecvTimeoutError::Disconnected) {
                 return;
             }
-            let opened = rung == Ok(true);
-            if opened {
-                self.tell(|_, _| ()); // what is known, at once
-            }
+            // several at once are one
+            let opened = bell.try_iter().fold(rung == Ok(true), |all, one| all | one);
             awake |= rung.is_ok();
-            if opened || awake && Instant::now() >= looked + TICK {
-                // not asked right after it opened: some systems still say no
-                let open = opened || (self.open)();
+            let look = opened || awake && Instant::now() >= looked + TICK;
+            if look {
                 looked = Instant::now();
-                awake = self.state().due(open, looked);
-                if awake {
-                    let _ = self.look();
-                    if self.state().asks(looked) {
-                        let _ = self.ask.send(());
-                    }
-                }
+                // after a panic it tries again, a tick later
+                awake = caught(|| self.round(opened)).unwrap_or(true);
             }
             if logs.is_some_and(|at| Instant::now() >= at) {
                 logged = Instant::now();
-                if let Ok(scan) = scan() {
-                    locked(&self.logs).check(&scan);
-                }
+                let _ = caught(|| scan().map(|scan| locked(&self.logs).check(&scan)));
             }
         }
+    }
+
+    /// One look at the ports, when there is someone to see it. False = there is nobody.
+    fn round(self: &Arc<Self>, opened: bool) -> bool {
+        if opened {
+            self.tell(|_, _| ()); // what is known, at once
+        }
+        // not asked right after it opened: some systems still say no
+        let open = opened || (self.open)();
+        let now = Instant::now();
+        let due = self.state().due(open, now);
+        if due {
+            let _ = self.look();
+            if self.state().asks(now) {
+                let _ = self.ask.send(());
+            }
+        }
+        due
     }
 
     fn watch_docker(self: Arc<Self>, asked: Receiver<()>) {
         while asked.recv().is_ok() {
             while asked.try_recv().is_ok() {}
-            self.read_docker();
-            self.draw();
-            let any = self.state().has_containers();
-            if any {
-                let mem = docker::memory();
-                self.tell(|s, _| s.memory(mem));
-            }
+            let _ = caught(|| {
+                self.read_docker();
+                self.draw();
+                let any = self.state().has_containers();
+                if any {
+                    let mem = docker::memory();
+                    self.tell(|s, _| s.memory(mem));
+                }
+            });
         }
     }
 
@@ -185,14 +220,13 @@ impl Watch {
         let _ = self.bell.send(true);
     }
 
-    pub fn snapshot(self: &Arc<Self>) -> Result<Snapshot, Fail> {
+    pub fn snapshot(&self) -> Result<Snapshot, Fail> {
+        let first = self.first.wait();
         let known = self.state().snapshot(Instant::now());
-        if let Some(known) = known {
-            return Ok(known);
-        }
-        self.look()?;
-        let first = self.state().snapshot(Instant::now());
-        first.ok_or_else(|| Fail::new("scan", ""))
+        known.ok_or_else(|| {
+            let fail = first.clone().err();
+            fail.unwrap_or_else(|| Fail::new("scan", ""))
+        })
     }
 
     /// Stops these rows in one press. The error is the first of them.
@@ -210,9 +244,22 @@ impl Watch {
             }
             yes
         });
+        let pressed: Vec<&str> = rows.iter().map(|(e, _)| &*e.id).collect();
+        self.work(&pressed, || {
+            self.stop_rows(&rows, yes, &mut fails);
+            fails.into_iter().next().map_or(Ok(()), Err)
+        })
+    }
+
+    fn stop_rows(
+        self: &Arc<Self>,
+        rows: &[(Entry, Option<Container>)],
+        yes: Yes,
+        fails: &mut Vec<Fail>,
+    ) {
         let fails = Mutex::new(fails);
         if !rows.is_empty() {
-            stop::stop_many(&rows, yes, &|n, step| {
+            stop::stop_many(rows, yes, &|n, step| {
                 let id = &rows[n].0.id;
                 match step {
                     Step::Ready(stopped) => self.state().ready(id, stopped),
@@ -229,8 +276,6 @@ impl Watch {
             let _ = self.ask.send(());
         }
         let _ = self.look();
-        let first = locked(&fails).drain(..).next();
-        first.map_or(Ok(()), Err)
     }
 
     /// Sees for a moment who opens the stopped programs again. One thread for all of them.
@@ -245,29 +290,42 @@ impl Watch {
             let Some(all) = watch.state().watched(Instant::now()) else {
                 return;
             };
-            for back in all {
-                if let Some(id) = stop::back(&back.stopped.before) {
-                    let _ = watch.look();
-                    watch.tell(|s, now| s.came_back(&back.id, id, now));
+            let _ = caught(|| {
+                for back in all {
+                    if let Some(id) = stop::back(&back.stopped.before) {
+                        let _ = watch.look();
+                        watch.tell(|s, now| s.came_back(&back.id, id, now));
+                    }
                 }
-            }
+            });
         });
     }
 
     pub fn stop_keeper(self: &Arc<Self>, id: &str) -> Result<(), Fail> {
         let (before, now) = self.tell(|s, now| s.keeper(id, now))?;
-        let result = stop::stop_keeper(&before, now);
-        self.tell(|s, now| s.done(id, result.clone(), now));
-        let _ = self.look();
-        result
+        self.work(&[id], || {
+            let result = stop::stop_keeper(&before, now);
+            self.tell(|s, now| s.done(id, result.clone(), now));
+            let _ = self.look();
+            result
+        })
     }
 
     /// Opens a stopped row again.
     pub fn start(self: &Arc<Self>, id: &str) -> Result<(), Fail> {
         let (stopped, container) = self.tell(|s, now| s.open(id, now))?;
-        let started = match &container {
+        self.work(&[id], || self.start_row(id, &stopped, container.as_ref()))
+    }
+
+    fn start_row(
+        self: &Arc<Self>,
+        id: &str,
+        stopped: &Stopped,
+        container: Option<&Container>,
+    ) -> Result<(), Fail> {
+        let started = match container {
             Some(c) => self.start_container(c).map(|_| None),
-            None => self.run(id, &stopped).map(Some),
+            None => self.run(id, stopped).map(Some),
         };
         match started {
             Ok(started) => {
@@ -314,13 +372,15 @@ impl Watch {
     pub fn cancel(self: &Arc<Self>, id: &str, yes: Yes) -> Result<(), Fail> {
         let (yes, run) = self.tell(|s, now| (s.agreed(id, yes, now), s.closing(id, now)));
         let (mut set, recipe) = run?;
-        let result = rerun::close(&mut set, &recipe, yes);
-        self.tell(|s, now| match result.clone() {
-            Ok(()) => s.over(id, None, now),
-            Err(fail) => s.left(id, set, fail, false, now),
-        });
-        let _ = self.look();
-        result
+        self.work(&[id], || {
+            let result = rerun::close(&mut set, &recipe, yes);
+            self.tell(|s, now| match result.clone() {
+                Ok(()) => s.over(id, None, now),
+                Err(fail) => s.left(id, set, fail, false, now),
+            });
+            let _ = self.look();
+            result
+        })
     }
 
     /// Closes what is left of a start whose command ended.
@@ -371,5 +431,54 @@ impl Watch {
     /// Empties the logs. What still runs goes on writing.
     pub fn quit(&self) {
         locked(&self.logs).empty();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::owner::State as Is;
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+
+    /// Something that breaks once must not end the updates, nor leave a row that cannot be pressed.
+    #[test]
+    fn a_panic_ends_nothing_for_good() {
+        // the row of this test itself: nothing here sends a signal
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = port.local_addr().map(|at| (at.port(), port)).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let (asked, got) = (AtomicUsize::new(0), Arc::new(Mutex::new(vec![])));
+        let to = got.clone();
+        let open = move || {
+            assert_ne!(
+                asked.fetch_add(1, SeqCst),
+                1,
+                "this panic is part of the test"
+            );
+            true
+        };
+        let watch = Watch::new(dir.path().join("names.json"), dir.path(), open, move |s| {
+            locked(&to).push(s.at)
+        });
+        let row = || {
+            let rows = watch.snapshot().ok().unwrap().entries.into_iter();
+            let mut rows = rows.flat_map(|e| if e.many.is_empty() { vec![e] } else { e.many });
+            rows.find(|e| e.ports.contains(&port.0)).unwrap()
+        };
+        let id = row().id;
+        let press = || watch.tell(|s, now| s.press(&id, now)).is_ok();
+        assert!(press() && !press());
+        let broken = watch.work(&[&id], || {
+            let _state = watch.state();
+            panic!("this panic is part of the test")
+        });
+        assert_eq!(broken.unwrap_err().code, "broken");
+        assert!(row().state == Is::Running && row().fail.unwrap().code == "broken");
+        assert!(press());
+        // the second question about the screens broke, and the ports were still read after it
+        std::thread::sleep(TICK * 4);
+        let mut looks = locked(&got).clone();
+        looks.dedup();
+        assert!(looks.len() > 2, "{looks:?}");
     }
 }

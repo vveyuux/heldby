@@ -20,6 +20,10 @@ pub struct Logs {
 
 /// Writes all of the file, or leaves the one that is there.
 pub fn save(file: &Path, text: &str) -> std::io::Result<()> {
+    // the system told no folder, so it would land in the one that HeldBy runs in
+    if !file.has_root() {
+        return Err(std::io::ErrorKind::NotFound.into());
+    }
     std::fs::create_dir_all(file.parent().unwrap_or(file))?;
     let new = file.with_extension("new");
     std::fs::write(&new, text)?;
@@ -39,7 +43,7 @@ fn cap(file: &Path) {
 }
 
 impl Logs {
-    /// Deletes the logs from before that nobody writes in any more.
+    /// Deletes the logs from before that nobody writes in any more. dir = "" when there is no folder for them.
     pub fn new(dir: &Path) -> Logs {
         let _ = std::fs::create_dir_all(dir);
         let mut logs = Logs {
@@ -49,6 +53,8 @@ impl Logs {
         };
         let old = std::fs::read(logs.pids()).ok();
         let old = old.and_then(|text| serde_json::from_slice(&text).ok());
+        // Nobody can say who still writes: then all are emptied, and that file stays until there is a new start.
+        let broken = old.is_none() && logs.pids().exists();
         let old: BTreeMap<u16, Vec<Id>> = old.unwrap_or_default();
         for (port, ids) in old {
             let all = ids.into_iter().filter_map(|(pid, at)| {
@@ -70,13 +76,17 @@ impl Logs {
             }
         }
         for (port, file) in logs.files() {
-            if logs.sets.iter().any(|(own, _)| *own == port) {
+            if broken {
+                empty(&file);
+            } else if logs.sets.iter().any(|(own, _)| *own == port) {
                 cap(&file);
             } else {
                 let _ = std::fs::remove_file(file);
             }
         }
-        logs.save();
+        if !broken {
+            logs.save();
+        }
         logs
     }
 
@@ -84,7 +94,11 @@ impl Logs {
         self.dir.join("rerun.json")
     }
 
+    /// Empty when there is no folder for it, and then `rerun` writes none.
     pub fn file(&self, port: u16) -> PathBuf {
+        if !self.dir.has_root() {
+            return PathBuf::new();
+        }
         self.dir.join(format!("rerun-{port}.log"))
     }
 
@@ -212,8 +226,18 @@ mod tests {
             // too long, and still in use
             assert_eq!(size(3000), stays.then_some(0));
         }
+        // nobody can say who writes in it, not even the next time
         std::fs::write(dir.join("rerun.json"), "{").unwrap();
-        assert!(!Logs::new(dir).busy());
+        for _ in 0..2 {
+            write(3000, 100);
+            assert!(!Logs::new(dir).busy());
+            assert_eq!(size(3000), Some(0));
+        }
+        // without a folder there is no log
+        let mut logs = Logs::new(Path::new(""));
+        assert_eq!(logs.file(3000), Path::new(""));
+        logs.seen(3000, &set((pid, at)));
+        assert!(!Path::new("rerun.json").exists());
     }
 
     #[test]

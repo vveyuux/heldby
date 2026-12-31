@@ -83,6 +83,8 @@ pub struct State {
     /// The names that the user gave to projects, by `Entry.group`.
     names: Names,
     file: PathBuf,
+    /// There are names in the file, and nobody can read them.
+    broken: bool,
     /// The last one.
     look: Option<Look>,
     /// Counts what rows are made from.
@@ -112,9 +114,13 @@ fn pid(e: &Entry) -> Option<Id> {
     Some((pid.parse().ok()?, at.parse().ok()?))
 }
 
+fn runs((pid, at): Id, scan: &Scan) -> bool {
+    scan.procs.get(&pid).is_some_and(|p| p.started == at)
+}
+
 /// The same program, opened another time.
 fn same(a: &Entry, b: &Entry) -> bool {
-    a.id == b.id || (&a.name, &a.dir, &a.cmd) == (&b.name, &b.dir, &b.cmd)
+    (&a.name, &a.dir, &a.cmd) == (&b.name, &b.dir, &b.cmd)
 }
 
 impl Kept {
@@ -174,8 +180,9 @@ impl State {
     /// file = where the names of the projects are.
     pub fn new(file: PathBuf) -> State {
         let names = std::fs::read(&file).ok();
-        let names = names.and_then(|text| serde_json::from_slice(&text).ok());
+        let names: Option<Names> = names.and_then(|text| serde_json::from_slice(&text).ok());
         State {
+            broken: names.is_none() && file.exists(),
             names: names.unwrap_or_default(),
             file,
             look: None,
@@ -202,8 +209,13 @@ impl State {
             "" => names.remove(group),
             name => names.insert(group.into(), name.into()),
         };
+        let failed = |e| Fail::new("not_saved", e);
+        if self.broken {
+            std::fs::rename(&self.file, self.file.with_extension("old")).map_err(failed)?;
+            self.broken = false;
+        }
         let text = serde_json::to_string(&names).unwrap_or_default();
-        logs::save(&self.file, &text).map_err(|e| Fail::new("not_saved", e))?;
+        logs::save(&self.file, &text).map_err(failed)?;
         self.names = names;
         self.turn += 1;
         Ok(())
@@ -273,7 +285,8 @@ impl State {
         (self.shown, self.rows) = (Some(look), rows);
         let mut ended = vec![];
         let known: Vec<String> = self.kept.iter().map(|k| k.e.id.clone()).collect();
-        for mut k in std::mem::take(&mut self.kept) {
+        // not taken out of the list: a panic here would lose them
+        for mut k in self.kept.clone() {
             // an older look says nothing about it
             let new = began > k.since;
             if let Some(run) = &mut k.run {
@@ -285,13 +298,17 @@ impl State {
                 }
                 Is::Starting if new && k.answered => self.started(&mut k, &scan, &mut ended, now),
                 Is::Stopped if new => {
-                    let back = |e: &Entry| e.ports.contains(&k.port()) && same(e, &k.e);
+                    // it listens again itself, or someone opened it another time
+                    let back =
+                        |e: &Entry| e.id == k.e.id || e.ports.contains(&k.port()) && same(e, &k.e);
                     !self.rows.iter().any(back)
                 }
                 _ => true,
             };
             if stays {
                 self.keep(k);
+            } else {
+                self.kept.retain(|o| o.e.id != k.e.id);
             }
         }
         Some(ended)
@@ -357,8 +374,13 @@ impl State {
                     return false;
                 }
             }
-            // it was asked to close, and now it did
-            None if run.set.ask.is_some() => k.over(now),
+            // It was asked to close. What still runs of that keeps the row, with its reason and its button.
+            None if run.set.ask.is_some() => {
+                let mut asked = run.set.ask.iter().flatten();
+                if !asked.any(|id| runs(*id, scan)) {
+                    k.over(now);
+                }
+            }
             None => {
                 k.set(Is::Stopping, None, now);
                 ended.push(k.e.id.clone());
@@ -460,8 +482,7 @@ impl State {
             }
             told.extend(pairs.iter().map(|p| (p.runner, p.helper)));
             // that command would open a second one of what still runs
-            let runs = |(pid, at): Id| scan.procs.get(&pid).is_some_and(|p| p.started == at);
-            let (line, whole, dir) = if stopped.by.is_some_and(runs) {
+            let (line, whole, dir) = if stopped.by.is_some_and(|id| runs(id, scan)) {
                 Default::default()
             } else {
                 stopped.all.clone()
@@ -721,6 +742,21 @@ impl State {
         k.e.cancel = true;
         if let Some(run) = &mut k.run {
             (run.set, run.failed) = (set, failed);
+        }
+    }
+
+    /// What was done with a row broke off, nobody knows how far it came. It can be pressed again.
+    pub fn broke(&mut self, id: &str, fail: Fail, now: Instant) {
+        let Some(k) = self.find(id) else { return };
+        let ask = Yes::Force;
+        match (k.e.state, k.run.clone()) {
+            (Is::Stopping | Is::Starting, Some(run)) if !run.set.all.is_empty() => {
+                k.answered = true;
+                self.left(id, run.set, Fail { ask, ..fail }, false, now);
+            }
+            (Is::Starting, _) => self.over(id, Some(fail), now),
+            (Is::Stopping, _) => self.done(id, Err(fail), now),
+            (Is::Running | Is::Stopped, _) => {}
         }
     }
 
@@ -1057,6 +1093,28 @@ mod tests {
     }
 
     #[test]
+    fn names_that_nobody_can_read_are_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let (file, old) = (dir.path().join("names.json"), dir.path().join("names.old"));
+        std::fs::write(&file, "{\"a\":").unwrap();
+        let mut s = State::new(file.clone());
+        let mut rename = |name: &str| s.rename("/shop", Some(name.into()));
+        // there is no place for them
+        std::fs::create_dir_all(old.join("x")).unwrap();
+        assert_eq!(rename("x").unwrap_err().code, "not_saved");
+        std::fs::remove_dir_all(&old).unwrap();
+        for name in ["x", "y"] {
+            rename(name).unwrap();
+            assert_eq!(std::fs::read_to_string(&old).unwrap(), "{\"a\":");
+        }
+        assert_eq!(State::new(file).names["/shop"], "y");
+        // without a folder nothing lands in the one that HeldBy runs in
+        let fail = State::new("names.json".into()).rename("/shop", Some("x".into()));
+        assert_eq!(fail.unwrap_err().code, "not_saved");
+        assert!(!Path::new("names.json").exists());
+    }
+
+    #[test]
     fn a_start_that_took_another_port() {
         let mut w = World::new();
         let set = w.starting();
@@ -1155,6 +1213,47 @@ mod tests {
             assert!(row.fail.as_ref().is_none_or(|f| f.ask == Yes::No));
             assert!(w.s.open(&id(1), w.at(94.0)).is_ok());
         }
+    }
+
+    #[test]
+    fn a_helper_of_a_start_that_does_not_close() {
+        let css = |w: &World| {
+            let css = "node node_modules/.bin/tailwindcss --watch";
+            vec![(w.proc(6, 5, css), &[][..])]
+        };
+        for (fail, failed) in [("exited", true), ("slow", false)] {
+            let mut w = World::new();
+            let mut set = w.starting();
+            set.all.push((PID + 6, 100));
+            set.ask = Some(set.all.clone());
+            set.ended.store(true, SeqCst);
+            w.answered(3.0, set.clone(), None);
+            w.s.closing(&id(1), w.at(3.1)).ok().unwrap();
+            w.s.left(&id(1), set, ask(fail, Yes::Force), failed, w.at(4.0));
+            for n in 5..8 {
+                assert!(w.look(n as f64, css(&w)).is_empty());
+                assert_eq!(w.seen(n as f64)[0], (3000, Is::Starting, fail));
+                let row = &w.rows(n as f64)[0];
+                assert!(row.cancel && row.fail.as_ref().unwrap().ask == Yes::Force);
+            }
+            // the button goes away with its question, the row does not
+            w.look(70.0, css(&w));
+            assert_eq!(w.seen(70.0)[0].1, Is::Starting);
+            w.look(71.0, vec![]);
+            let left = if failed { fail } else { "" };
+            assert_eq!(w.seen(71.0)[0], (3000, Is::Stopped, left));
+        }
+    }
+
+    #[test]
+    fn a_program_that_went_on_after_its_stop() {
+        let mut w = World::new();
+        w.look(0.0, vec![(w.node(1), &[3000])]);
+        w.stop(1.0, 1, 3000, vec![]);
+        assert_eq!(w.seen(1.5), [(3000, Is::Stopped, ""), SYSTEM]);
+        w.look(2.0, vec![(w.node(1), &[5000])]);
+        assert_eq!(w.seen(2.0), [(5000, Is::Running, ""), SYSTEM]);
+        assert!(w.press(3.0, &id(1)).is_ok());
     }
 
     #[test]
