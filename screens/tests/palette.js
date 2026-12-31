@@ -71,7 +71,7 @@ if (screen === 'popover') {
   look('open')
   await z(200) // the dialog fades in
   await shot('open')
-  ok('every window is offered', ['Settings', 'Appearance', 'How it works', "What's new", 'Check for updates'].every((l) => labels().includes(said(l))), labels().slice(-6))
+  ok('every window is offered', ['Settings', 'Appearance', 'How it works', "What's new", 'Check for updates', 'Opening screen'].every((l) => labels().includes(said(l))), labels().slice(-6))
   click(options()[1], 2)
   ok('the second click of a double click does nothing', !!dialog() && !did())
   await shut()

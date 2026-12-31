@@ -52,6 +52,23 @@ await open()
 ok('and it does not come again', !guide() && localStorage.getItem('met') === 'yes')
 await shot('after')
 
+// The button in the header brings it back, and Escape goes on from there.
+{
+  const back = $(`header [aria-label="${said('Opening screen')}"]`)
+  await hand(back)
+  await z(1500)
+  ok('the button brings it back', !!guide() && $('main').inert && drawn() > 0.02 && document.activeElement === $('.go', guide()), document.activeElement.outerHTML.slice(0, 80))
+  await shot('again')
+  await type(53, '\u001b')
+  await z(900)
+  ok('Escape shows the ports again', !guide() && !$('main').inert && !!$('.map canvas') && lines().length === 8)
+  await hand(back)
+  await hand($('.go', guide()))
+  await hand(back)
+  await z(900)
+  ok('quick presses leave the ports there', !guide() && !$('main').inert)
+}
+
 // Closing a window that lies over another one: what is behind them gets neither darker nor bright at once.
 {
   const boxes = () => $$('dialog'),

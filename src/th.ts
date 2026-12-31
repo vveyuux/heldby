@@ -51,6 +51,7 @@ export const th = {
   'HeldBy lives in the tray.': 'HeldBy อยู่ใน tray',
   'Press {keys} in any app, type a port, then Enter.': 'กด {keys} จากแอปไหนก็ได้ พิมพ์เลข port แล้วกด Enter',
   'Open it there, type a port, then press Enter.': 'เปิดจากตรงนั้น พิมพ์เลข port แล้วกด Enter',
+  'Opening screen': 'หน้าแรก',
   'See your ports': 'ดู port ในเครื่อง',
   'Also on {ports}': 'ใช้ {ports} ด้วย',
   Apps: 'แอป',

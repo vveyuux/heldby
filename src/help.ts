@@ -13,7 +13,7 @@ export const help: Record<Language, Topic[]> = {
       name: 'Start here',
       text: [
         'Type the number of the port you need. HeldBy shows which program holds it, and Enter stops that one.',
-        'HeldBy lives in the menu bar of a Mac, and in the tray on Windows and Linux. A click on its icon opens the small screen, where you type. It also opens whenever you start HeldBy yourself, which is the way when your Linux has no tray. Only the first time, the big window opens instead. When HeldBy opens with the computer, or after an update, the small screen stays closed. The button at the top right of it opens the big window, which shows how much memory each program takes.',
+        'HeldBy lives in the menu bar of a Mac, and in the tray on Windows and Linux. A click on its icon opens the small screen, where you type. It also opens whenever you start HeldBy yourself, which is the way when your Linux has no tray. Only the first time, the big window opens instead, with the opening screen. The house at the top of that window brings that screen back. When HeldBy opens with the computer, or after an update, the small screen stays closed. The button at the top right of it opens the big window, which shows how much memory each program takes.',
         'A stopped program stays in the list, but pale. Its switch starts it again, as long as HeldBy runs.',
         '[Older than a day] in the big window lists the dev servers that you may have forgotten. One press stops them, except those with a warning that you have to read first.',
       ],
@@ -199,7 +199,7 @@ export const help: Record<Language, Topic[]> = {
       name: 'เริ่มตรงนี้',
       text: [
         'พิมพ์เลข port ที่อยากใช้ HeldBy จะบอกว่าโปรแกรมไหนใช้อยู่ กด Enter แล้วตัวนั้นก็หยุด',
-        'HeldBy อยู่บนแถบเมนูของ Mac ส่วน Windows กับ Linux อยู่ใน tray คลิกที่ icon แล้วจอเล็กจะเปิดขึ้นมาให้พิมพ์ เวลาคุณเปิด HeldBy เอง จอเล็กก็จะขึ้นมาด้วย ถ้า Linux ของคุณไม่มี tray ให้ใช้วิธีนี้ มีแค่ครั้งแรกสุดที่หน้าต่างใหญ่จะเปิดแทน ส่วนตอนที่มันเปิดพร้อมเครื่องหรือเพิ่งอัปเดต จอเล็กจะไม่ขึ้น ปุ่มมุมขวาบนของจอเล็กจะเปิดหน้าต่างใหญ่ ซึ่งเห็นด้วยว่าแต่ละตัวกิน RAM เท่าไร',
+        'HeldBy อยู่บนแถบเมนูของ Mac ส่วน Windows กับ Linux อยู่ใน tray คลิกที่ icon แล้วจอเล็กจะเปิดขึ้นมาให้พิมพ์ เวลาคุณเปิด HeldBy เอง จอเล็กก็จะขึ้นมาด้วย ถ้า Linux ของคุณไม่มี tray ให้ใช้วิธีนี้ มีแค่ครั้งแรกสุดที่หน้าต่างใหญ่จะเปิดแทนพร้อมหน้าแรก ปุ่มรูปบ้านด้านบนของหน้าต่างนั้นพากลับไปหน้าแรกได้ ส่วนตอนที่มันเปิดพร้อมเครื่องหรือเพิ่งอัปเดต จอเล็กจะไม่ขึ้น ปุ่มมุมขวาบนของจอเล็กจะเปิดหน้าต่างใหญ่ ซึ่งเห็นด้วยว่าแต่ละตัวกิน RAM เท่าไร',
         'ตัวที่หยุดแล้วยังอยู่ในรายการแบบจางๆ เปิดสวิตช์แล้วมันจะรันใหม่ ทำได้จนกว่าจะออกจาก HeldBy',
         '[เปิดค้างเกิน 1 วัน] ในหน้าต่างใหญ่ รวม dev server ที่คุณอาจลืมปิดไว้ กดทีเดียวหยุดได้หมด ยกเว้นตัวที่มีคำเตือนให้อ่านก่อน',
       ],

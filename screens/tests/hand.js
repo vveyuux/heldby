@@ -50,7 +50,7 @@ if (screen === 'board') {
   await z(300)
   ok('and the keyboard has a ring', at() === gear && ring(), is())
 
-  const glass = $('header .ic')
+  const glass = $(`header [aria-label="${said('Find')}"]`)
   await hand(glass)
   await z(300)
   ok('a click on the glass opens the list, with the keys in its field', box() && at() === $('input', box()), is())

@@ -14,6 +14,7 @@ const PANES = {
   help: ['How it works', 'help ช่วย'],
   changes: ["What's new", 'version changelog เวอร์ชัน'],
   update: ['Check for updates', 'version upgrade อัปเดต'],
+  home: ['Opening screen', 'home start first เปิด'],
   quit: ['Quit HeldBy', 'exit ออก'],
 } as const
 export type Pane = keyof typeof PANES

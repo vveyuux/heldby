@@ -193,6 +193,16 @@
     background: var(--shell);
   }
 
+  @media (prefers-reduced-motion: no-preference) {
+    section {
+      transition: background-color 0.25s;
+
+      @starting-style {
+        background-color: transparent;
+      }
+    }
+  }
+
   .leaving {
     background: none;
     pointer-events: none;

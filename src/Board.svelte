@@ -23,7 +23,7 @@
   import Rename from './Rename.svelte'
   import Row from './Row.svelte'
   import Settings from './Settings.svelte'
-  import { pour, thud } from './sound.ts'
+  import { fill, pour, thud } from './sound.ts'
   import { moved, press, shifted, steadily, type Spot } from './steady.ts'
   import Update from './Update.svelte'
   import { told, updates } from './update.svelte.ts'
@@ -59,9 +59,16 @@
   /** The window that lies over this one, besides Rename and the list of Cmd+K. */
   let pane = $state<Pane | null>(null)
   let asking = $state(false)
-  /** The opening screen, once on every computer. The ticks fall while all else comes in behind them. */
+  /** The opening screen: by itself once on every computer, and after that with its button. The ticks fall while all else comes in behind them. */
   let opening = $state<'' | 'on' | 'leaving'>(met() ? '' : 'on')
   const lives = $derived(desk.open && opening !== 'on')
+  function home() {
+    if (opening) return // the last ticks still fall
+    desk.said = over = aimed = null
+    clearTimeout(rest)
+    fill()
+    opening = 'on'
+  }
   function enter() {
     if (opening !== 'on') return
     meet()
@@ -79,6 +86,7 @@
     help: () => (pane = 'help'),
     changes: () => (pane = 'changes'),
     ...(updates.able && { update: () => (pane = 'update') }),
+    home: () => (then = home),
     quit: () => (then = () => ask(true)),
   })
 
@@ -341,6 +349,9 @@
       <h1>{t('Ports')}</h1>
       <span class="chip">{t('{n} in use', { n: flat(main).filter((e) => e.state !== 'Stopped').length })}</span>
       <span class="says" role="status">{says}</span>
+      <button class="ic" aria-label={t('Opening screen')} onclick={() => free() && home()}>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 7.5L8 2.8l5.5 4.7M4 6.4v6.8h8V6.4M6.6 13.2V9.4h2.8v3.8" /></svg>
+      </button>
       <button class="ic" aria-label={t('Find')} aria-keyshortcuts="Meta+K Control+K" onclick={(e) => e.detail < 2 && free() && (finding = true)}>
         <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.2" /><path d="M10.2 10.2L13.5 13.5" /></svg>
       </button>
