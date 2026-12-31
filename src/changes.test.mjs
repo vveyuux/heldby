@@ -68,6 +68,7 @@ test('the numbers in the text are those of the code', () => {
     ['docker', /10 seconds/, 'stop', /docker::stop\(c, Some\(ASKED\)\)/],
     ['back', /2 more seconds/, 'state', /const AFTER: Duration = Duration::from_secs\(2\)/],
     ['log', /5 MB/, 'logs', /const MOST: u64 = 5 \* 1024 \* 1024/],
+    ['net', /every hour/, 'update', /const HOUR: Duration = Duration::from_secs\(3600\)/],
     ['keys', /Ctrl\+Alt\+P/, 'settings', /shortcut: "Ctrl\+Alt\+P"/],
   ]) {
     assert.match(help.en.find((topic) => topic.id === id).text.join('\n'), says)

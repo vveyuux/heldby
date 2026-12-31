@@ -55,6 +55,8 @@ if (screen === 'popover') {
   const version = $('header .version')
   ok('a new version has a dot, also in words', $('i', version) && version.ariaLabel.includes(said("What's new")), version.outerHTML)
 
+  ok('and opens the big window, once', count('open_board') === 1, count('open_board'))
+
   // Ways in and out.
   ok('a button in the header', !!opener() && !opener().disabled)
   opener().focus()
@@ -66,7 +68,7 @@ if (screen === 'popover') {
   look('open')
   await z(200) // the dialog fades in
   await shot('open')
-  ok('only the windows that are there are offered', ['Settings', 'Appearance', 'How it works', "What's new"].every((l) => labels().includes(said(l))) && !labels().includes(said('Check for updates')), labels().slice(-6))
+  ok('every window is offered', ['Settings', 'Appearance', 'How it works', "What's new", 'Check for updates'].every((l) => labels().includes(said(l))), labels().slice(-6))
   click(options()[1], 2)
   ok('the second click of a double click does nothing', !!dialog() && !did())
   await shut()
@@ -318,6 +320,18 @@ if (screen === 'popover') {
     $('dialog').dispatchEvent(new Event('cancel', { cancelable: true }))
     await z(300)
   }
+  await ask(said('Check for updates'))
+  ok('Check for updates is found', picked() === said('Check for updates'), labels().slice(0, 3))
+  await enter()
+  await z(300)
+  ok("it opens What's new, and looks", !field() && $('dialog h2').innerText === said("What's new") && count('find_update') === 1 && $('dialog').innerText.includes(said('This is the newest version.')), $('dialog').innerText.slice(-80))
+  $('dialog').dispatchEvent(new Event('cancel', { cancelable: true }))
+  await z(300)
+  R.update({ able: false })
+  await cmdk()
+  ok('without a key it is not offered', !labels().includes(said('Check for updates')) && labels().includes(said("What's new")), labels().slice(-6))
+  await shut()
+  R.update({ able: true })
   await cmdk()
   R.emit('show', 'settings')
   await z(300)

@@ -17,6 +17,7 @@ export const changes: Version[] = [
       { en: 'A stopped program starts again with one switch, with the same command in the same folder.', th: 'ตัวที่หยุดไปแล้ว เปิดกลับมาได้ด้วยสวิตช์เดียว ใช้คำสั่งเดิม ใน folder เดิม' },
       { en: 'Docker containers are in the same list. Stopping one leaves Docker and the others on.', th: 'container ของ Docker อยู่ในรายการเดียวกัน หยุดตัวหนึ่งแล้ว Docker กับตัวอื่นยังทำงานต่อ' },
       { en: 'Dev servers that have been on for more than a day are listed on their own. One press stops them, except those with a warning to read first.', th: 'dev server ที่เปิดค้างเกิน 1 วันมีรายการแยกให้ กดทีเดียวหยุดได้หมด ยกเว้นตัวที่มีคำเตือนให้อ่านก่อน' },
+      { en: 'When there is a new version, HeldBy tells you and installs it once you press. It takes only files that are signed with its own key.', th: 'มีเวอร์ชันใหม่เมื่อไหร่ HeldBy จะบอก กดแล้วติดตั้งให้เลย และรับเฉพาะไฟล์ที่เซ็นด้วย key ของ HeldBy เอง' },
       { en: 'Light and dark, six colors, nine app icons, in English and Thai.', th: 'มีธีมสว่างกับมืด สี 6 แบบ icon ของแอป 9 แบบ ใช้ได้ทั้งภาษาไทยและอังกฤษ' },
     ],
   },

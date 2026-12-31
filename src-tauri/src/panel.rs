@@ -1,7 +1,7 @@
 use crate::scan::{self, Fail};
 use crate::settings::{Settings, Store};
 use crate::watch::{clock, Snapshot, View};
-use crate::{logs, WATCH};
+use crate::{logs, update, WATCH};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex, Once};
@@ -45,6 +45,8 @@ static THAI: AtomicBool = AtomicBool::new(false);
 /// What gives an entry of a menu another text, and its text in English and in Thai.
 static ENTRIES: Mutex<Vec<(Rename, [&str; 2])>> = Mutex::new(vec![]);
 type Rename = Arc<dyn Fn(&str) -> tauri::Result<()> + Send + Sync>;
+/// The entry of the tray for a new version. None when HeldBy cannot replace itself.
+static UPDATE: Mutex<Option<MenuItem<Wry>>> = Mutex::new(None);
 /// The icon that was chosen, as a PNG.
 static ICON: Mutex<Option<Vec<u8>>> = Mutex::new(None);
 
@@ -178,6 +180,22 @@ pub fn speak(thai: bool) {
     for (rename, texts) in all {
         let _ = rename(text(texts));
     }
+    name_update();
+}
+
+/// Its entry in the tray says when there is a new version.
+pub fn name_update() {
+    let item = UPDATE.lock().unwrap().clone();
+    if let Some(item) = item {
+        let _ = item.set_text(about_update(&update::now().ready));
+    }
+}
+
+fn about_update(ready: &str) -> String {
+    if ready.is_empty() {
+        return text(["Check for updates", "เช็คเวอร์ชันใหม่"]).into();
+    }
+    text(["HeldBy {version} is ready", "HeldBy {version} พร้อมแล้ว"]).replace("{version}", ready)
 }
 
 fn text(texts: [&'static str; 2]) -> &'static str {
@@ -312,14 +330,24 @@ fn wear_big(app: &AppHandle) {
 fn tray(app: &AppHandle) -> tauri::Result<()> {
     let open = entry(app, "open", ["Open", "เปิด"], None)?;
     let quit = entry(app, "quit", ["Quit", "ออก"], None)?;
+    let menu = Menu::with_items(app, &[&open, &quit])?;
+    if update::now().able {
+        let new = MenuItem::with_id(app, "update", about_update(""), true, None::<&str>)?;
+        menu.insert(&new, 1)?;
+        *UPDATE.lock().unwrap() = Some(new);
+    }
     TrayIconBuilder::with_id("heldby")
         // Grey, to be seen on a light and on a dark taskbar; macOS picks its own colour.
         .icon_templated(tauri::include_image!("icons/tray.png"))
         .tooltip("HeldBy")
-        .menu(&Menu::with_items(app, &[&open, &quit])?)
+        .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "open" => show(app, None),
+            "update" => {
+                let app = app.clone();
+                std::thread::spawn(move || open_board(&app, Some("update")));
+            }
             // also of the menu bar of a Mac
             "quit" => ask_quit(app),
             _ => {}
@@ -456,16 +484,30 @@ pub fn quit(app: &AppHandle) {
 /// Takes HeldBy off the screen, and waits for a stop that is not over. A second Quit waits with the first.
 pub fn leave(app: &AppHandle) {
     static WAIT: Once = Once::new();
+    vanish(app);
+    // Not around the tray: that waits for the main thread, which can be the second one here.
+    if let Some(watch) = WATCH.get() {
+        WAIT.call_once(|| watch.finish());
+    }
+}
+
+/// Nothing can be pressed any more.
+pub fn vanish(app: &AppHandle) {
     for label in ["popover", "board"] {
         let _ = window(app, label).and_then(|w| w.hide());
     }
     if let Some(tray) = app.tray_by_id("heldby") {
         let _ = tray.set_visible(false);
     }
-    // Not around the tray: that waits for the main thread, which can be the second one here.
-    if let Some(watch) = WATCH.get() {
-        WAIT.call_once(|| watch.finish());
+}
+
+/// After `vanish`, when HeldBy did not end after all.
+#[cfg(windows)]
+pub fn back(app: &AppHandle) {
+    if let Some(tray) = app.tray_by_id("heldby") {
+        let _ = tray.set_visible(true);
     }
+    open_board(app, None);
 }
 
 /// Linux makes a tray icon without an error even when the desktop has no place for it.

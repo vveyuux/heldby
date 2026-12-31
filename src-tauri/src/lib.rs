@@ -10,6 +10,7 @@ pub mod scan;
 pub mod settings;
 pub mod state;
 pub mod stop;
+mod update;
 pub mod watch;
 
 use icons::Credit;
@@ -18,6 +19,7 @@ use settings::{Settings, Store};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
+use update::Updates;
 use watch::{Snapshot, Watch};
 
 static WATCH: OnceLock<Arc<Watch>> = OnceLock::new();
@@ -199,6 +201,26 @@ async fn set_icon(
 }
 
 #[tauri::command(async)]
+fn updates() -> Updates {
+    update::now()
+}
+
+#[tauri::command]
+async fn find_update(app: AppHandle) -> Result<Option<String>, Fail> {
+    update::find(&app).await
+}
+
+#[tauri::command]
+async fn install_update(app: AppHandle, lost: usize) -> Result<(), Fail> {
+    update::install(&app, lost).await
+}
+
+#[tauri::command(async)]
+fn put_off_update(app: AppHandle) {
+    update::later(&app);
+}
+
+#[tauri::command(async)]
 fn open_board(app: AppHandle, show: Option<String>) {
     panel::open_board(&app, show.as_deref());
 }
@@ -239,6 +261,7 @@ pub fn run() {
     let mut app = builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
             Some(vec![panel::HIDDEN]),
@@ -260,6 +283,10 @@ pub fn run() {
             keys,
             speak,
             set_icon,
+            updates,
+            find_update,
+            install_update,
+            put_off_update,
             open_board,
             quit,
             hide,
@@ -273,9 +300,11 @@ pub fn run() {
             if let Ok(on) = app.autolaunch().is_enabled() {
                 store.now.autostart = on;
             }
+            update::init(app.handle());
             panel::init(app.handle(), &mut store)?;
             let _ = SETTINGS.set(Mutex::new(store));
             begin(app.handle().clone());
+            update::begin(app.handle().clone());
             Ok(())
         })
         .build(tauri::generate_context!())

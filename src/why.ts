@@ -120,6 +120,26 @@ export const why: Record<string, Record<Language, string>> = {
     en: "The update couldn't be installed. HeldBy still works as before, so try again later.\n{detail}",
     th: 'อัปเดตไม่สำเร็จ HeldBy ยังใช้ได้เหมือนเดิม ไว้ลองใหม่ทีหลังได้\n{detail}',
   },
+  update_net: {
+    en: "HeldBy couldn't reach GitHub. See if this computer is online, then try again.",
+    th: 'ต่อ GitHub ไม่ได้ ดูว่าเครื่องต่อเน็ตอยู่ไหม แล้วลองใหม่',
+  },
+  update_look: {
+    en: "HeldBy couldn't find out which version is the newest. Try again later.",
+    th: 'ยังเช็คไม่ได้ว่าเวอร์ชันล่าสุดคือตัวไหน ไว้ลองใหม่ทีหลังได้',
+  },
+  update_key: {
+    en: "The file isn't signed with HeldBy's key for this version, so it wasn't installed. HeldBy still works as before, so try again later.",
+    th: 'ไฟล์ที่โหลดมาไม่ได้เซ็นด้วย key ของ HeldBy สำหรับเวอร์ชันนี้ เลยไม่ได้ติดตั้ง HeldBy ยังใช้ได้เหมือนเดิม ไว้ลองใหม่ทีหลังได้',
+  },
+  update_place: {
+    en: "HeldBy can't replace itself in the folder it is in. Move it to another one, such as Applications, open it from there and try again.",
+    th: 'HeldBy เปลี่ยนตัวเองใน folder ที่อยู่ตอนนี้ไม่ได้ ย้ายไปที่อื่น เช่น Applications เปิดจากตรงนั้น แล้วลองใหม่',
+  },
+  update_moved: {
+    en: 'The update stopped halfway, and the app is now in {detail}. Put it back where it was before you quit HeldBy.',
+    th: 'อัปเดตหยุดไปกลางทาง ตอนนี้ตัวแอปอยู่ที่ {detail} ย้ายกลับไปไว้ที่เดิมก่อนออกจาก HeldBy',
+  },
 
   // Rows without a switch
   locked_docker: {

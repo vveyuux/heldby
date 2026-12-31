@@ -1,0 +1,137 @@
+name: Release
+
+# Push a tag like v0.2.0. It makes a draft release that is called "Not ready" until the files for every system are in it.
+# Once you publish it, open copies of HeldBy offer the update.
+# Keep copies of TAURI_SIGNING_PRIVATE_KEY and MAC_SIGNING_CERTIFICATE: new ones can't take their place.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  RELEASES: repos/${{ github.repository }}/releases
+
+jobs:
+  # One release for every system, so none of them starts another if this one is published too soon.
+  draft:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      id: ${{ steps.draft.outputs.id }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check that the tag is the version of the app
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./src-tauri/tauri.conf.json').version")"
+      # Nothing goes out half signed: no HeldBy could be updated then, or macOS would ask everybody for their folders again.
+      - name: Check that everything to sign with is there
+        env:
+          PRIVATE: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          CERTIFICATE: ${{ secrets.MAC_SIGNING_CERTIFICATE }}
+        run: |
+          PUBLIC=$(node -p "require('./src-tauri/tauri.conf.json').plugins.updater.pubkey")
+          [ -n "$PUBLIC" ] || { echo "::error::plugins.updater.pubkey in src-tauri/tauri.conf.json is empty. Put the public key there that belongs to TAURI_SIGNING_PRIVATE_KEY."; BAD=1; }
+          [ -n "$PRIVATE" ] || { echo "::error::The secret TAURI_SIGNING_PRIVATE_KEY is missing. Without it no HeldBy can install this version."; BAD=1; }
+          [ -n "$CERTIFICATE" ] || { echo "::error::The secret MAC_SIGNING_CERTIFICATE is missing. Without it macOS asks everybody for their folders again after the update."; BAD=1; }
+          [ -z "$BAD" ]
+      - id: draft
+        run: |
+          ID=$(gh api --paginate "$RELEASES" --jq ".[] | select(.tag_name == \"$GITHUB_REF_NAME\") | .id" | head -n 1)
+          [ -n "$ID" ] || ID=$(gh api "$RELEASES" -f tag_name="$GITHUB_REF_NAME" -F draft=true --jq .id)
+          gh api -X PATCH "$RELEASES/$ID" -f tag_name="$GITHUB_REF_NAME" -f name="Not ready, don't publish yet: HeldBy $GITHUB_REF_NAME" --jq .name
+          echo "id=$ID" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: draft
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            args: --target universal-apple-darwin
+          - os: windows-latest
+          - os: ubuntu-22.04
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xdg-utils
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm test
+      - run: pnpm build
+      - run: cargo test -- --include-ignored
+        working-directory: src-tauri
+        env:
+          # only this runner has a Docker for Linux containers
+          HELDBY_DOCKER: ${{ runner.os == 'Linux' && '1' || '' }}
+      # The same certificate every time, or macOS asks for the folders again after each update. Tauri only imports the ones from Apple.
+      - name: Take the certificate for macOS
+        if: runner.os == 'macOS'
+        env:
+          CERTIFICATE: ${{ secrets.MAC_SIGNING_CERTIFICATE }}
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/sign.keychain-db"
+          LOCK=$(uuidgen)
+          printf %s "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/sign.p12"
+          security create-keychain -p "$LOCK" "$KEYCHAIN"
+          security set-keychain-settings -t 7200 -u "$KEYCHAIN"
+          security unlock-keychain -p "$LOCK" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/sign.p12" -k "$KEYCHAIN" -P heldby -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/sign.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$LOCK" "$KEYCHAIN" > /dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          echo "APPLE_SIGNING_IDENTITY=HeldBy Signing" >> "$GITHUB_ENV"
+      - uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_BUNDLER_DMG_IGNORE_CI: true # or the icons in the Mac installer lie anywhere
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: '' # without this it waits for someone to type one
+        with:
+          releaseId: ${{ needs.draft.outputs.id }}
+          args: --config src-tauri/tauri.release.json ${{ matrix.args }}
+      - name: Check who signed the app for macOS
+        if: runner.os == 'macOS'
+        run: |
+          APP=src-tauri/target/universal-apple-darwin/release/bundle/macos/HeldBy.app
+          codesign --verify --deep --strict "$APP"
+          codesign -dvv "$APP" 2>&1 | grep -x 'Authority=HeldBy Signing'
+
+  ready:
+    needs: [draft, release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ID: ${{ needs.draft.outputs.id }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check that every system can update
+        run: |
+          LIST=$(gh api "$RELEASES/$ID/assets?per_page=100" --jq '.[] | select(.name == "latest.json") | .id')
+          gh api "$RELEASES/assets/$LIST" -H 'Accept: application/octet-stream' > latest.json
+          jq -e --arg version "${GITHUB_REF_NAME#v}" '.version == $version and ((["darwin-aarch64", "darwin-x86_64", "linux-x86_64", "windows-x86_64"] - (.platforms | keys)) == [])' latest.json
+          node .github/signed.mjs latest.json
+      - name: Give it its name and notes
+        run: |
+          node --experimental-strip-types .github/notes.mjs > notes.md
+          gh api -X PATCH "$RELEASES/$ID" -f tag_name="$GITHUB_REF_NAME" -f name="HeldBy $GITHUB_REF_NAME" -F body=@notes.md --jq .html_url

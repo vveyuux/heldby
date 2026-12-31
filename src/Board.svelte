@@ -3,7 +3,7 @@
   import type { Attachment } from 'svelte/attachments'
   import { prefersReducedMotion, Tween } from 'svelte/motion'
   import { version } from '../package.json'
-  import { onHidden, onShow, onShown, quit, rename, type Entry, type Snapshot } from './api.ts'
+  import { onHidden, onShow, onShown, openBoard, quit, rename, type Entry, type Snapshot } from './api.ts'
   import Appearance from './Appearance.svelte'
   import Changes from './Changes.svelte'
   import { colours } from './colours.svelte.ts'
@@ -15,7 +15,7 @@
   import Help from './Help.svelte'
   import { t } from './i18n.svelte.ts'
   import { isDark, look } from './look.svelte.ts'
-  import { versions } from './news.svelte.ts'
+  import { changed, versions } from './news.svelte.ts'
   import Older from './Older.svelte'
   import Palette from './Palette.svelte'
   import { flat, fresh, stoppable, tucked } from './pick.ts'
@@ -24,6 +24,8 @@
   import Settings from './Settings.svelte'
   import { pour, thud } from './sound.ts'
   import { moved, press, shifted, steadily, type Spot } from './steady.ts'
+  import Update from './Update.svelte'
+  import { told, updates } from './update.svelte.ts'
   import type { Pane } from './ways.ts'
 
   type Props = { now: Snapshot | null; copy: (id: string, text?: string) => ReturnType<ComponentProps<typeof Row>['oncopy']> }
@@ -47,12 +49,13 @@
   let asking = $state(false)
   let finding = $state(false)
   /** The windows that are there, and Cmd+K offers them. */
-  const panes: Partial<Record<Pane, () => void>> = {
+  const panes: Partial<Record<Pane, () => void>> = $derived({
     settings: () => (pane = 'settings'),
     appearance: () => (pane = 'appearance'),
     help: () => (pane = 'help'),
     changes: () => (pane = 'changes'),
-  }
+    ...(updates.able && { update: () => (pane = 'update') }),
+  })
 
   const all = $derived(desk.all)
   const hidden = $derived(all.filter(tucked))
@@ -98,6 +101,7 @@
     }),
     ...(hidden.length ? [{ group: OTHERS, name: t('Others'), own: null, mem: more ? sums(hidden) : 0, off: false, stop: [], stopping: 0, slides: '' }] : []),
   ])
+  const stopped = $derived(now?.restartable ?? 0)
   const total = Tween.of(() => projects.reduce((all, { mem }) => all + mem, 0), { duration: () => (prefersReducedMotion.current || !desk.open || !document.hasFocus() ? 0 : 600) })
 
   let box = $state<HTMLElement>()
@@ -230,7 +234,7 @@
 
   // What had the focus may be gone after a change. Then the part it was in has it.
   $effect.pre(() => {
-    void [all, more, opened, picked, asking]
+    void [all, more, opened, picked, asking, told()]
     const at = document.activeElement
     const home = at?.closest<HTMLElement>('[tabindex="-1"]')
     if (home) void tick().then(() => document.activeElement === document.body && !at!.isConnected && (home.isConnected ? home : box)?.focus({ preventScroll: true }))
@@ -276,8 +280,9 @@
       finding = false
       then = () => ask(true)
     })
+    if (changed()) await openBoard()
   }
-  void listen()
+  listen().catch(quiet)
 
   /** The Latin letter on a key, also when the keyboard writes Thai. */
   const letter = ({ key, code }: KeyboardEvent) => (/^[a-z]$/i.test(key) ? key : code.startsWith('Key') ? code[3] : '').toLowerCase()
@@ -319,6 +324,8 @@
         <button class="gh" onclick={() => ask(false)}>{t('Not yet')}</button>
         <button class="go" data-id="quit" {...press('quit', () => void quit().catch(quiet))}>{t('Quit HeldBy')}</button>
       </div>
+    {:else if told()}
+      <div class="card new" tabindex="-1"><Update {stopped} open={desk.open} later /></div>
     {/if}
 
     <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
@@ -442,13 +449,13 @@
   <Rename group={renaming.group} name={renaming.project} save={(name) => rename(renaming!.group, name)} onclose={() => (renaming = null)} ongone={gone} />
 {/if}
 {#if pane === 'settings'}
-  <Settings copy={(text) => copy('', text)} onclose={() => (pane = null)} ongone={gone} />
+  <Settings copy={(text) => copy('', text)} {stopped} onclose={() => (pane = null)} ongone={gone} />
 {:else if pane === 'appearance'}
   <Appearance onclose={() => (pane = null)} ongone={gone} />
 {:else if pane === 'help'}
   <Help onclose={() => (pane = null)} ongone={gone} />
-{:else if pane === 'changes'}
-  <Changes onclose={() => (pane = null)} ongone={gone} />
+{:else if pane === 'changes' || pane === 'update'}
+  <Changes {stopped} look={pane === 'update'} onclose={() => (pane = null)} ongone={gone} />
 {/if}
 
 <style>
@@ -470,6 +477,7 @@
 
   header,
   .ask,
+  .new,
   .low {
     flex: none;
   }
@@ -533,7 +541,8 @@
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    .ask {
+    .ask,
+    .new {
       transition: opacity 0.15s;
 
       @starting-style {

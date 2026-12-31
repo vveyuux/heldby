@@ -60,7 +60,7 @@ test('the rows of a project go from its full colour towards the card', () => {
 })
 
 const codes =
-  'scan gone_folder no_program no_start exited taken docker_failed changed locked denied still_there slow force removes machine shared containers service not_saved unsaved busy broken moved came_back shortcut_taken icon update ' +
+  'scan gone_folder no_program no_start exited taken docker_failed changed locked denied still_there slow force removes machine shared containers service not_saved unsaved busy broken moved came_back shortcut_taken icon update update_net update_look update_key update_place update_moved ' +
   'locked_docker locked_group locked_system locked_airplay locked_other_user locked_wsl locked_windows'
 
 test('no promise about the old keys, as those can be taken too', () => {

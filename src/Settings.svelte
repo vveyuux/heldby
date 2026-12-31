@@ -14,7 +14,7 @@
   import { click, tap } from './sound.ts'
   import Why from './Why.svelte'
 
-  let { copy, onclose, ongone }: { copy: (text: string) => Promise<{ copied: boolean }>; onclose: () => void; ongone: () => void } = $props()
+  let { copy, stopped, onclose, ongone }: { copy: (text: string) => Promise<{ copied: boolean }>; stopped: number; onclose: () => void; ongone: () => void } = $props()
 
   let looks = $state(false)
   let reads = $state<'help' | 'changes' | 'credits' | null>(null)
@@ -129,7 +129,7 @@
 
 {#if looks}<Appearance onclose={() => (looks = false)} />{/if}
 {#if reads === 'help'}<Help onclose={() => (reads = null)} />{/if}
-{#if reads === 'changes'}<Changes onclose={() => (reads = null)} />{/if}
+{#if reads === 'changes'}<Changes {stopped} onclose={() => (reads = null)} />{/if}
 {#if reads === 'credits'}<Credits onclose={() => (reads = null)} />{/if}
 
 <style>

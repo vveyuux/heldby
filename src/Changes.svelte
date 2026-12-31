@@ -1,11 +1,43 @@
 <script lang="ts">
+  import { onMount, tick } from 'svelte'
+  import { findUpdate, type Fail } from './api.ts'
   import { changes } from './changes.ts'
   import Dialog from './Dialog.svelte'
   import { language, t } from './i18n.svelte.ts'
   import { read } from './news.svelte.ts'
+  import Update from './Update.svelte'
+  import { updates } from './update.svelte.ts'
+  import Why from './Why.svelte'
 
-  let { onclose, ongone }: { onclose: () => void; ongone?: () => void } = $props()
+  type Props = {
+    /** How many stopped programs an update would lose. */
+    stopped: number
+    /** It looks for a new version at once. */
+    look?: boolean
+    onclose: () => void
+    ongone?: () => void
+  }
+  let { stopped, look = false, onclose, ongone }: Props = $props()
   read()
+
+  let looking = $state(false)
+  let found = $state<'nothing' | Fail | null>(null)
+  let card: HTMLElement
+  async function check() {
+    if (looking) return
+    looking = true
+    found = null
+    try {
+      if (!(await findUpdate())) found = 'nothing'
+    } catch (fail) {
+      found = fail as Fail
+    }
+    looking = false
+    // The button is gone when there is one, and Enter must not land on the one that installs.
+    await tick()
+    if (document.activeElement === document.body) card.focus()
+  }
+  onMount(() => void (look && updates.able && !updates.ready && check()))
 
   const kinds = [
     ['new', 'New'],
@@ -17,7 +49,7 @@
 
 <Dialog title={t("What's new")} wide={560} {onclose} {ongone}>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex (so the keyboard can scroll it) -->
-  <div class="card" tabindex="0" role="region" aria-label={t("What's new")} {@attach (el) => void el.toggleAttribute('autofocus', true)}>
+  <div class={{ card: true, list: true, short: updates.able }} bind:this={card} tabindex="0" role="region" aria-label={t("What's new")} {@attach (el) => void el.toggleAttribute('autofocus', true)}>
     {#each changes as change (change.version)}
       <section>
         <h3>{change.version} <time datetime={change.day}>{date(change.day)}</time></h3>
@@ -33,10 +65,24 @@
       </section>
     {/each}
   </div>
+  {#if updates.busy || updates.fail || updates.ready}
+    <div class="card low"><Update {stopped} open /></div>
+  {:else if updates.able}
+    <div class="card low check">
+      <div role="status">
+        {#if looking}{t('Checking')}{:else if found === 'nothing'}{t('This is the newest version.')}{:else if found}<Why fail={found} />{/if}
+      </div>
+      <button class="gh" aria-disabled={looking} onclick={check}>{t('Check for updates')}</button>
+    </div>
+  {/if}
 </Dialog>
 
 <style>
-  .card {
+  .low {
+    margin-top: 3px;
+  }
+
+  .list {
     max-height: min(500px, calc(100vh - 76px));
     padding: 18px 24px 24px;
     overflow-y: auto;
@@ -44,7 +90,33 @@
     -webkit-user-select: text;
   }
 
-  .card:focus-visible {
+  /* What is below it has its place, also for a reason in three lines. */
+  .short {
+    max-height: min(500px, calc(100vh - 150px));
+  }
+
+  .check {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    min-height: 48px;
+    padding: 8px 10px 8px 17px;
+  }
+
+  .check > div {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .check button {
+    flex: none;
+  }
+
+  [aria-disabled='true'] {
+    opacity: 0.5;
+  }
+
+  .list:focus-visible {
     outline-offset: -2px;
   }
 

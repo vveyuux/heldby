@@ -64,6 +64,15 @@ export const th = {
   'Nothing has been left on.': 'ไม่มีตัวไหนเปิดค้างไว้',
   'Frees {size}': 'หยุดแล้วได้คืน {size}',
 
+  // A new version
+  'HeldBy {version} is ready': 'HeldBy {version} พร้อมแล้ว',
+  'Installing {version}. HeldBy opens again by itself.': 'กำลังติดตั้ง {version} เสร็จแล้ว HeldBy จะเปิดใหม่เอง',
+  Update: 'อัปเดต',
+  'Update anyway': 'อัปเดตเลย',
+  Later: 'ไว้ก่อน',
+  Checking: 'กำลังเช็ค',
+  'This is the newest version.': 'ใช้เวอร์ชันล่าสุดอยู่แล้ว',
+
   // Before it quits
   "After this, HeldBy can't start the {n} you stopped again.": '{n} ตัวที่หยุดไว้จะเปิดกลับจากแอปไม่ได้',
   'Quit HeldBy?': 'ออกจาก HeldBy เลยไหม',

@@ -7,6 +7,7 @@
   import Popover from './Popover.svelte'
   import { mend } from './settings.svelte.ts'
   import { steadily } from './steady.ts'
+  import { follow } from './update.svelte.ts'
 
   // The checks in screens/ open every screen by its name.
   const screen = new URLSearchParams(location.search).get('screen') ?? getCurrentWindow().label
@@ -25,6 +26,7 @@
     })
   }
   void onPorts(take)
+  follow().catch(() => {})
   // Events come in order, only this answer can be older than one of them. When it fails there is nothing to show yet.
   snapshot().then((first) => now || take(first), () => {})
 

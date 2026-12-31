@@ -13,6 +13,8 @@
   import Row from './Row.svelte'
   import { fill, pour, thud } from './sound.ts'
   import { moved, ok, steadily } from './steady.ts'
+  import Update from './Update.svelte'
+  import { told } from './update.svelte.ts'
 
   type Props = { now: Snapshot | null; copy: (id: string, text?: string) => ReturnType<ComponentProps<typeof Row>['oncopy']> }
   let { now, copy }: Props = $props()
@@ -214,9 +216,9 @@
     run()
   }
   $effect.pre(() => {
-    void button
+    void [button, told()]
     const at = document.activeElement
-    if (foot?.contains(at)) void tick().then(() => at!.isConnected || input.focus())
+    if (foot?.contains(at) || at?.closest('.new')) void tick().then(() => at!.isConnected || input.focus())
   })
 
   /** How high the list gets: eight rows. */
@@ -247,6 +249,16 @@
     const watch = new ResizeObserver(() => measure())
     watch.observe(rows)
     return () => watch.disconnect()
+  }
+
+  /** What comes below the bar, or gets longer there. */
+  function below(el: HTMLElement) {
+    const watch = new ResizeObserver(() => measure())
+    watch.observe(el)
+    return () => {
+      watch.disconnect()
+      void tick().then(() => measure())
+    }
   }
 
   async function listen(el: HTMLInputElement) {
@@ -405,6 +417,9 @@
       {/if}
     {/key}
   </footer>
+  {#if told()}
+    <section class="card new" {@attach below}><Update stopped={now?.restartable ?? 0} open={desk.open} later /></section>
+  {/if}
 
   {#if desk.open}
     <canvas class="fx" width="0" height="0" aria-hidden="true" {@attach (el) => (flight = grains(el)).destroy}></canvas>
@@ -421,7 +436,8 @@
 
   header,
   .hero,
-  footer {
+  footer,
+  .new {
     flex: none;
   }
 

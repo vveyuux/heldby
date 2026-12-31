@@ -25,6 +25,7 @@ if (screen === 'board') {
 
   // The dot. This computer had no HeldBy before.
   ok('a first installation has no dot', !$('i', version()) && localStorage.getItem('version') === version().innerText.trim(), [version().outerHTML, localStorage.getItem('version')])
+  ok('nor does it open the big window', !count('open_board'))
   ok('the version can be pressed', !version().disabled && version().ariaLabel === said('Version {version}', { version: version().innerText.trim() }), version().outerHTML)
 
   await hand(version())
