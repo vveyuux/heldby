@@ -55,8 +55,8 @@ pub const PACK: &[&str] = &[
 /// All they know is the name of a script
 pub const SAYS: &[&str] = all![PACK, &["turbo", "nx", "npm-run-all", "npm-run-all2", "run-p"]];
 pub const MULTI: &[&str] = &[
-    "turbo", "nx", "concurrently", "npm-run-all", "npm-run-all2", "run-p", "foreman", "honcho",
-    "hivemind", "goreman", "forego", "process-compose", "task", "mise", "moon",
+    "turbo", "nx", "concurrently", "npm-run-all", "npm-run-all2", "run-p", "foreman", "run-foreman",
+    "honcho", "hivemind", "goreman", "forego", "process-compose", "task", "mise", "moon",
     "cargo-tauri",
 ];
 pub const RUNNERS: &[&str] = all![SERVERS, PACK, MULTI, &[
@@ -2608,7 +2608,7 @@ mod tests {
     fn every_example_of_the_model() {
         let file = include_str!("../tests/chain.json");
         let (examples, calls, wrong) = compare(file.as_bytes());
-        assert_eq!((examples, calls), (786, 1055));
+        assert_eq!((examples, calls), (788, 1057));
         assert!(
             wrong.is_empty(),
             "{} differ:\n{}",
