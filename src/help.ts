@@ -13,7 +13,7 @@ export const help: Record<Language, Topic[]> = {
       name: 'Start here',
       text: [
         'Type the number of the port you need. HeldBy shows which program holds it, and Enter stops that one.',
-        'HeldBy lives in the menu bar of a Mac, and in the tray on Windows and Linux. A click on its icon opens the small screen, where you type. It also opens whenever you start HeldBy yourself, which is the way when your Linux has no tray. Only when it opens with the computer, or after an update, the small screen stays closed. The button at the top right of it opens the big window, which shows how much memory each program takes.',
+        'HeldBy lives in the menu bar of a Mac, and in the tray on Windows and Linux. A click on its icon opens the small screen, where you type. It also opens whenever you start HeldBy yourself, which is the way when your Linux has no tray. When HeldBy opens with the computer, or after an update, the small screen stays closed. The button at the top right of it opens the big window, which shows how much memory each program takes.',
         'A stopped program stays in the list, but pale. Its switch starts it again, as long as HeldBy runs.',
         '[Older than a day] in the big window lists the dev servers that you may have forgotten. One press stops them, except those with a warning that you have to read first.',
       ],
