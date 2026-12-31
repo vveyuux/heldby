@@ -64,6 +64,8 @@ pub struct Before {
     pub ports: Vec<u16>,
     pub exe: Option<PathBuf>,
     pub above: Above,
+    /// See `chain::over()`.
+    pub over: Vec<Above>,
     /// Everyone who held one of `ports`, also other programs.
     pub holders: Vec<Id>,
     /// Everyone who was asked to stop, or forced. What these open again is not the work of `above`.
@@ -76,6 +78,15 @@ pub enum Step {
     Ready(Stopped),
     /// The last one of a row.
     Done(Result<(), Fail>),
+}
+
+impl Before {
+    /// Who can have opened it again: `above`, or what is over it when that has ended.
+    pub fn opener(&self, scan: &Scan) -> &Above {
+        let runs = |a: &&Above| a.parent.is_some_and(|id| find(id, scan).is_some());
+        let mut all = std::iter::once(&self.above).chain(&self.over);
+        all.find(runs).unwrap_or(&self.above)
+    }
 }
 
 impl Stopped {
@@ -240,6 +251,7 @@ impl<'a> Row<'a> {
             },
             holders: ids(&holders, scan),
             asked: vec![],
+            over: vec![],
         };
         if let Some(id) = e.id.strip_prefix("docker:") {
             // its group is not compared: whatever that is, only this container is stopped
@@ -312,6 +324,7 @@ impl<'a> Row<'a> {
                 before: Before {
                     exe: p.exe.clone(),
                     above: chain::above(top, scan, root),
+                    over: chain::over(top, scan, root),
                     asked: signals.clone(),
                     ..before
                 },
@@ -888,10 +901,11 @@ pub fn back(b: &Before) -> Option<(u32, u64)> {
 
 /// The same for a look that is there already: one is enough for all rows that were just stopped.
 pub fn came_back(b: &Before, scan: &Scan) -> Option<(u32, u64)> {
+    let opener = b.opener(scan).parent;
     let parent = |p: &Proc| {
         let mut above = above(p, scan);
         // nearly everything is below launchd or systemd
-        above.any(|a| b.above.parent == Some((a.pid, a.started)) && !system(a))
+        above.any(|a| opener == Some((a.pid, a.started)) && !system(a))
     };
     // the same program, opened by the system: directly, or by a script of its own such as mysqld_safe
     let service = |p: &Proc| {
@@ -915,12 +929,13 @@ pub fn came_back(b: &Before, scan: &Scan) -> Option<(u32, u64)> {
 
 /// Stops what opens the program again, and `now`, the one that `back()` gave. Nothing else gets a signal.
 pub fn stop_keeper(b: &Before, now: (u32, u64)) -> Result<(), Fail> {
-    let keeper = b.above.parent.filter(|_| b.above.stoppable);
+    let first = scan()?;
+    let opener = b.opener(&first);
+    let keeper = opener.parent.filter(|_| opener.stoppable);
     let keeper = keeper.ok_or_else(locked)?;
     if b.holders.iter().any(|id| [keeper, now].contains(id)) {
         return Err(locked());
     }
-    let first = scan()?;
     let both = [keeper, now].map(|id| find(id, &first));
     let [Some(parent), Some(p)] = both else {
         return Err(changed());
@@ -1406,6 +1421,7 @@ mod tests {
             },
             holders: vec![(UP + 3, 100)],
             asked: vec![],
+            over: vec![],
         };
         let back = |above: &str, new: &str, started: u64| {
             let system = Proc {
@@ -1451,6 +1467,36 @@ mod tests {
             };
             let scan = look(vec![(system.clone(), &[]), (new, &[3306])]);
             assert_eq!(came_back(&before, &scan).is_some(), found);
+        }
+    }
+
+    #[test]
+    fn a_shell_that_opens_it_again_itself_is_named() {
+        let at = Path::new("/heldby-none");
+        let run = || (proc(1, 0, "python run.py", at), &[][..]);
+        let old = look(vec![
+            run(),
+            (proc(2, 1, "sh -c x", at), &[]),
+            (proc(3, 2, "node server.js", at), &[3000]),
+        ]);
+        let before = Before {
+            ports: vec![3000],
+            exe: None,
+            above: chain::above(UP + 3, &old, Some(at)),
+            over: chain::over(UP + 3, &old, Some(at)),
+            holders: ids(&[UP + 3], &old),
+            asked: vec![],
+        };
+        // a loop in the shell, or a new shell of run.py: only then would its button stop it for good
+        for (shell, name, stoppable) in [(2, "sh", false), (4, "run", true)] {
+            let now = look(vec![
+                run(),
+                (proc(shell, 1, "sh -c x", at), &[]),
+                (proc(5, shell, "node server.js", at), &[3000]),
+            ]);
+            assert_eq!(came_back(&before, &now).map(|id| id.0), Some(UP + 5));
+            let opener = before.opener(&now);
+            assert_eq!((&*opener.name, opener.stoppable), (name, stoppable));
         }
     }
 

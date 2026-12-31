@@ -1,4 +1,5 @@
 //! Stops one server under a real runner and says what closed with it. docs/proof.md has the results.
+//! In the end it ends everything that runs in DIR: only for a throwaway folder.
 //! DIR=<project> RUN="turbo dev" WEB=4101 ALL="4101 4102" LOG=out.log cargo test --test tools -- --ignored --nocapture
 
 mod common;
@@ -110,6 +111,12 @@ fn a_real_runner() {
         .collect();
     let busy = all.iter().find(|port| !holder(**port).is_empty());
     assert_eq!(busy, None, "is taken");
+    let (path, run) = (var("LOG"), format!("exec {}", var("RUN")));
+    let here = |p: &&Proc| p.cwd.as_ref().is_some_and(|c| c.starts_with(&dir));
+    let first = scan().ok().unwrap();
+    let old: Vec<u32> = first.procs.values().filter(here).map(|p| p.pid).collect();
+    // all that runs there is ended in the end
+    assert!(old.is_empty(), "{old:?} already run in {dir:?}");
     let mut tools = Tools {
         dir: dir.clone(),
         seen: BTreeSet::new(),
@@ -118,11 +125,11 @@ fn a_real_runner() {
         std::fs::File::options()
             .create(true)
             .append(true)
-            .open(var("LOG"))
+            .open(&path)
             .unwrap()
     };
     let mut child = Command::new("sh")
-        .args(["-c", &format!("exec {}", var("RUN"))])
+        .args(["-c", &run])
         .current_dir(&dir)
         .stdin(Stdio::null())
         .stdout(log())
@@ -186,6 +193,8 @@ fn a_real_runner() {
     let again = back(&stopped.before);
     std::thread::sleep(Duration::from_secs(4).saturating_sub(done.elapsed()));
     let (now, runs) = tools.look();
+    let opener = stopped.before.opener(&now);
+    println!("above it: {:?} stoppable {}", opener.name, opener.stoppable);
     println!(
         "back after 2 s: {:?}",
         again.map(|id| if lives(&now, id.0, id.1) {

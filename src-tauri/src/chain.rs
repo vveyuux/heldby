@@ -1141,8 +1141,8 @@ fn watchdog(p: &Proc) -> bool {
 
 /// overmind keeps all it opens in a tmux of its own, and closes it when one of them ends.
 fn overmind(p: &Proc) -> bool {
-    let own = |c: &String| c.starts_with("overmind-");
-    names(p).iter().any(|n| n == "tmux") && told(p).cmd.iter().any(own)
+    let own = |c: &[String]| c[0] == "-L" && c[1].starts_with("overmind-");
+    names(p).iter().any(|n| n == "tmux") && told(p).cmd.windows(2).any(own)
 }
 
 /// Never climbed through, and never stopped when it is found below something else.
@@ -1741,16 +1741,9 @@ pub fn left(
     (found.into_iter().collect(), unique(also))
 }
 
-/// What opened the top of a chain, also when it cannot be stopped.
+/// The parent of the top of a chain, also when it cannot be stopped.
 pub fn above(top: u32, scan: &Scan, root: Option<&Path>) -> Above {
-    let mut a = up(scan, top);
-    // the sh -c of concurrently ends with the server
-    while let Some(shell) = a.filter(|a| runs(a) == Some("") && !many(scan, a.pid)) {
-        let Some(next) = up(scan, shell.pid).filter(|a| !barrier(a, root)) else {
-            break;
-        };
-        a = Some(next);
-    }
+    let a = up(scan, top);
     Above {
         parent: a.map(|a| (a.pid, a.started)),
         name: a.map_or(String::new(), |a| names(a)[0].clone()),
@@ -1764,6 +1757,16 @@ pub fn above(top: u32, scan: &Scan, root: Option<&Path>) -> Above {
     }
 }
 
+/// For when the sh -c above top ended with the server, as that of concurrently does: who had opened it, the nearest first.
+pub fn over(top: u32, scan: &Scan, root: Option<&Path>) -> Vec<Above> {
+    let (mut found, mut a) = (vec![], up(scan, top));
+    while let Some(shell) = a.filter(|a| runs(a) == Some("") && !many(scan, a.pid)) {
+        a = up(scan, shell.pid).filter(|a| !barrier(a, root));
+        found.extend(a.map(|_| above(shell.pid, scan, root)));
+    }
+    found
+}
+
 /// The names that make it a runner.
 fn runs_as<'a>(a: &'a Proc, root: Option<&Path>) -> Vec<&'a str> {
     let names = names(a).iter().map(String::as_str);
@@ -1772,25 +1775,32 @@ fn runs_as<'a>(a: &'a Proc, root: Option<&Path>) -> Vec<&'a str> {
         .collect()
 }
 
+/// The words before the name of the script. A flag after it belongs to the script.
+fn first<'a>(words: &'a [String], run: &[&str]) -> &'a [String] {
+    let mut seen = false;
+    // a script can be called run too
+    let own = |x: &String| {
+        x.starts_with('-') || run.contains(&&**x) && !std::mem::replace(&mut seen, true)
+    };
+    let name = words.iter().map(own).position(|own| !own);
+    &words[..name.unwrap_or(words.len())]
+}
+
 /// Does a close the rest when one of them ends? A shell with & ends with its last command and leaves the rest running (seen on a Mac), a trap closes it.
 pub fn closes(a: &Proc, scan: &Scan, root: Option<&Path>) -> bool {
     let as_ = runs_as(a, root);
-    let cmd = &told(a).cmd;
-    let words: Vec<&str> = if a.whole {
-        cmd.iter().map(String::as_str).collect()
-    } else {
-        cmd.iter().take(1).flat_map(|c| c.split(space)).collect()
-    };
     if runs(a) == Some("") {
         let letter = |c: char| c.is_alphanumeric() || c == '_';
-        return cmd
-            .iter()
-            .any(|x| x.split(|c| !letter(c)).any(|word| word == "trap"));
+        let mut cmd = told(a).cmd.iter();
+        return cmd.any(|x| x.split(|c| !letter(c)).any(|word| word == "trap"));
     }
+    let words = &program(a).words;
+    // what follows is for the script
+    let own = words.split(|x| x == "--").next().unwrap_or_default();
     if as_.contains(&"turbo") {
-        return !words
-            .iter()
-            .any(|x| x.split('=').next() == Some("--continue") && *x != "--continue=never");
+        let flags = own.iter();
+        let mut flags = flags.filter(|x| x.split('=').next() == Some("--continue"));
+        return flags.clone().next().is_none() || flags.any(|x| x == "--continue=never");
     }
     if as_.contains(&"concurrently") {
         return words.iter().any(|x| {
@@ -1805,23 +1815,23 @@ pub fn closes(a: &Proc, scan: &Scan, root: Option<&Path>) -> bool {
     }
     if hits(&as_, &[&["npm-run-all", "npm-run-all2", "run-p"]]) {
         let flag = |letter: char, long: &str| {
-            let mut own = words.iter().take_while(|x| **x != "--");
-            own.any(|x| {
+            own.iter().any(|x| {
                 let short = x.strip_prefix('-').unwrap_or_default();
                 let mut letters = short.chars().take_while(char::is_ascii_lowercase);
-                *x == long || letters.any(|c| c == letter)
+                x == long || letters.any(|c| c == letter)
             })
         };
         return !flag('c', "--continue-on-error") || flag('r', "--race");
     }
     if as_.contains(&"mise") {
-        // after the name it belongs to the task
-        let flags = words.iter().skip(1).filter(|x| !["run", "r"].contains(x));
-        let mut flags = flags.take_while(|x| x.starts_with('-'));
-        return !flags.any(|x| ["-c", "--continue-on-error"].contains(x));
+        let flags = first(own, &["run", "r"]);
+        return !hits(flags, &[&["-c", "--continue-on-error"]]);
     }
-    if as_.contains(&"pnpm") && words.contains(&"--no-bail") {
-        return false;
+    if as_.contains(&"pnpm") {
+        let flags = first(own, &["run"]);
+        if hits(flags, &[&["--no-bail"]]) && !hits(flags, &[&["--bail"]]) {
+            return false;
+        }
     }
     passes(a)
         || !as_.is_empty()
@@ -1835,7 +1845,7 @@ fn apart(a: &Proc, branch: u32, scan: &Scan) -> bool {
     let named = |p: &Proc, name: &str| names(p).iter().any(|n| n == name);
     let task = scan.procs.get(&branch);
     named(a, "nx")
-        && program(a).words.iter().any(|w| w == "run-many")
+        && words(a).first() == Some(&"run-many")
         && task.is_some_and(|p| named(p, "run-executor"))
 }
 
@@ -2441,6 +2451,10 @@ mod tests {
                 let above = above(n(1), s0, r2);
                 json!(above.parent.map(|_| (above.name, above.stoppable)))
             }
+            "over" => {
+                let all = over(n(1), s0, r2).into_iter();
+                json!(all.map(|a| (a.name, a.stoppable)).collect::<Vec<_>>())
+            }
             "beside" => {
                 let (by, pairs) = beside(n(1), s0, r2);
                 for p in &pairs {
@@ -2594,7 +2608,7 @@ mod tests {
     fn every_example_of_the_model() {
         let file = include_str!("../tests/chain.json");
         let (examples, calls, wrong) = compare(file.as_bytes());
-        assert_eq!((examples, calls), (755, 1022));
+        assert_eq!((examples, calls), (786, 1055));
         assert!(
             wrong.is_empty(),
             "{} differ:\n{}",

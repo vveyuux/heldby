@@ -177,7 +177,8 @@ async fn keys(app: AppHandle) -> Result<Keys, Fail> {
     .await
 }
 
-#[tauri::command(async)]
+/// Not async: the calls run on the main thread one after the other, so the last choice wins.
+#[tauri::command]
 fn speak(language: String) {
     panel::speak(language == "th");
 }

@@ -1,6 +1,6 @@
 //! What the screens show: the last look at the ports, with what became of each row that was pressed. It starts nothing and waits for nothing, that is `watch`.
 
-use crate::chain;
+use crate::chain::{self, Above};
 use crate::docker::{Container, Docker};
 use crate::logs;
 use crate::owner::{self, Again, Entry, Kind, Rest, State as Is};
@@ -609,8 +609,8 @@ impl State {
         self.guarded.then(|| self.back.clone())
     }
 
-    /// Someone opened `now_id` in place of the stopped row `id`. False = it was the user, or it is gone already.
-    pub fn came_back(&mut self, id: &str, now_id: Id, now: Instant) -> bool {
+    /// `above` opened `now_id` in place of the stopped row `id`. False = it was the user, or it is gone already.
+    pub fn came_back(&mut self, id: &str, now_id: Id, above: &Above, now: Instant) -> bool {
         let e = self.rows.iter().find(|e| pid(e) == Some(now_id)).cloned();
         let at = self.back.iter().position(|back| back.id == id);
         let (Some(e), Some(at)) = (e, at) else {
@@ -621,12 +621,11 @@ impl State {
         }
         let stopped = self.back.remove(at).stopped;
         self.kept.retain(|k| k.e.id != id);
-        let before = stopped.before.clone();
         let mut k = Kept::new(e, now);
-        k.e.fail = Some(Fail::new("came_back", &before.above.name));
-        if before.above.stoppable {
-            k.e.keeper = Some(before.above.name.clone());
-            k.keeper = Some((before, now_id));
+        k.e.fail = Some(Fail::new("came_back", &above.name));
+        if above.stoppable {
+            k.e.keeper = Some(above.name.clone());
+            k.keeper = Some((stopped.before.clone(), now_id));
         }
         // so that its switch works after its keeper is stopped
         k.stopped = Some(stopped);
@@ -815,7 +814,7 @@ mod tests {
     use crate::rerun::Up;
     use crate::scan::Proc;
     use crate::stop::Way;
-    use chain::{Above, Pair};
+    use chain::Pair;
     use std::collections::HashSet;
     use std::path::Path;
     use std::sync::atomic::Ordering::SeqCst;
@@ -965,6 +964,7 @@ mod tests {
                     },
                     holders: vec![(pid + PID, 100)],
                     asked: vec![],
+                    over: vec![],
                 },
                 root: Some(self.root()),
                 pids: vec![(pid + PID, 100)],
@@ -1341,11 +1341,12 @@ mod tests {
             w.look(0.0, vec![(w.node(1), &[3000])]);
             let mut stopped = w.stopped(1, 3000);
             stopped.before.above.stoppable = stoppable;
+            let above = stopped.before.above.clone();
             w.ready(1.0, 1, stopped);
             w.done(1.0, &id(1), Ok(()));
             assert_eq!(w.s.watched(w.at(2.9)).unwrap().len(), 1);
             w.look(2.0, vec![(w.node(2), &[3000])]);
-            assert!(w.s.came_back(&id(1), (PID + 2, 100), w.at(2.0)));
+            assert!(w.s.came_back(&id(1), (PID + 2, 100), &above, w.at(2.0)));
             for n in 2..6 {
                 assert_eq!(w.seen(n as f64), [(3000, Is::Running, "came_back"), SYSTEM]);
                 let e = w.row(n as f64, 2);
@@ -1374,7 +1375,8 @@ mod tests {
         w.starting();
         assert!(w.s.watched(w.at(2.1)).is_none());
         w.look(2.2, vec![(w.node(2), &[3000])]);
-        assert!(!w.s.came_back(&id(1), (PID + 2, 100), w.at(2.2)));
+        let above = w.stopped(1, 3000).before.above;
+        assert!(!w.s.came_back(&id(1), (PID + 2, 100), &above, w.at(2.2)));
         assert_eq!(w.row(2.2, 2).fail, None);
     }
 

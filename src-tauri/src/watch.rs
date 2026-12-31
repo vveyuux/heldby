@@ -304,7 +304,8 @@ impl Watch {
                 for back in all {
                     if let Some(id) = stop::came_back(&back.stopped.before, &scan) {
                         let _ = watch.look();
-                        watch.tell(|s, now| s.came_back(&back.id, id, now));
+                        let above = back.stopped.before.opener(&scan);
+                        watch.tell(|s, now| s.came_back(&back.id, id, above, now));
                     }
                 }
             });
