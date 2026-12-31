@@ -687,8 +687,10 @@ fn a_deaf_watcher_goes_with_its_last_server() {
     let args = ["node_modules/.bin/nodemon", "deaf", &server(port)];
     node(&shop, &args, &[port]);
     let from = Instant::now();
-    done(stop(&row(&shop, port), None, Yes::No));
+    let before = done(stop(&row(&shop, port), None, Yes::No)).before;
     until("it does not come back", || answers("127.0.0.1", port));
+    // that is the work of the watcher, not of what opened the watcher
+    assert_eq!(back(&before), None);
     while !shop.runs().is_empty() {
         assert!(from.elapsed() < Duration::from_secs(5), "{:?}", shop.runs());
         std::thread::sleep(Duration::from_millis(50));
@@ -787,6 +789,29 @@ fn warns_before_containers_go_too() {
     let e = told(&row(&shop, api), second.clone());
     done(stop(&e, None, Yes::Warned));
     assert!(free(api));
+}
+
+/// A smaller press can have fewer warnings: turbo opens api and an unknown program with a port, which opens web.
+#[test]
+fn a_row_that_stays_says_why() {
+    let turbo = format!("{OPENS}{CLOSES}");
+    let agent = "const port = +process.argv[2];
+require('http').createServer((_, answer) => answer.end('ok')).listen(port, '127.0.0.1');
+require('child_process').spawn('node', ['server.mjs', process.argv[3]], { stdio: 'ignore' });";
+    let shop = shop(&[(TURBO, &turbo)]);
+    let outside = Project::new(&[("agent.js", agent)]);
+    let (web, api, own) = (free_port(), free_port(), free_port());
+    let agent = outside.dir.join("agent.js");
+    let agent = format!("{} {own} {web}", agent.display());
+    node(&shop, &[TURBO, &agent, &server(api)], &[web, api, own]);
+    let said = press(&[row(&shop, web), row(&shop, own)], Yes::No).done;
+    for (result, _) in said {
+        let fail = result.unwrap_err();
+        assert_eq!((fail.code, &*fail.ports), ("shared", &[api][..]));
+    }
+    assert!([web, api, own]
+        .iter()
+        .all(|port| answers("127.0.0.1", *port)));
 }
 
 #[test]

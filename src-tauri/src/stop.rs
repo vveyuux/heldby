@@ -13,7 +13,7 @@ use std::cell::Cell;
 use std::cell::OnceCell;
 use std::collections::{BTreeSet, HashSet};
 use std::path::PathBuf;
-use std::sync::mpsc;
+use std::sync::{mpsc, Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 /// A pid and when it started: the pid alone can belong to someone else by now.
@@ -66,8 +66,11 @@ pub struct Before {
     pub above: Above,
     /// Everyone who held one of `ports`, also other programs.
     pub holders: Vec<Id>,
+    /// Everyone who was asked to stop, or forced. What these open again is not the work of `above`.
+    pub asked: Vec<Id>,
 }
 
+#[allow(clippy::large_enum_variant)] // two of them for each row, and only for a moment
 pub enum Step {
     /// It is still what the screen showed. Comes before any warning and any signal.
     Ready(Stopped),
@@ -147,30 +150,43 @@ pub fn stop_many(
     let mut stay = vec![];
     let press = loop {
         let press: Vec<u32> = rows.iter().flat_map(|(_, row)| row.pids()).collect();
-        let (go, asks): (Vec<_>, Vec<_>) = rows.into_iter().partition(|(_, row)| {
-            let mut all = row.warn(&press, &scan).into_iter();
-            all.all(|new| row.accepted(&new, yes))
-        });
+        for (_, row) in &mut rows {
+            row.warnings = row.warn(&press, &scan);
+        }
+        let (go, asks): (Vec<_>, Vec<_>) = rows
+            .into_iter()
+            .partition(|(_, row)| row.accepts(&row.warnings, yes));
         rows = go;
         if asks.is_empty() {
             break press;
         }
         stay.extend(asks);
     };
-    for (n, row) in &stay {
+    for (n, row) in stay {
         let press: Vec<u32> = press.iter().copied().chain(row.pids()).collect();
-        let mut all = row.warn(&press, &scan).into_iter();
-        let first = all.next().unwrap_or_else(changed);
+        let last = row.warn(&press, &scan);
+        // a smaller press can have fewer of them, but there was a reason to stay
+        let all = if row.accepts(&last, yes) {
+            row.warnings
+        } else {
+            last
+        };
+        let mut all = all.into_iter();
+        let first = all.next().expect("a new warning");
         let more = all.collect();
-        no(*n, Fail { more, ..first });
+        no(n, Fail { more, ..first });
     }
-    for (_, row) in &mut rows {
-        row.warnings = row.warn(&press, &scan);
-    }
+    let press = Press {
+        from: Instant::now(),
+        before: scan.procs.values().map(|p| (p.pid, p.started)).collect(),
+        last,
+        later: OnceLock::new(),
+    };
+    let press = Arc::new(press);
     std::thread::scope(|s| {
         for (n, row) in &rows {
-            let (scan, last) = (&scan, &last);
-            s.spawn(move || tell(*n, Step::Done(row.end(yes, scan, last))));
+            let (scan, press) = (&scan, &press);
+            s.spawn(move || tell(*n, Step::Done(row.end(yes, scan, press))));
         }
     });
 }
@@ -223,6 +239,7 @@ impl<'a> Row<'a> {
                 stoppable: false,
             },
             holders: ids(&holders, scan),
+            asked: vec![],
         };
         if let Some(id) = e.id.strip_prefix("docker:") {
             // its group is not compared: whatever that is, only this container is stopped
@@ -295,6 +312,7 @@ impl<'a> Row<'a> {
                 before: Before {
                     exe: p.exe.clone(),
                     above: chain::above(top, scan, root),
+                    asked: signals.clone(),
                     ..before
                 },
                 pids: ids(&raw.pids, scan),
@@ -375,6 +393,10 @@ impl<'a> Row<'a> {
         all
     }
 
+    fn accepts(&self, all: &[Fail], yes: Yes) -> bool {
+        all.iter().all(|new| self.accepted(new, yes))
+    }
+
     /// Did the user say yes to this warning, with all that it names?
     fn accepted(&self, new: &Fail, yes: Yes) -> bool {
         let mut seen = self
@@ -403,8 +425,7 @@ impl<'a> Row<'a> {
         }
     }
 
-    /// last = a second look at the processes, right before the first signal
-    fn end(&self, yes: Yes, scan: &Scan, last: &Scan) -> Result<(), Fail> {
+    fn end(&self, yes: Yes, scan: &Scan, press: &Arc<Press>) -> Result<(), Fail> {
         let root = self.stopped.root.as_deref();
         if let Some(top) = self.top {
             let pids: Vec<u32> = self.pids().collect();
@@ -412,7 +433,7 @@ impl<'a> Row<'a> {
         }
         match self.what {
             What::Container(c) => self.end_container(c, yes)?,
-            What::Program(raw) => self.end_program(raw, yes, scan, last)?,
+            What::Program(raw) => self.end_program(raw, yes, scan, press)?,
         }
         settle(&self.e.ports);
         Ok(())
@@ -433,8 +454,14 @@ impl<'a> Row<'a> {
         }
     }
 
-    fn end_program(&self, raw: &Raw, yes: Yes, scan: &Scan, last: &Scan) -> Result<(), Fail> {
-        let (from, dev, root) = (Instant::now(), self.dev(), self.stopped.root.as_deref());
+    fn end_program(
+        &self,
+        raw: &Raw,
+        yes: Yes,
+        scan: &Scan,
+        press: &Arc<Press>,
+    ) -> Result<(), Fail> {
+        let (dev, root) = (self.dev(), self.stopped.root.as_deref());
         let procs = |ids: &[Id]| -> Vec<&Proc> {
             let procs = ids.iter().filter_map(|id| find(*id, scan));
             procs.filter(|p| !chain::foreign(p)).collect()
@@ -445,6 +472,12 @@ impl<'a> Row<'a> {
             (false, Yes::Force) => signals.clone(),
             (false, _) => vec![],
         };
+        let ports = &self.e.ports;
+        let held = |(pid, _): &&Id| {
+            let on = scan.ports.get(pid);
+            on.is_some_and(|on| on.iter().any(|port| ports.contains(port)))
+        };
+        let servers = force.iter().filter(held).copied().collect();
         if yes == Yes::Force {
             // a child with the same port does not always go down with its parent
             let rest = self.stopped.pids.iter().filter(|id| !force.contains(id));
@@ -453,20 +486,19 @@ impl<'a> Row<'a> {
         // all of the row that could still be listening
         let mut row = chain::family(signals[0].0, &raw.pids, scan, root);
         row.extend(signals.iter().chain(&self.stopped.pids));
-        let ports = &self.e.ports;
         // The runner of another row of this press closed it already. The helpers of a dev server can still be there.
         if !dev && holding(&row, ports).is_empty() {
             return Ok(());
         }
         let mut force = Force {
             all: procs(&force).into_iter().cloned().collect(),
-            before: scan.procs.values().map(|p| (p.pid, p.started)).collect(),
-            ports: ports.clone(),
+            servers,
             root: self.stopped.root.clone(),
+            press: press.clone(),
         };
         if dev {
             // a worker that was opened since: when its parent is gone nobody can tell whose it is
-            force.grow(last);
+            force.grow(&press.last);
             row.extend(force.ids());
         }
         // Windows has no way to ask a program without a window
@@ -488,7 +520,7 @@ impl<'a> Row<'a> {
             }
             if wait(&row, ports, if dev { DEV } else { ASKED }).is_empty() {
                 if dev {
-                    force.at(from + DEV);
+                    force.at(press.from + DEV);
                 }
                 return Ok(());
             }
@@ -503,7 +535,10 @@ impl<'a> Row<'a> {
                 let _ = rerun::send(p, false);
             }
         }
-        let refused = force.send(dev);
+        if !at_once {
+            force.look();
+        }
+        let refused = force.send();
         if !wait(&force.ids(), ports, FORCED).is_empty() {
             let code = refused.unwrap_or("still_there");
             return Err(Fail::new(code, ""));
@@ -568,13 +603,25 @@ fn settle(ports: &[u16]) {
     }
 }
 
+/// What all rows of one press share.
+struct Press {
+    /// When the signals began.
+    from: Instant,
+    /// Everything that ran at the first look.
+    before: HashSet<Id>,
+    /// The look right before the first signal.
+    last: Scan,
+    /// The one right before the forced signals.
+    later: OnceLock<Option<Scan>>,
+}
+
 /// What may be forced of one row, top first.
 struct Force {
     all: Vec<Proc>,
-    /// Everything that ran before the first signal.
-    before: HashSet<Id>,
-    ports: Vec<u16>,
+    /// Those of it that held a port.
+    servers: Vec<Id>,
     root: Option<PathBuf>,
+    press: Arc<Press>,
 }
 
 impl Force {
@@ -587,66 +634,87 @@ impl Force {
     }
 
     /// Forces all of it. The error is the code of a `Fail`.
-    fn send(&mut self, dev: bool) -> Option<&'static str> {
-        if dev && self.runs() {
-            if let Ok(now) = scan() {
-                self.grow(&now);
-            }
-        }
+    fn send(&self) -> Option<&'static str> {
         let refused = self.all.iter().filter_map(|p| rerun::send(p, true).err());
         refused.collect::<Vec<_>>().first().copied()
     }
 
-    /// The same at this time, or earlier when nothing is left.
+    /// The same at this time, unless nothing is left by then.
     fn at(mut self, end: Instant) {
         std::thread::spawn(move || {
             let from = Instant::now();
-            while Instant::now() < end && self.runs() {
+            while Instant::now() < end {
+                if !self.runs() {
+                    return;
+                }
                 rest(from, end);
             }
-            self.send(true);
+            self.look();
+            self.send();
         });
     }
 
-    /// Adds what a watcher or a server opened after the first look: the server again, a new worker, a helper. Not a job, and nothing that was spared or that someone else opened, such as the user by hand.
+    /// When the time to close is over: what was opened in the meantime?
+    fn look(&mut self) {
+        let press = self.press.clone();
+        if let (true, Some(now)) = (self.runs(), press.later.get_or_init(|| scan().ok())) {
+            self.grow(now);
+        }
+    }
+
+    /// Adds what was opened after the first look, and only what is known to belong to the server: a job that nobody named would lose its work, a server that stays has a row and can be stopped.
     fn grow(&mut self, now: &Scan) {
-        let ids = self.ids();
-        let live: Vec<u32> = ids
-            .iter()
-            .filter_map(|id| Some(find(*id, now)?.pid))
-            .collect();
-        // the nearest one above it that is not new decides
-        let new = |p: &Proc| {
-            let old = |a: &&Proc| self.before.contains(&(a.pid, a.started));
-            !old(&p)
-                && above(p, now)
-                    .find(old)
-                    .is_some_and(|a| live.contains(&a.pid))
-        };
+        let mut found = vec![];
+        for p in self.ids().iter().filter_map(|id| find(*id, now)) {
+            self.below(p.pid, now, &mut found);
+        }
+        self.all.extend(found.into_iter().cloned());
+    }
+
+    /// The server again, a worker of what is forced, or a helper. What is none of these stays, with all below it.
+    fn below<'a>(&self, pid: u32, now: &'a Scan, found: &mut Vec<&'a Proc>) {
         let root = self.root.as_deref();
-        // a database or a tool can have the socket too, without being the server
-        let holds = |p: &Proc| {
-            let on = now.ports.get(&p.pid);
-            on.is_some_and(|on| on.iter().any(|port| self.ports.contains(port)))
-                && !chain::barrier(p, root)
-        };
-        // it can be back without its port
-        let again = |p: &Proc| {
-            self.all
-                .iter()
-                .any(|old| old.exe == p.exe && old.cmd == p.cmd)
-        };
-        let back = now
-            .procs
-            .values()
-            .filter(|p| new(p) && (holds(p) || again(p)));
-        let pids: Vec<u32> = live.iter().copied().chain(back.map(|p| p.pid)).collect();
-        let under = |top: &u32| chain::forceable(*top, &pids, now, root);
-        let found = live.iter().flat_map(under);
-        let found = found.filter_map(|id| find(id, now)).filter(|p| new(p));
-        let mut seen = HashSet::new();
-        let found: Vec<Proc> = found.filter(|p| seen.insert(p.pid)).cloned().collect();
-        self.all.extend(found);
+        for k in self.opened(pid, now) {
+            let fits = self.server(k)
+                || chain::helper(k.pid, now, root)
+                || if self.opens(k) {
+                    self.leads(k, now)
+                } else {
+                    chain::piece(k.pid, pid, now, root)
+                };
+            if fits {
+                found.push(k);
+                self.below(k.pid, now, found);
+            }
+        }
+    }
+
+    /// The new ones that this one opened, without tools, databases and what is of someone else.
+    fn opened<'a>(&self, pid: u32, now: &'a Scan) -> Vec<&'a Proc> {
+        let kids = now.kids(pid).iter().filter_map(|k| now.procs.get(k));
+        let new = kids.filter(|k| {
+            let id = (k.pid, k.started);
+            let old = self.press.before.contains(&id) || self.ids().contains(&id);
+            !old && !chain::foreign(k) && !chain::barrier(k, self.root.as_deref())
+        });
+        new.collect()
+    }
+
+    /// The same command as one that held a port. Not that of a helper: a job can use the same.
+    fn server(&self, p: &Proc) -> bool {
+        let old = self.all.iter();
+        let mut old = old.filter(|old| self.servers.contains(&(old.pid, old.started)));
+        old.any(|old| old.exe == p.exe && old.cmd == p.cmd)
+    }
+
+    /// A shell or a runner, which is only as good as what it opens.
+    fn opens(&self, p: &Proc) -> bool {
+        chain::passes(p) || chain::runner(p, self.root.as_deref())
+    }
+
+    fn leads(&self, p: &Proc, now: &Scan) -> bool {
+        let mut kids = self.opened(p.pid, now).into_iter();
+        kids.any(|k| self.server(k) || self.opens(k) && self.leads(k, now))
     }
 }
 
@@ -820,8 +888,10 @@ pub fn came_back(b: &Before, scan: &Scan) -> Option<(u32, u64)> {
         raw.ports.iter().any(|port| b.ports.contains(port))
             && !ids(&raw.pids, scan).iter().any(|id| b.holders.contains(id))
     };
+    // such as a watcher that does not hear SIGTERM, for the 3 seconds that it has
+    let ours = |p: &Proc| above(p, scan).any(|a| b.asked.contains(&(a.pid, a.started)));
     let mut rows = scan.raws.iter().filter(new).map(|raw| &raw.proc);
-    let found = rows.find(|p| parent(p) || service(p))?;
+    let found = rows.find(|p| !ours(p) && (parent(p) || service(p)))?;
     Some((found.pid, found.started))
 }
 
@@ -947,6 +1017,16 @@ mod tests {
         }
     }
 
+    /// A press before which these ran.
+    fn press(before: &[Proc]) -> Arc<Press> {
+        Arc::new(Press {
+            from: Instant::now(),
+            before: before.iter().map(|p| (p.pid, p.started)).collect(),
+            last: look(vec![]),
+            later: OnceLock::new(),
+        })
+    }
+
     fn code(row: Result<Row, Fail>) -> &'static str {
         row.map_or_else(|fail| fail.code, |_| "ready")
     }
@@ -1048,12 +1128,12 @@ mod tests {
             assert_eq!(codes, want);
             // a database is asked, and what was accepted is remembered
             for yes in [Yes::No, Yes::Warned] {
-                let fail = row.end(yes, &scan, &scan).unwrap_err();
+                let fail = row.end(yes, &scan, &press(&[])).unwrap_err();
                 assert_eq!((fail.code, fail.ask), ("slow", Yes::Force));
                 assert_eq!(fail.more, row.warnings);
             }
             assert_eq!(
-                row.end(Yes::Force, &scan, &scan).unwrap_err().code,
+                row.end(Yes::Force, &scan, &press(&[])).unwrap_err().code,
                 "docker_failed"
             );
             // the container of another row, or one that is gone
@@ -1151,20 +1231,23 @@ mod tests {
     fn what_a_watcher_opened_again_is_forced() {
         let at = Path::new("/heldby-none");
         let web = "node server.mjs 3000";
+        let service = "node node_modules/.bin/esbuild --service=0.25.0 --ping";
         let nodemon = proc(1, 0, "node node_modules/.bin/nodemon", at);
         let train = proc(3, 1, "node train.mjs", at);
-        let grown = |first: &Proc, all: Vec<(Proc, &[u16])>| {
-            let old = [first.clone(), proc(2, 1, web, at)];
-            let ids = old.iter().chain([&train]).map(|p| (p.pid, p.started));
+        // what is added when `first`, which had opened web with its helper, still runs beside these
+        let grown = |first: &Proc, all: &[(Proc, &'static [u16])]| {
+            let old = [first.clone(), proc(2, 1, web, at), proc(9, 2, service, at)];
             let mut force = Force {
-                before: ids.collect(),
                 all: old.to_vec(),
-                ports: vec![3000],
+                servers: vec![(old[1].pid, 100)],
                 root: Some(at.into()),
+                press: press(&[&old[..], std::slice::from_ref(&train)].concat()),
             };
-            let first = (first.clone(), &[][..]);
-            force.grow(&look([first].into_iter().chain(all).collect()));
-            let added = force.all[2..].iter().map(|p| p.pid - UP);
+            let now = [&[(first.clone(), &[][..])], all].concat();
+            // a second look adds nothing twice
+            force.grow(&look(now.clone()));
+            force.grow(&look(now));
+            let added = force.all[3..].iter().map(|p| p.pid - UP);
             added.collect::<Vec<_>>()
         };
         let new = |pid: u32, parent: u32, cmd: &str| {
@@ -1174,42 +1257,81 @@ mod tests {
                 ..new
             }
         };
-        let on = &[3000][..];
-        let helper = "node node_modules/.bin/esbuild";
+        let (on, none): (&[u16], &[u16]) = (&[3000], &[]);
         // the server with its helper, but no job, no database, and nothing of a job that was spared
-        let all = vec![
+        let all = [
             (new(4, 1, web), on),
-            (new(5, 4, helper), &[]),
-            (new(6, 4, "node import.mjs"), &[]),
+            (new(5, 4, service), none),
+            (new(6, 4, "node import.mjs"), none),
             (new(7, 4, "mongod"), on),
-            (train.clone(), &[]),
+            (train.clone(), none),
             (new(8, 3, web), on),
-            (new(9, 3, helper), &[]),
+            (new(11, 3, service), none),
             (new(10, 1, "mongod"), on),
+            (new(12, 4, "docker run redis:8"), none),
         ];
-        assert_eq!(grown(&nodemon, all), [4, 5]);
-        // before it listens
-        assert_eq!(grown(&nodemon, vec![(new(4, 1, web), &[])]), [4]);
-        // the user opened it by hand, also when the watcher runs somewhere else
-        let hand = || vec![(proc(20, 0, "zsh", at), &[][..]), (new(4, 20, web), on)];
-        assert_eq!(grown(&nodemon, hand()), [0; 0]);
+        assert_eq!(grown(&nodemon, &all), [4, 5]);
+        // before it listens, and through what only opens it
+        assert_eq!(grown(&nodemon, &[(new(4, 1, web), none)]), [4]);
+        let npm = [
+            (new(4, 1, "npm run serve"), none),
+            (new(5, 4, "sh -c x"), none),
+            (new(6, 5, web), on),
+            (new(7, 5, "node import.mjs"), none),
+        ];
+        assert_eq!(grown(&nodemon, &npm), [4, 5, 6]);
+        // a shell or a runner that opened something else
+        let seed = [
+            (new(4, 1, "sh -c x"), none),
+            (new(5, 4, "npm run seed"), none),
+            (new(6, 5, "node seed.mjs"), none),
+        ];
+        assert_eq!(grown(&nodemon, &seed), [0; 0]);
+        // also next to a helper that the server had too
+        let both = [
+            (new(4, 1, "sh -c x"), none),
+            (new(5, 4, service), none),
+            (new(6, 4, "node import.mjs"), none),
+        ];
+        assert_eq!(grown(&nodemon, &both), [0; 0]);
+        // the user opened it by hand
+        let hand = [(proc(20, 0, "zsh", at), none), (new(4, 20, web), on)];
+        assert_eq!(grown(&nodemon, &hand), [0; 0]);
         // the watcher ended, and its pid is a shell now
         let shell = Proc {
             started: 150,
             ..proc(1, 0, "zsh", at)
         };
         let mut force = Force {
-            before: [(nodemon.pid, 100)].into(),
-            all: vec![nodemon.clone()],
-            ports: vec![3000],
+            all: vec![nodemon.clone(), proc(2, 1, web, at)],
+            servers: vec![(UP + 2, 100)],
             root: Some(at.into()),
+            press: press(std::slice::from_ref(&nodemon)),
         };
         force.grow(&look(vec![(shell, &[]), (new(4, 1, web), on)]));
-        assert_eq!(force.all.len(), 1);
+        assert_eq!(force.all.len(), 2);
         // a new worker of a server that loads itself again, with the socket
         let uvicorn = proc(1, 0, "python -m uvicorn main:app --reload", at);
-        let worker = "python -c spawn_main()";
-        assert_eq!(grown(&uvicorn, vec![(new(4, 1, worker), on)]), [4]);
+        let worker = new(4, 1, "python -c spawn_main()");
+        assert_eq!(grown(&uvicorn, &[(worker, on)]), [4]);
+
+        // A job that nobody named, with the same helper that the server has: below a server that is slow to close,
+        let vite = proc(1, 0, "node node_modules/.bin/vite", at);
+        let job = |parent: u32| {
+            let work = new(6, parent, "node import.mjs");
+            [(work, none), (new(7, 6, service), none)]
+        };
+        // below a server that is back,
+        let back = [&[(new(4, 1, web), on)], &job(4)[..]].concat();
+        // and one that took over the socket, while the server closed its own
+        let server = proc(1, 0, "python server.py", at);
+        let train = [(new(6, 1, "python train.py"), on)];
+        let found = [
+            grown(&vite, &job(1)),
+            grown(&nodemon, &back),
+            grown(&server, &train),
+        ];
+        assert_eq!(found, [vec![], vec![4], vec![]]);
     }
 
     #[cfg(unix)]
@@ -1239,6 +1361,7 @@ mod tests {
                 stoppable: false,
             },
             holders: vec![(UP + 3, 100)],
+            asked: vec![],
         };
         let back = |above: &str, new: &str, started: u64| {
             let system = Proc {

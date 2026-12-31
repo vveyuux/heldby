@@ -1954,11 +1954,7 @@ pub fn forced(raw: &Raw, scan: &Scan, root: Option<&Path>) -> Ids {
     if foreign(&raw.proc) || !judge(pid, pids, scan, root).1 {
         return vec![];
     }
-    forceable(chain(pid, pids, scan, root)[0], pids, scan, root)
-}
-
-/// Of the family of top, what may be forced when it is a dev server.
-pub fn forceable(top: u32, pids: &[u32], scan: &Scan, root: Option<&Path>) -> Ids {
+    let top = chain(pid, pids, scan, root)[0];
     let family: HashSet<u32> = family_pids(top, pids, scan, root).into_iter().collect();
     let goes = |k: &Proc, i: u32| {
         family.contains(&k.pid)
@@ -2489,7 +2485,6 @@ mod tests {
         }
     }
 
-    /// Every example of the model that the rules were written with: tests/chain.json has what it was asked and what it said.
     /// What turbo closes has a container open: nobody else names that one.
     #[test]
     fn a_container_of_a_neighbour_is_named() {
@@ -2538,11 +2533,12 @@ mod tests {
         );
     }
 
+    /// Every example of the model that the rules were written with: tests/chain.json has what it was asked and what it said.
     #[test]
     fn every_example_of_the_model() {
         let file = include_str!("../tests/chain.json");
         let (examples, calls, wrong) = compare(file.as_bytes());
-        assert_eq!((examples, calls), (719, 981));
+        assert_eq!((examples, calls), (728, 990));
         assert!(
             wrong.is_empty(),
             "{} differ:\n{}",
