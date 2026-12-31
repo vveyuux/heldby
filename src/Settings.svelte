@@ -3,6 +3,7 @@
   import { keys } from './api.ts'
   import Appearance from './Appearance.svelte'
   import Choice from './Choice.svelte'
+  import Credits from './Credits.svelte'
   import Dialog from './Dialog.svelte'
   import { language, t, type Language } from './i18n.svelte.ts'
   import { MAC, pressed, spoken } from './keys.ts'
@@ -13,6 +14,7 @@
   let { copy, onclose, ongone }: { copy: (text: string) => Promise<{ copied: boolean }>; onclose: () => void; ongone: () => void } = $props()
 
   let looks = $state(false)
+  let thanks = $state(false)
   /** It waits for other keys. */
   let hears = $state(false)
   let shortcut = $state.raw<Awaited<ReturnType<typeof keys>>>({ works: true, command: null })
@@ -69,7 +71,7 @@
   ></button>
 {/snippet}
 
-<Dialog title={t('Settings')} wide={460} under={looks} {onclose} {ongone}>
+<Dialog title={t('Settings')} wide={460} under={looks || thanks} {onclose} {ongone}>
   <section class="card">
     <div class="row">
       {@render about('language', t('Language'))}
@@ -107,10 +109,18 @@
       {@render about('logo', t('Appearance'), t('App icon, color and theme'))}
       <button class="gh" aria-describedby="set-logo" onclick={() => (looks = true)}>{t('Change')}</button>
     </div>
+    <div class="row">
+      <div>
+        <span>{t('Credits')}</span>
+        <small id="set-credits">{t('Icons and their licences')}</small>
+      </div>
+      <button class="gh" aria-describedby="set-credits" onclick={() => (thanks = true)}>{t('Open')}</button>
+    </div>
   </section>
 </Dialog>
 
 {#if looks}<Appearance onclose={() => (looks = false)} />{/if}
+{#if thanks}<Credits onclose={() => (thanks = false)} />{/if}
 
 <style>
   section {

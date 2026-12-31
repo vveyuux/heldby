@@ -110,6 +110,14 @@ export const th = {
   Light: 'สว่าง',
   Dark: 'มืด',
 
+  // The credits
+  Credits: 'เครดิต',
+  'Icons and their licences': 'icon ที่ใช้ และสัญญาอนุญาต',
+  'HeldBy shows icons from these sets.': 'icon ใน HeldBy มาจากชุดเหล่านี้',
+  'The names and logos belong to their owners. HeldBy is not part of them or backed by them.': 'ชื่อและโลโก้เป็นเครื่องหมายการค้าของเจ้าของ HeldBy ไม่ได้เกี่ยวข้องและไม่ได้รับการรับรองจากเจ้าของเหล่านั้น',
+  '{n} icons with a licence of their own': 'icon {n} ตัวที่มีสัญญาอนุญาตของตัวเอง',
+  Licences: 'ข้อความสัญญาอนุญาต',
+
   // Cmd+K
   Find: 'หา',
   'Port, project or command': 'port, โปรเจกต์ หรือคำสั่ง',

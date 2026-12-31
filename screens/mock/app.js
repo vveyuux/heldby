@@ -101,6 +101,7 @@
     ready: () => emit('shown', Date.now()),
     icon: ({ slug }) => icons[slug] ?? null,
     app_icon: () => picture,
+    credits: () => window.__credits,
     line: ({ id }) => ({ text: 'npm run dev', whole: !entries.find((e) => e.id === id)?.cmd.includes('cut') }),
   }
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} }
