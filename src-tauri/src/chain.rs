@@ -1895,6 +1895,10 @@ pub fn judge(pid: u32, pids: &[u32], scan: &Scan, root: Option<&Path>) -> (bool,
 }
 
 fn signal_pids(raw: &Raw, scan: &Scan, root: Option<&Path>) -> Vec<u32> {
+    // the holder stays, so nothing around it is stopped either
+    if foreign(&raw.proc) {
+        return vec![];
+    }
     let pid = raw.proc.pid;
     let chain = chain(pid, &raw.pids, scan, root);
     let Some(top) = scan.procs.get(&chain[0]) else {
@@ -1921,7 +1925,7 @@ pub fn signals(raw: &Raw, scan: &Scan, root: Option<&Path>) -> Ids {
 /// Of signals, what may be forced after 3 seconds. A job that had to be named is asked only, and gets its time to finish.
 pub fn forced(raw: &Raw, scan: &Scan, root: Option<&Path>) -> Ids {
     let (pid, pids) = (raw.proc.pid, &raw.pids);
-    if !judge(pid, pids, scan, root).1 {
+    if foreign(&raw.proc) || !judge(pid, pids, scan, root).1 {
         return vec![];
     }
     let top = chain(pid, pids, scan, root)[0];
@@ -2637,6 +2641,21 @@ mod tests {
                 assert!(family(pid, &[pid], &s, r()).is_empty());
                 assert!(!above(UP + 4, &s, r()).stoppable);
             }
+        }
+    }
+
+    #[test]
+    fn a_row_of_someone_else_gets_no_signal() {
+        // npm of this user runs a server of another user, with a worker of this user on the same socket
+        for pid in [UP + 2, std::process::id()] {
+            let mut web = p(2, 1, "node server.js");
+            (web.pid, web.same_user) = (pid, pid != UP + 2);
+            let mut worker = p(3, 0, "node server.js");
+            worker.parent = Some(pid);
+            let all = vec![p(1, 0, "npm run dev"), web, worker];
+            let s = raws(tree(all, &[(pid, &[3000]), (UP + 3, &[3000])]));
+            let row = s.raws.iter().find(|r| r.pids[0] == pid).unwrap();
+            assert!(signals(row, &s, r()).is_empty() && forced(row, &s, r()).is_empty());
         }
     }
 
