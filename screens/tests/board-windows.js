@@ -132,6 +132,8 @@ await z(1300)
       $('.name', project(name)).click()
       await z(200)
     },
+    /** What the field takes, where Rust keeps 60 characters. */
+    most = async (text) => (await write(text), $('dialog input').maxLength),
     write = async (text) => {
       $('input', box()).value = text
       $('input', box()).dispatchEvent(new Event('input', { bubbles: true }))
@@ -143,6 +145,8 @@ await z(1300)
   ok('it opens with the name and the folder', $('input', box()).value === 'shop' && document.activeElement === $('input', box()) && box().innerText.includes('/Users/ann/code/shop'), box()?.innerText)
   look('rename')
   await shot('rename')
+  const limits = [await most('shop'), await most('shop 😀')]
+  ok('no longer than Rust keeps, which counts an emoji as one', limits.join() === '60,61', limits)
   box().dispatchEvent(new Event('cancel', { cancelable: true }))
   await z(250)
   ok('Escape closes it, and nothing is changed', !box() && !count('rename') && document.activeElement === $('.name', project('shop')), document.activeElement.outerHTML.slice(0, 90))

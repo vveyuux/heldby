@@ -10,6 +10,8 @@
   const folder = $derived(!group.startsWith('compose:'))
   // svelte-ignore state_referenced_locally
   let typed = $state(name)
+  /** Rust keeps 60 characters. The field counts an emoji as two, Rust as one. */
+  const most = $derived(60 + typed.length - [...typed].length)
   let busy = $state(false)
   let fail = $state.raw<Fail | null>(null)
 
@@ -36,7 +38,7 @@
     }}
   >
     <div class="card">
-      <input bind:value={typed} aria-label={t('Name of the project')} maxlength="80" autocomplete="off" spellcheck="false" />
+      <input bind:value={typed} aria-label={t('Name of the project')} maxlength={most} autocomplete="off" spellcheck="false" />
       <span class="m">{t(folder ? 'Folder' : 'Docker Compose')}</span>
       <p>{folder ? group : group.slice('compose:'.length)}</p>
       <p>{t('Only HeldBy shows this name. Nothing in the project changes.')}</p>
