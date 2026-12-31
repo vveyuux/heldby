@@ -5,10 +5,13 @@
   import { see } from './colours.svelte.ts'
   import './look.svelte.ts'
   import Popover from './Popover.svelte'
+  import { mend } from './settings.svelte.ts'
   import { steadily } from './steady.ts'
 
   // The checks in screens/ open every screen by its name.
   const screen = new URLSearchParams(location.search).get('screen') ?? getCurrentWindow().label
+
+  if (screen !== 'popover') mend()
 
   let now = $state.raw<Snapshot | null>(null)
   let shown = $state<Popover | Board>()
@@ -32,7 +35,21 @@
     const written = write().then(() => true, () => false)
     return { ...(await said), copied: await written }
   }
+
+  /** WebKit gives no focus to a button that is clicked, nor to a choice, and then no key gets there. */
+  function hold(e: MouseEvent) {
+    document.documentElement.dataset.hand = ''
+    if (screen === 'popover' || e.defaultPrevented) return // there the field keeps the keys
+    const at = e.target as Element
+    const one = at.closest('label')?.querySelector<HTMLElement>('[type=radio]') ?? at.closest('button')
+    if (!one) return
+    e.preventDefault() // or it takes the focus away again
+    one.focus({ preventScroll: true })
+  }
 </script>
+
+<!-- Only the keyboard needs a ring, see app.css. -->
+<svelte:window onmousedown={hold} onkeydowncapture={() => delete document.documentElement.dataset.hand} />
 
 {#if screen === 'popover'}
   <Popover bind:this={shown} {now} {copy} />

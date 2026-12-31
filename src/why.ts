@@ -109,8 +109,8 @@ export const why: Record<string, Record<Language, string>> = {
     th: 'บันทึกไม่ได้ ดูว่าดิสก์เต็มไหม แล้วลองใหม่\n{detail}',
   },
   shortcut_taken: {
-    en: 'Another app already uses {detail}. Choose other keys. Until then the old ones still work.',
-    th: 'มีแอปอื่นใช้ {detail} อยู่แล้ว เลือกคีย์อื่นแทน ระหว่างนี้คีย์เดิมยังใช้ได้',
+    en: 'Another app already uses {detail}. Choose other keys.',
+    th: 'มีแอปอื่นใช้ {detail} อยู่แล้ว เลือกคีย์อื่นแทน',
   },
   icon: {
     en: "The app icon couldn't be changed. The old one stays, and you can choose again.\n{detail}",

@@ -7,7 +7,7 @@ import { look, spread } from './look.svelte.ts'
 import { sound } from './sound.ts'
 
 /** As it is on the screen: a change shows at once, and goes back when Rust says no. */
-export const chosen = $state<Settings>({ language: null, shortcut: '', autostart: false, sound: true, theme: null, tint: look.tint, logo: 'Loose night' })
+export const chosen = $state<Settings>({ language: null, shortcut: '', autostart: false, sound: true, theme: null, tint: look.tint, logo: 'Loose night', icon: '' })
 /** What could not be changed, and why. */
 export const trouble = $state({ now: null as { at: keyof Settings; fail: Fail } | null })
 
@@ -39,7 +39,7 @@ export async function put<K extends keyof Settings>(key: K, value: Settings[K], 
   const change = () => show({ [key]: value })
   if (from) await spread(change, from)
   else change()
-  const sent = last.then(() => setSettings({ ...saved, [key]: value }))
+  const sent = last.then(() => setSettings({ [key]: value }))
   last = sent.catch(() => {})
   try {
     saved = await sent
@@ -56,26 +56,31 @@ function said(fail: unknown, other = 'broken'): Fail {
   return { ...(fail as Fail), code, detail: code === 'shortcut_taken' ? spoken(detail, MAC) : detail, more }
 }
 
-/** The logo that the system shows. */
-let worn: string
 let timer: ReturnType<typeof setTimeout> | undefined
 /** The Dock takes a moment for a new icon and all else waits for it, so it gets only the last one. */
 function paint() {
   clearTimeout(timer)
   timer = setTimeout(async () => {
     const [logo, plate] = chosen.logo.split(' ')
-    const now = chosen.logo
+    const shows = face()
     try {
       // Grey, to be seen on a light and on a dark taskbar. A Mac picks its own colour.
       const small = mark(logo).replace('<svg', '<svg color="#808080"')
       // As much room around it as other icons have.
-      await setIcon(await png(svg(logo, plate, chosen.tint), 512, 50), await png(small, 36))
-      worn = now
+      saved = await setIcon(await png(svg(logo, plate, chosen.tint), 512, 50), await png(small, 36), shows)
     } catch (fail) {
-      if (chosen.logo !== worn) await put('logo', worn)
+      const old = saved.icon.split(' ').slice(0, 2).join(' ')
+      if (old && chosen.logo !== old) await put('logo', old)
       trouble.now = { at: 'logo', fail: said(fail, 'icon') }
     }
   }, 500)
+}
+
+const face = () => `${chosen.logo} ${chosen.tint}`
+
+/** HeldBy can quit before a chosen logo is in the Dock. One window does this at the start. */
+export function mend() {
+  if (saved.icon !== face()) paint()
 }
 
 async function png(picture: string, size: number, room = 0) {
@@ -95,7 +100,6 @@ export async function begin() {
     if (!waiting) show(next)
   })
   show((saved = await settings()))
-  worn = saved.logo
   $effect.root(() => {
     $effect(() => void speak(language.now).catch(() => {}))
   })

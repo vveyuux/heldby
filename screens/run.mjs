@@ -44,7 +44,7 @@ const check = ({ name, screen: [screen, width, height], theme, language }) =>
   new Promise((done) => {
     const label = `${name} ${screen} ${theme} ${language}`
     const [mock, picture, test] = [`${language}.js`, label.replaceAll(' ', '-'), `${name}.js`].map((file) => join(out, file))
-    execFile(join(out, 'window'), [`${url}?screen=${screen}#8`, width, height, theme, mock, picture, test], { timeout: 240_000 }, (error, said) => {
+    execFile(join(out, 'window'), [`${url}?screen=${screen}&check=${name}#8`, width, height, theme, mock, picture, test], { timeout: 240_000 }, (error, said) => {
       const lines = said.trim().split('\n')
       const bad = lines.filter((line) => /^(FAIL|THROW) /.test(line))
       if (error || !lines[0]) bad.push(`THROW no answer ${error?.message ?? ''}`)

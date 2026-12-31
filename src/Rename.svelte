@@ -77,10 +77,13 @@
     -webkit-user-select: text;
   }
 
-  p + p,
-  .card :global([role='alert']) {
+  p + p {
     margin-top: 10px;
     color: var(--mid);
+  }
+
+  .card :global([role='alert']) {
+    margin-top: 10px;
   }
 
   footer {

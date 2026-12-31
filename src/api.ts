@@ -40,8 +40,8 @@ export type Entry = {
 /** `at` is when the look at the ports began, on the clock of `onShown`. */
 export type Snapshot = { entries: Entry[]; taken: number[]; docker: 'missing' | 'off' | 'slow' | 'ready'; restartable: number; at: number }
 export type Credit = { title: string; license: string; source: string }
-/** Null is as on the computer. `logo` is the shape and its plate. */
-export type Settings = { language: Language | null; shortcut: string; autostart: boolean; sound: boolean; theme: 'light' | 'dark' | null; tint: string; logo: string }
+/** Null is as on the computer. `logo` is the shape and its plate. `icon` is the logo and the tint that the icon of the app shows now. */
+export type Settings = { language: Language | null; shortcut: string; autostart: boolean; sound: boolean; theme: 'light' | 'dark' | null; tint: string; logo: string; icon: string }
 
 // What fails rejects with a `Fail`.
 export const snapshot = () => invoke<Snapshot>('snapshot')
@@ -56,13 +56,14 @@ export const icon = (slug: string) => invoke<Icon | null>('icon', { slug })
 export const appIcon = (id: string) => invoke<string | null>('app_icon', { id })
 export const credits = () => invoke<Credit[]>('credits')
 export const settings = () => invoke<Settings>('settings')
-export const setSettings = (settings: Settings) => invoke<Settings>('set_settings', { settings })
+/** Only what changes. All of it comes back. */
+export const setSettings = (change: Partial<Settings>) => invoke<Settings>('set_settings', { change })
 /** Do the keys open the small screen? `command` is what the system can run instead, where an app gets no keys. */
 export const keys = () => invoke<{ works: boolean; command: string | null }>('keys')
 /** The language that is on the screen, for the menus. */
 export const speak = (language: Language) => invoke<void>('speak', { language })
-/** Both are PNG files, 512 and 36 pixels wide and high. */
-export const setIcon = (app: number[], tray: number[]) => invoke<void>('set_icon', { app, tray })
+/** Both are PNG files, 512 and 36 pixels wide and high. `shows` is the logo and the tint in them. */
+export const setIcon = (app: number[], tray: number[], shows: string) => invoke<Settings>('set_icon', { app, tray, shows })
 /** Makes the small window as high as what is in it. */
 export const fit = (height: number) => invoke<void>('fit', { height })
 export const hide = () => invoke<void>('hide')

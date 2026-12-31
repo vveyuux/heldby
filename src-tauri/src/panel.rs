@@ -1,5 +1,5 @@
 use crate::scan::{self, Fail};
-use crate::settings::Store;
+use crate::settings::{Settings, Store};
 use crate::watch::{clock, Snapshot, View};
 use crate::{logs, WATCH};
 use std::path::{Path, PathBuf};
@@ -42,8 +42,9 @@ static BOARD: AtomicBool = AtomicBool::new(false);
 static CLOSED: AtomicBool = AtomicBool::new(true);
 /// The language on the screens is Thai.
 static THAI: AtomicBool = AtomicBool::new(false);
-/// The entries of the menus, each in English and in Thai.
-static ENTRIES: Mutex<Vec<(MenuItem<Wry>, [&str; 2])>> = Mutex::new(vec![]);
+/// What gives an entry of a menu another text, and its text in English and in Thai.
+static ENTRIES: Mutex<Vec<(Rename, [&str; 2])>> = Mutex::new(vec![]);
+type Rename = Box<dyn Fn(&str) -> tauri::Result<()> + Send>;
 /// The icon that was chosen, as a PNG.
 static ICON: Mutex<Option<Vec<u8>>> = Mutex::new(None);
 
@@ -60,7 +61,7 @@ mod mac {
     }
 }
 
-pub fn init(app: &AppHandle, store: &Store) -> tauri::Result<()> {
+pub fn init(app: &AppHandle, store: &mut Store) -> tauri::Result<()> {
     // The page says which language it is when nobody chose one.
     THAI.store(
         store.now.language.as_deref() == Some("th"),
@@ -124,8 +125,10 @@ pub fn init(app: &AppHandle, store: &Store) -> tauri::Result<()> {
     let _ = bind(app, None, &store.now.shortcut);
 
     let icon = tray(app).inspect_err(|e| eprintln!("tray: {e}")).is_ok();
-    if let Some((big, small)) = icons(app) {
-        dress(app, big, small);
+    match icons(app) {
+        Some((big, small)) => dress(app, big, small),
+        // then it shows the one it was made with
+        None => store.now.icon = Settings::default().face(),
     }
     if !std::env::args().any(|a| a == HIDDEN) && (store.first() || !icon || !shown_by_desktop()) {
         WAITING.store(true, Ordering::Relaxed);
@@ -170,9 +173,17 @@ pub fn bind(app: &AppHandle, old: Option<&str>, new: &str) -> Result<(), Fail> {
 /// The menus follow the language of the screens.
 pub fn speak(thai: bool) {
     THAI.store(thai, Ordering::Relaxed);
-    for (item, texts) in ENTRIES.lock().unwrap().iter() {
-        let _ = item.set_text(texts[thai as usize]);
+    for (rename, texts) in ENTRIES.lock().unwrap().iter() {
+        let _ = rename(texts[thai as usize]);
     }
+}
+
+fn text(texts: [&'static str; 2]) -> &'static str {
+    texts[THAI.load(Ordering::Relaxed) as usize]
+}
+
+fn remember(texts: [&'static str; 2], rename: impl Fn(&str) -> tauri::Result<()> + Send + 'static) {
+    ENTRIES.lock().unwrap().push((Box::new(rename), texts));
 }
 
 fn entry(
@@ -181,9 +192,9 @@ fn entry(
     texts: [&'static str; 2],
     keys: Option<&str>,
 ) -> tauri::Result<MenuItem<Wry>> {
-    let text = texts[THAI.load(Ordering::Relaxed) as usize];
-    let item = MenuItem::with_id(app, id, text, true, keys)?;
-    ENTRIES.lock().unwrap().push((item.clone(), texts));
+    let item = MenuItem::with_id(app, id, text(texts), true, keys)?;
+    let same = item.clone();
+    remember(texts, move |text| same.set_text(text));
     Ok(item)
 }
 
@@ -259,6 +270,38 @@ fn wear(app: &AppHandle) {
     for label in ["popover", "board"] {
         let _ = window(app, label).and_then(|w| w.set_icon(image.clone()));
     }
+    #[cfg(windows)]
+    wear_big(app);
+}
+
+/// `set_icon` sets only the icon of the title bar, and the taskbar takes the big one: here it is the same picture.
+#[cfg(windows)]
+fn wear_big(app: &AppHandle) {
+    use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SendMessageW, ICON_BIG, ICON_SMALL, WM_GETICON, WM_SETICON,
+    };
+    let handle = app.clone();
+    // After `set_icon`, which waits for the main thread too.
+    let _ = app.run_on_main_thread(move || {
+        let Ok(Ok(board)) = window(&handle, "board").map(|w| w.hwnd()) else {
+            return;
+        };
+        let board = HWND(board.0);
+        let ask = |what, which: u32, icon| {
+            // SAFETY: the window is there as long as HeldBy, and it keeps the icon
+            unsafe {
+                SendMessageW(
+                    board,
+                    what,
+                    Some(WPARAM(which as usize)),
+                    Some(LPARAM(icon)),
+                )
+            }
+        };
+        let icon = ask(WM_GETICON, ICON_SMALL, 0).0;
+        ask(WM_SETICON, ICON_BIG, icon);
+    });
 }
 
 fn tray(app: &AppHandle) -> tauri::Result<()> {
@@ -306,17 +349,84 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// The menu of a Mac with a Quit of our own, as nothing can hold back the one of the system. The rest stays: without Edit no text could be pasted.
+/// The menu of a Mac, as Tauri makes it, but in the language of the screens and with a Quit of our own, as nothing can hold back the one of the system.
+/// Edit is there because without it no text could be pasted, and stays English: the system puts entries of its own in it.
 #[cfg(target_os = "macos")]
 fn menu(app: &AppHandle) -> tauri::Result<()> {
-    let menu = Menu::default(app)?;
-    if let Some(first) = menu.items()?.first().and_then(|item| item.as_submenu()) {
-        // the last one is Quit
-        first.remove_at(first.items()?.len() - 1)?;
-        let quit = ["Quit HeldBy", "ออกจาก HeldBy"];
-        first.append(&entry(app, "quit", quit, Some("Cmd+Q"))?)?;
-    }
-    app.set_menu(menu)?;
+    use tauri::menu::{
+        AboutMetadata, IsMenuItem, PredefinedMenuItem as Of, Submenu, HELP_SUBMENU_ID,
+        WINDOW_SUBMENU_ID,
+    };
+    let keep = |item: Of<Wry>, texts| {
+        let same = item.clone();
+        remember(texts, move |text| same.set_text(text));
+        item
+    };
+    let of = |make: fn(&AppHandle, Option<&str>) -> tauri::Result<Of<Wry>>, texts| {
+        Ok::<_, tauri::Error>(keep(make(app, Some(text(texts)))?, texts))
+    };
+    let menu = |id: &str, texts, items: &[&dyn IsMenuItem<Wry>]| {
+        let menu = Submenu::with_id_and_items(app, id, text(texts), true, items)?;
+        let same = menu.clone();
+        remember(texts, move |text| same.set_text(text));
+        Ok::<_, tauri::Error>(menu)
+    };
+    let line = || Of::separator(app);
+
+    let about = ["About HeldBy", "เกี่ยวกับ HeldBy"];
+    let version = AboutMetadata {
+        name: Some("HeldBy".into()),
+        version: Some(app.package_info().version.to_string()),
+        ..Default::default()
+    };
+    let close = ["Close Window", "ปิดหน้าต่าง"];
+    let own = menu(
+        "app",
+        ["HeldBy"; 2],
+        &[
+            &keep(Of::about(app, Some(text(about)), Some(version))?, about),
+            &line()?,
+            &of(Of::services, ["Services", "บริการ"])?,
+            &line()?,
+            &of(Of::hide, ["Hide HeldBy", "ซ่อน HeldBy"])?,
+            &of(Of::hide_others, ["Hide Others", "ซ่อนแอปอื่น"])?,
+            &of(Of::show_all, ["Show All", "แสดงทั้งหมด"])?,
+            &line()?,
+            &entry(app, "quit", ["Quit HeldBy", "ออกจาก HeldBy"], Some("Cmd+Q"))?,
+        ],
+    )?;
+    let edit = Submenu::with_items(
+        app,
+        "Edit",
+        true,
+        &[
+            &Of::undo(app, None)?,
+            &Of::redo(app, None)?,
+            &line()?,
+            &Of::cut(app, None)?,
+            &Of::copy(app, None)?,
+            &Of::paste(app, None)?,
+            &Of::select_all(app, None)?,
+        ],
+    )?;
+    let full = ["Toggle Full Screen", "เข้าหรือออกจากเต็มจอ"];
+    let window = menu(
+        WINDOW_SUBMENU_ID,
+        ["Window", "หน้าต่าง"],
+        &[
+            &of(Of::minimize, ["Minimize", "ย่อหน้าต่าง"])?,
+            &of(Of::maximize, ["Zoom", "ขยายหน้าต่าง"])?,
+            &line()?,
+            &of(Of::close_window, close)?,
+        ],
+    )?;
+    let file = menu("file", ["File", "ไฟล์"], &[&of(Of::close_window, close)?])?;
+    let view = menu("view", ["View", "มุมมอง"], &[&of(Of::fullscreen, full)?])?;
+    let help = menu(HELP_SUBMENU_ID, ["Help", "วิธีใช้"], &[])?;
+    app.set_menu(Menu::with_items(
+        app,
+        &[&own, &file, &edit, &view, &window, &help],
+    )?)?;
     Ok(())
 }
 

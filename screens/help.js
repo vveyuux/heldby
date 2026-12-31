@@ -18,6 +18,16 @@ const z = (ms) => new Promise((r) => setTimeout(r, ms)),
   count = (cmd) => R.calls.filter((c) => c[0] === cmd).length
 /** A click of the mouse, the nth in a row. `e.click()` is one of the keyboard. */
 const click = (e, detail = 1) => e.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }))
+/** Real ones, which also move the focus. */
+const hand = async (e) => {
+    const { left, right, top, bottom } = e.getBoundingClientRect()
+    await webkit.messageHandlers.press.postMessage([(left + right) / 2, (top + bottom) / 2])
+    await z(60)
+  },
+  type = async (number, letter, held = false) => {
+    await webkit.messageHandlers.press.postMessage([number, letter, held])
+    await z(60)
+  }
 const said = (en, values = {}) => (__language === 'th' ? __th[en] : en).replace(/\{(\w+)\}/g, (_, k) => values[k])
 const shown = (e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !e.closest('[inert]')
 

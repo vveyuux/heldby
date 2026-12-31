@@ -60,7 +60,7 @@
   }
 
   .words label:has(:focus-visible) {
-    outline: 2px solid var(--focus);
+    outline: 2px solid var(--ring);
     outline-offset: 1px;
   }
 
@@ -89,6 +89,6 @@
   }
 
   .pictures label:has(:focus-visible)::after {
-    box-shadow: 0 0 0 3px var(--focus);
+    box-shadow: 0 0 0 1.5px var(--focus), 0 0 0 3px var(--ring);
   }
 </style>

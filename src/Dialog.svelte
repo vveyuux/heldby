@@ -19,12 +19,10 @@
   let { title, wide, ends = false, under = false, onclose, ongone, children }: Props = $props()
   const id = $props.id()
 
-  let top = 0
   /** The top edge stays where it was at first, so nothing moves when a text gets longer. */
   function place(el: HTMLElement) {
-    el.style.marginTop = ''
-    top = el.getBoundingClientRect().top
-    el.style.marginTop = `${top}px`
+    el.style.removeProperty('--top')
+    el.style.setProperty('--top', `${el.getBoundingClientRect().top}px`)
   }
 
   let box: HTMLDialogElement
@@ -73,7 +71,8 @@
   dialog {
     width: var(--wide);
     max-width: calc(100vw - 24px);
-    max-height: calc(100vh - 24px);
+    max-height: calc(100vh - 12px - var(--top, 12px));
+    margin-top: var(--top, auto);
     border: 0;
     color: var(--ink);
     box-shadow: 0 0 0 1px light-dark(#00000024, #ffffff1c), 0 40px 80px -20px light-dark(#0006, #000e);

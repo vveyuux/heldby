@@ -1,7 +1,7 @@
 const { answers, fail } = R,
   page = document.documentElement,
-  sent = () => last('set_settings')?.settings,
-  first = { language: null, shortcut: 'Ctrl+Alt+P', autostart: false, sound: true, theme: null, tint: 'Ember', logo: 'Loose night' },
+  sent = () => last('set_settings')?.change,
+  first = { language: null, shortcut: 'Ctrl+Alt+P', autostart: false, sound: true, theme: null, tint: 'Ember', logo: 'Loose night', icon: 'Loose night Ember' },
   tell = async (change) => {
     R.emit('settings', { ...first, ...change })
     await z(60)
@@ -10,6 +10,12 @@ let turns = 0
 if (document.startViewTransition) {
   const turn = document.startViewTransition.bind(document)
   document.startViewTransition = (f) => (turns++, turn(f))
+}
+
+// The files show another logo than the one that was chosen: HeldBy quit too early.
+{
+  await z(1400)
+  ok('only the big window draws it again, once', count('set_icon') === (screen === 'board' ? 1 : 0) && (screen !== 'board' || last('set_icon').shows === 'Loose night Ember'), R.calls.filter(([c]) => c === 'set_icon').map(([, { shows }]) => shows))
 }
 
 // Both windows follow what was chosen in one of them.
@@ -75,14 +81,14 @@ if (screen === 'board') {
   // A switch.
   toggle('Open with the computer').click()
   await z(40)
-  ok('a switch is saved, with all the rest', JSON.stringify(sent()) === JSON.stringify({ ...first, autostart: true }) && toggle('Open with the computer').ariaChecked === 'true', sent())
+  ok('only what was changed is sent', JSON.stringify(sent()) === '{"autostart":true}' && toggle('Open with the computer').ariaChecked === 'true', sent())
   toggle('Sound').click()
   await z(40)
   const quiet = R.sounds
   radio(__language === 'th' ? 'ไทย' : 'English').click()
   toggle('Open with the computer').click()
   await z(60)
-  ok('without sound it is quiet', sent().sound === false && R.sounds === quiet, [sent(), R.sounds - quiet])
+  ok('without sound it is quiet', toggle('Sound').ariaChecked === 'false' && R.sounds === quiet, [sent(), R.sounds - quiet])
   toggle('Sound').click()
   await z(60)
   ok('and one is heard when it is back', sent().sound === true && R.sounds > quiet)
@@ -114,7 +120,7 @@ if (screen === 'board') {
   toggle('Sound').click()
   toggle('Open with the computer').click()
   await z(150)
-  ok('one that fails does not take the next one with it', toggle('Sound').ariaChecked === 'true' && toggle('Open with the computer').ariaChecked === 'true' && sent().sound && sent().autostart, sent())
+  ok('one that fails does not take the next one with it', toggle('Sound').ariaChecked === 'true' && toggle('Open with the computer').ariaChecked === 'true' && sent().autostart, sent())
   answers.set_settings = works
 
   // The language, of all that is there.
@@ -270,18 +276,19 @@ if (screen === 'board') {
   look('a look that is not saved')
   answers.set_settings = works
   const m = count('set_icon')
+  const draws = answers.set_icon
   answers.set_icon = async () => {
     throw fail('icon', { detail: 'read only' })
   }
   radio(`Grip, ${said('in color')}`).click()
   await z(1600)
-  ok('an icon that does not change is told, and the old one is chosen', radio(`Lift, ${said('white')}`).checked && sent().logo === 'Lift paper' && /read only/.test(alert()), [alert(), sent()])
+  ok('an icon that does not change is told, and the old one is chosen', radio(`Lift, ${said('white')}`).checked && radio(`Lift, ${said('white')}`).checked && /read only/.test(alert()), [alert(), sent()])
   await z(1200)
   ok('and it does not try for ever', count('set_icon') - m <= 2, count('set_icon') - m)
   look('no icon')
   fits('no icon')
   await shot('no-icon')
-  answers.set_icon = null
+  answers.set_icon = draws
   await escape()
   ok('back to the settings, with the focus', boxes().length === 1 && $('h2', box()).innerText === said('Settings') && document.activeElement === $('.gh:not(.keys)', row('Appearance')), document.activeElement.outerHTML.slice(0, 80))
 
@@ -295,6 +302,37 @@ if (screen === 'board') {
   ok('what went wrong before is not told again', !alert(), alert())
   look('small looks')
   await shot('small')
+  // It gets too long after it was put in its place, and all of it can still be reached.
+  await escape()
+  await escape()
+  answers.keys = () => ({ works: false, command: `'/home/ann/${'a folder in a folder/'.repeat(9)}HeldBy.AppImage'` })
+  await open()
+  fits('small and long')
+  const end_ = $$('.row', box()).at(-1)
+  box().scrollTop = 1e6
+  ok('its end can be reached', end_.getBoundingClientRect().bottom < innerHeight - 12, [end_.getBoundingClientRect().bottom, innerHeight])
+  await shot('small-long')
+  answers.keys = had
+  await escape()
+
+  // An icon that fails when nobody looks any more is told the next time, once.
+  await open()
+  $('.gh:not(.keys)', row('Appearance')).click()
+  await z(300)
+  answers.set_icon = async () => {
+    throw fail('icon', { detail: 'read only' })
+  }
+  radio(`Grip, ${said('white')}`).click()
+  await z(60)
+  await escape()
+  await escape()
+  await z(1500)
+  answers.set_icon = draws
+  await open()
+  ok('a failure waits until someone looks', /read only/.test($('[role=alert]', row('Appearance'))?.innerText), row('Appearance').innerText)
+  await escape()
+  await open()
+  ok('and then it was seen', !alert(), alert())
   await webkit.messageHandlers.size.postMessage([1000, 655])
   await z(100)
 

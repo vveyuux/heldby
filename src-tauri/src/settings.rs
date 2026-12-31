@@ -27,6 +27,8 @@ pub struct Settings {
     pub tint: String,
     /// The shape and its plate.
     pub logo: String,
+    /// The logo and the tint that the pictures of `set_icon` show. "" = nobody knows.
+    pub icon: String,
 }
 
 impl Default for Settings {
@@ -39,8 +41,14 @@ impl Default for Settings {
             theme: None,
             tint: "Ember".into(),
             logo: "Loose night".into(),
+            icon: String::new(),
         }
     }
+}
+
+fn is_logo(name: &str) -> bool {
+    let parts = name.split_once(' ');
+    parts.is_some_and(|(shape, plate)| LOGOS.contains(&shape) && PLATES.contains(&plate))
 }
 
 /// Keys that nobody presses for something else: with fewer, writing or copying would stop in every other app.
@@ -56,19 +64,38 @@ impl Settings {
     fn known(self) -> Settings {
         let old = Settings::default();
         let or = |fine: bool, name: String, old: String| if fine { name } else { old };
-        let logo = |(shape, plate): (&str, &str)| LOGOS.contains(&shape) && PLATES.contains(&plate);
+        let icon = |(logo, tint): (&str, &str)| is_logo(logo) && TINTS.contains(&tint);
         Settings {
             language: self.language.filter(|name| name == "en" || name == "th"),
             shortcut: or(usable(&self.shortcut), self.shortcut, old.shortcut),
             theme: self.theme.filter(|name| name == "light" || name == "dark"),
             tint: or(TINTS.contains(&&*self.tint), self.tint, old.tint),
-            logo: or(
-                self.logo.split_once(' ').is_some_and(logo),
-                self.logo,
-                old.logo,
+            logo: or(is_logo(&self.logo), self.logo, old.logo),
+            icon: or(
+                self.icon.rsplit_once(' ').is_some_and(icon),
+                self.icon,
+                old.icon,
             ),
             ..self
         }
+    }
+
+    /// The logo and the tint, as `icon` has them.
+    pub fn face(&self) -> String {
+        format!("{} {}", self.logo, self.tint)
+    }
+
+    /// With these fields. Nonsense in one of them does not take the others with it.
+    fn with(&self, change: &Map<String, Value>) -> Settings {
+        let mut all = self.fields();
+        for (key, value) in change {
+            let old = all.insert(key.clone(), value.clone());
+            if serde_json::from_value::<Settings>(all.clone().into()).is_err() {
+                all.extend(old.map(|old| (key.clone(), old)));
+            }
+        }
+        let all: Settings = serde_json::from_value(all.into()).unwrap_or_default();
+        all.known()
     }
 
     fn fields(&self) -> Map<String, Value> {
@@ -115,20 +142,11 @@ impl Store {
             .and_then(|text| serde_json::from_slice(&text).ok());
         let broken = all.is_none() && !none;
         let all: Map<String, Value> = all.unwrap_or_default();
-        let mut now = Settings::default().fields();
-        for (key, value) in &all {
-            let old = now.insert(key.clone(), value.clone());
-            // nonsense in one of them does not take the others with it
-            if serde_json::from_value::<Settings>(now.clone().into()).is_err() {
-                now.extend(old.map(|old| (key.clone(), old)));
-            }
-        }
-        let now: Settings = serde_json::from_value(now.into()).unwrap_or_default();
         Store {
+            now: Settings::default().with(&all),
             file,
             all,
             broken,
-            now: now.known(),
         }
     }
 
@@ -144,12 +162,15 @@ impl Store {
     /// `system` makes the computer follow, from the first to the second. When one of the two fails, all is as before.
     pub fn set(
         &mut self,
-        next: Settings,
+        change: &Map<String, Value>,
         system: impl Fn(&Settings, &Settings) -> Result<(), Fail>,
     ) -> Result<Settings, Fail> {
-        let next = next.known();
+        let next = self.now.with(change);
         system(&self.now, &next)?;
-        if let Err(e) = self.save(&next) {
+        // Only what was changed: the rest can have a value that only a newer version knows.
+        let mut fields = next.fields();
+        fields.retain(|key, _| change.contains_key(key));
+        if let Err(e) = self.save(fields) {
             let _ = system(&next, &self.now);
             return Err(Fail::new("not_saved", e));
         }
@@ -157,14 +178,32 @@ impl Store {
         Ok(next)
     }
 
-    fn save(&mut self, next: &Settings) -> std::io::Result<()> {
+    /// Makes the pictures for `shows`, unless another logo was chosen since then.
+    pub fn draw(
+        &mut self,
+        shows: &str,
+        draw: impl FnOnce() -> Result<(), Fail>,
+    ) -> Result<Settings, Fail> {
+        if shows != self.now.face() {
+            return Ok(self.now.clone());
+        }
+        let done = draw();
+        let icon = if done.is_ok() { shows } else { "" };
+        let icon = [("icon".to_string(), icon.into())];
+        let saved = self.set(&icon.into_iter().collect(), |_, _| Ok(()));
+        done.and(saved)
+    }
+
+    fn save(&mut self, fields: Map<String, Value>) -> std::io::Result<()> {
         if self.broken {
             logs::aside(&self.file)?;
             self.broken = false;
         }
         let mut all = self.all.clone();
-        all.extend(next.fields());
-        logs::save(&self.file, serde_json::to_string_pretty(&all)?)
+        all.extend(fields);
+        logs::save(&self.file, serde_json::to_string_pretty(&all)?)?;
+        self.all = all;
+        Ok(())
     }
 }
 
@@ -294,28 +333,41 @@ mod tests {
         assert_eq!(opens(Some(image.into())), format!("'{image}'"));
     }
 
+    fn one(key: &str, value: impl Into<Value>) -> Map<String, Value> {
+        [(key.to_string(), value.into())].into_iter().collect()
+    }
+
     #[test]
     fn a_change_is_in_the_file_with_all_that_was_there() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("settings.json");
-        std::fs::write(&file, r#"{"tint":"Rose","new":{"a":1}}"#).unwrap();
+        // of a newer version, with a colour that nobody knows here
+        std::fs::write(&file, r#"{"tint":"Neon","new":{"a":1}}"#).unwrap();
         let mut store = Store::open(file.clone());
-        let next = Settings {
-            sound: false,
-            ..store.now.clone()
-        };
-        assert_eq!(store.set(next.clone(), quiet).unwrap(), next);
-        assert_eq!(store.now, next);
-        assert_eq!(json(&file)["new"]["a"], 1);
-        assert_eq!(json(&file)["sound"], false);
-        assert_eq!(Store::open(file.clone()).now, next);
+        let now = store.set(&one("sound", false), quiet).unwrap();
+        assert_eq!((now.sound, &*now.tint, &now), (false, "Ember", &store.now));
+        let want = serde_json::json!({"tint": "Neon", "new": {"a": 1}, "sound": false});
+        assert_eq!(json(&file), want);
+        // another one comes on top of it
+        assert!(!store.set(&one("theme", "dark"), quiet).unwrap().sound);
+        assert_eq!(
+            (&json(&file)["sound"], &json(&file)["theme"]),
+            (&false.into(), &"dark".into())
+        );
+        assert_eq!(Store::open(file.clone()).now, store.now);
         // written beside it first
         assert!(!dir.path().join("settings.new").exists());
-        let odd = Settings {
-            tint: "Neon".into(),
-            ..next
-        };
-        assert_eq!(store.set(odd, quiet).unwrap().tint, "Ember");
+        // what a page made up changes nothing
+        assert_eq!(
+            store.set(&one("tint", "Pink"), quiet).unwrap().tint,
+            "Ember"
+        );
+        assert!(store.set(&one("theme", 7), quiet).is_ok());
+        store.set(&one("other", 7), quiet).unwrap();
+        assert_eq!(
+            (&json(&file)["theme"], json(&file).get("other")),
+            (&"dark".into(), None)
+        );
     }
 
     #[test]
@@ -325,11 +377,7 @@ mod tests {
         std::fs::write(&file, "{\"sound\":").unwrap();
         let mut store = Store::open(file.clone());
         for sound in [false, true] {
-            let next = Settings {
-                sound,
-                ..Default::default()
-            };
-            store.set(next, quiet).unwrap();
+            store.set(&one("sound", sound), quiet).unwrap();
             let old = std::fs::read_to_string(dir.path().join("settings.old"));
             assert_eq!(old.unwrap(), "{\"sound\":");
             assert_eq!(json(&file)["sound"], sound);
@@ -350,32 +398,56 @@ mod tests {
             *held.borrow_mut() = to.shortcut.clone();
             Ok(())
         };
-        let with = |keys: &str| Settings {
-            shortcut: keys.into(),
-            ..Default::default()
-        };
-        let fail = store.set(with("Ctrl+Alt+T"), system).unwrap_err();
+        let with = |keys: &str| one("shortcut", keys);
+        let fail = store.set(&with("Ctrl+Alt+T"), system).unwrap_err();
         assert_eq!((fail.code, &*fail.detail), ("shortcut_taken", "Ctrl+Alt+T"));
-        assert_eq!(
-            (&*store.now.shortcut, &**held.borrow()),
-            ("Ctrl+Alt+P", "Ctrl+Alt+P")
-        );
+        let both = |store: &Store, keys: &str| {
+            assert_eq!((&*store.now.shortcut, &**held.borrow()), (keys, keys));
+        };
+        both(&store, "Ctrl+Alt+P");
         assert_eq!(Store::open(file.clone()).now, Settings::default());
 
         // not saved: the computer goes back too
         std::fs::remove_file(&file).unwrap();
         std::fs::create_dir_all(file.join("x")).unwrap();
-        let fail = store.set(with("Ctrl+Alt+K"), system).unwrap_err();
+        let fail = store.set(&with("Ctrl+Alt+K"), system).unwrap_err();
         assert_eq!(fail.code, "not_saved");
-        assert_eq!(
-            (&*store.now.shortcut, &**held.borrow()),
-            ("Ctrl+Alt+P", "Ctrl+Alt+P")
-        );
+        both(&store, "Ctrl+Alt+P");
         std::fs::remove_dir_all(&file).unwrap();
-        store.set(with("Ctrl+Alt+K"), system).unwrap();
-        assert_eq!(
-            (&*store.now.shortcut, &**held.borrow()),
-            ("Ctrl+Alt+K", "Ctrl+Alt+K")
-        );
+        store.set(&with("Ctrl+Alt+K"), system).unwrap();
+        both(&store, "Ctrl+Alt+K");
+    }
+
+    #[test]
+    fn it_remembers_which_logo_the_files_show() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings.json");
+        let mut store = Store::open(file.clone());
+        let icon = || Store::open(file.clone()).now.icon;
+        assert_eq!(icon(), "");
+        let drawn = RefCell::new(vec![]);
+        let draw = |shows: &'static str| {
+            let drawn = &drawn;
+            move || {
+                drawn.borrow_mut().push(shows);
+                Ok(())
+            }
+        };
+        store.set(&one("logo", "Grip paper"), quiet).unwrap();
+        // an older one that comes late does not win
+        let old = "Loose night Ember";
+        assert_eq!(store.draw(old, draw(old)).unwrap().icon, "");
+        let new = "Grip paper Ember";
+        assert_eq!(store.draw(new, draw(new)).unwrap().icon, new);
+        assert_eq!((&*drawn.borrow(), &*icon()), (&vec![new], new));
+        // one of the two files may be new now, so nobody knows
+        let fail = store.draw(new, || Err(Fail::new("icon", "full")));
+        assert_eq!(fail.unwrap_err().detail, "full");
+        assert_eq!((&*store.now.icon, &*icon()), ("", ""));
+        let odd = Settings {
+            icon: "Loose night Pink".into(),
+            ..Default::default()
+        };
+        assert_eq!(odd.known().icon, "");
     }
 }

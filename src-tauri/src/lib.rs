@@ -18,7 +18,6 @@ use settings::{Settings, Store};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
-use tauri_plugin_global_shortcut::GlobalShortcutExt;
 use watch::{Snapshot, Watch};
 
 static WATCH: OnceLock<Arc<Watch>> = OnceLock::new();
@@ -130,6 +129,9 @@ async fn settings() -> Result<Settings, Fail> {
     store(|store| store.now.clone()).await
 }
 
+/// The fields that a page changed.
+type Change = serde_json::Map<String, serde_json::Value>;
+
 /// Makes the computer follow a change of the settings.
 fn follow(app: &AppHandle, old: &Settings, new: &Settings) -> Result<(), Fail> {
     if new.shortcut != old.shortcut {
@@ -148,9 +150,9 @@ fn follow(app: &AppHandle, old: &Settings, new: &Settings) -> Result<(), Fail> {
 }
 
 #[tauri::command]
-async fn set_settings(app: AppHandle, settings: Settings) -> Result<Settings, Fail> {
+async fn set_settings(app: AppHandle, change: Change) -> Result<Settings, Fail> {
     store(move |store| {
-        let now = store.set(settings, |old, new| follow(&app, old, new))?;
+        let now = store.set(&change, |old, new| follow(&app, old, new))?;
         let _ = app.emit("settings", &now);
         Ok(now)
     })
@@ -168,7 +170,8 @@ struct Keys {
 #[tauri::command]
 async fn keys(app: AppHandle) -> Result<Keys, Fail> {
     store(move |store| Keys {
-        works: app.global_shortcut().is_registered(&*store.now.shortcut),
+        // the other app can be gone by now
+        works: panel::bind(&app, None, &store.now.shortcut).is_ok(),
         command: settings::command(),
     })
     .await
@@ -180,8 +183,18 @@ fn speak(language: String) {
 }
 
 #[tauri::command]
-async fn set_icon(handle: AppHandle, app: Vec<u8>, tray: Vec<u8>) -> Result<(), Fail> {
-    apart(move || panel::set_icon(&handle, app, &tray)).await?
+async fn set_icon(
+    handle: AppHandle,
+    app: Vec<u8>,
+    tray: Vec<u8>,
+    shows: String,
+) -> Result<Settings, Fail> {
+    store(move |store| {
+        let now = store.draw(&shows, || panel::set_icon(&handle, app, &tray))?;
+        let _ = handle.emit("settings", &now);
+        Ok(now)
+    })
+    .await?
 }
 
 #[tauri::command(async)]
@@ -259,7 +272,7 @@ pub fn run() {
             if let Ok(on) = app.autolaunch().is_enabled() {
                 store.now.autostart = on;
             }
-            panel::init(app.handle(), &store)?;
+            panel::init(app.handle(), &mut store)?;
             let _ = SETTINGS.set(Mutex::new(store));
             begin(app.handle().clone());
             Ok(())

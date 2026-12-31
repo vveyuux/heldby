@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte'
   import { keys } from './api.ts'
   import Appearance from './Appearance.svelte'
   import Choice from './Choice.svelte'
@@ -16,18 +17,22 @@
   let hears = $state(false)
   let shortcut = $state.raw<Awaited<ReturnType<typeof keys>>>({ works: true, command: null })
   let copied = $state<boolean | null>(null)
-  trouble.now = null
+  onDestroy(() => (trouble.now = null)) // it was seen
 
   const ask = () => keys().then((now) => (shortcut = now), () => {})
   void ask()
 
+  function listens(e: MouseEvent & { currentTarget: HTMLElement }) {
+    e.currentTarget.focus() // a screen reader can press it without
+    hears = !hears
+  }
   async function listen(e: KeyboardEvent) {
     if (!hears) return
     if (e.key === 'Tab') return // the focus goes on, and it hears no more
     e.preventDefault()
     e.stopPropagation()
     if (e.key === 'Escape') return void (hears = false)
-    const next = pressed(e)
+    const next = pressed(e, MAC)
     if (!next) return
     hears = false
     await put('shortcut', next)
@@ -85,7 +90,7 @@
     {:else}
       <div class="row">
         {@render about('shortcut', t('Shortcut'), hears ? t('Hold {main} with {more}, then press a key', hold) : shortcut.works ? t('Opens the small screen from any app') : t('Another app uses these keys. Choose others.'))}
-        <button class="gh keys" aria-describedby="set-shortcut" onclick={() => (hears = !hears)} onkeydown={listen} onblur={() => (hears = false)}>
+        <button class="gh keys" aria-describedby="set-shortcut" onclick={listens} onkeydown={listen} onblur={() => (hears = false)}>
           {hears ? t('Press the keys') : spoken(chosen.shortcut, MAC)}
         </button>
       </div>

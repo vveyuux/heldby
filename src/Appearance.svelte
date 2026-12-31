@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte'
   import Choice from './Choice.svelte'
   import Dialog from './Dialog.svelte'
   import { t, type Text } from './i18n.svelte.ts'
@@ -10,7 +11,7 @@
 
   let { onclose }: { onclose: () => void } = $props()
 
-  trouble.now = null
+  onDestroy(() => (trouble.now = null)) // it was seen
 
   const plates: Record<string, Text> = { night: 'black', paper: 'white', tone: 'in color' }
   const called = (one: string) => {

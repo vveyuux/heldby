@@ -40,6 +40,19 @@
   --go: var(--tint);
 }
 
+/* The last thing that moved the focus was the mouse. A field keeps its ring. */
+:root {
+  --ring: var(--focus);
+}
+
+:root[data-hand] {
+  --ring: transparent;
+}
+
+:root[data-hand] input:not([type]) {
+  --ring: var(--focus);
+}
+
 :root,
 [data-tint='Ember'] {
   --tint: #ff6a2b;
@@ -117,7 +130,7 @@ input {
 }
 
 :focus-visible {
-  outline: 2px solid var(--focus);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
@@ -242,7 +255,7 @@ input {
 }
 
 .switch:focus-visible::before {
-  outline: 2px solid var(--focus);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 

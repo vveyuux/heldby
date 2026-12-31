@@ -19,12 +19,35 @@ let text = { (path: String) in try! String(contentsOfFile: path, encoding: .utf8
   }
 }
 
-/// `shot` with a name and points for a check, and `size`, which gives the window another height, or `[width, height]`.
+/// To the page it has the focus, which it never takes. Without it WebKit gives no ring to a focus.
+class Window: NSWindow {
+  override var isKeyWindow: Bool { true }
+  override func noResponder(for: Selector) {} // that would beep
+}
+
+/// A real click at a point of the page, or a real key as its number, its letter, and whether Control and Option are held.
+@MainActor func press(_ given: [Any]) {
+  let time = ProcessInfo.processInfo.systemUptime
+  if let x = given[0] as? Double, let y = given[1] as? Double {
+    let at = NSPoint(x: x, y: view.frame.height - y)
+    for (type, force) in [(NSEvent.EventType.leftMouseDown, Float(1)), (.leftMouseUp, 0)] {
+      window.sendEvent(NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: time, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: force)!)
+    }
+  } else {
+    for type in [NSEvent.EventType.keyDown, .keyUp] {
+      window.sendEvent(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: given[2] as! Bool ? [.control, .option] : [], timestamp: time, windowNumber: window.windowNumber, context: nil, characters: given[1] as! String, charactersIgnoringModifiers: given[1] as! String, isARepeat: false, keyCode: UInt16(given[0] as! Double))!)
+    }
+  }
+}
+
+/// `shot` with a name and points for a check, `size`, which gives the window another height, or `[width, height]`, and `press`.
 class Asked: NSObject, WKScriptMessageHandlerWithReply {
   func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) async -> (Any?, String?) {
     if message.name == "size" {
       let wanted = message.body as? [Double] ?? [size.width, message.body as! Double]
       window.setContentSize(NSSize(width: wanted[0], height: wanted[1]))
+    } else if message.name == "press" {
+      press(message.body as! [Any])
     } else {
       let wanted = message.body as! [Any]
       return (await picture("-\(wanted[0])", at: wanted[1] as! [[Double]]), nil)
@@ -38,7 +61,7 @@ app.setActivationPolicy(.prohibited)
 let setup = WKWebViewConfiguration()
 setup.websiteDataStore = .nonPersistent()
 setup.userContentController.addUserScript(WKUserScript(source: text(given[5]), injectionTime: .atDocumentStart, forMainFrameOnly: true))
-for name in ["shot", "size"] {
+for name in ["shot", "size", "press"] {
   setup.userContentController.addScriptMessageHandler(Asked(), contentWorld: .page, name: name)
 }
 let view = WKWebView(frame: size, configuration: setup)
@@ -48,11 +71,12 @@ if view.responds(to: occlusion) {
   typealias Set = @convention(c) (AnyObject, Selector, Bool) -> Void
   unsafeBitCast(view.method(for: occlusion), to: Set.self)(view, occlusion, false)
 }
-let window = NSWindow(contentRect: size, styleMask: [.borderless], backing: .buffered, defer: false)
+let window = Window(contentRect: size, styleMask: [.borderless], backing: .buffered, defer: false)
 window.appearance = NSAppearance(named: given[4] == "dark" ? .darkAqua : .aqua)
 window.alphaValue = 0
 window.ignoresMouseEvents = true
 window.contentView = view
+window.makeFirstResponder(view)
 window.orderBack(nil)
 
 @MainActor func run() async {
