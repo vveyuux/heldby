@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { layout } from './flow.ts'
+
+const row = (id, group, mb, state = 'Running') => ({ id, group, state, mem: mb === null ? null : mb * 1e6 })
+const shop = [row('web', 'shop', 412), row('api', 'shop', 290), row('db', 'shop', 190), row('cache', 'shop', 38)]
+const eight = [...shop, row('blog', 'blog', 180), row('old', 'blog', 96), row('landing', 'landing', 168), row('claude', 'apps', 84)]
+const many = Array.from({ length: 60 }, (_, i) => row(`${i}`, `p${Math.floor(i / 8)}`, 20 + i * 9))
+const middles = (plan, rows) => rows.map(({ id }) => plan.rows[id].y + plan.rows[id].h / 2)
+const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} is not ${b}`)
+
+test('no two rows are closer than the height of one', () => {
+  for (const rows of [eight, many, many.map((e) => ({ ...e, mem: null }))]) {
+    const at = middles(layout(rows, 404), rows)
+    for (let i = 1; i < at.length; i++) assert.ok(at[i] - at[i - 1] >= 30, `${i}: ${at[i - 1]}, ${at[i]}`)
+  }
+})
+
+test('a project is as thick as its rows, and all of it as thick as the projects', () => {
+  for (const rows of [eight, many]) {
+    const plan = layout(rows, 404)
+    for (const [group, { h }] of Object.entries(plan.groups)) near(h, rows.filter((e) => e.group === group).reduce((sum, e) => sum + plan.rows[e.id].h, 0))
+    assert.ok(plan.total.h > 200)
+    near(plan.total.h, Object.values(plan.groups).reduce((sum, { h }) => sum + h, 0))
+  }
+})
+
+test('eight rows fit, sixty scroll, and nothing gets smaller for it', () => {
+  assert.equal(layout(eight, 404).height, 404)
+  const plan = layout(many, 404)
+  assert.ok(plan.height > 60 * 30)
+  const at = middles(plan, many)
+  assert.ok(at[0] >= 15 && at.at(-1) <= plan.height - 15)
+})
+
+test('a lot of memory makes the bands thinner, not the map higher', () => {
+  const { total, height } = layout([row('model', 'apps', 140000), row('web', 'shop', 412)], 404)
+  assert.ok(total.h < 230 && height === 404)
+})
+
+test('a stopped row has no thickness and keeps its place', () => {
+  const before = layout(eight, 404)
+  const after = layout(eight.map((e) => (e.id === 'cache' ? { ...e, state: 'Stopped' } : e)), 404)
+  assert.equal(after.rows.cache.h, 0)
+  near(middles(after, eight)[3], middles(before, eight)[3])
+})
+
+test('one whose memory nobody knows has a place too', () => {
+  const plan = layout([row('a', 'shop', null), row('b', 'shop', 100)], 404)
+  assert.equal(plan.rows.a.h, 0)
+  assert.ok(plan.rows.b.y > plan.rows.a.y)
+})
+
+test('what a row says takes its room below it, and the name of a project is above all', () => {
+  const plan = layout(eight, 404, { web: 90 })
+  const [web, api] = middles(plan, eight)
+  assert.ok(api - web >= 15 + 90 + 15)
+  assert.ok(Math.min(...Object.values(plan.groups).map(({ y }) => y)) >= 25)
+})
+
+test('without rows, or without a window yet, every number is one', () => {
+  for (const plan of [layout([], 404), layout([], 0), layout(eight, 0), layout(shop.map((e) => ({ ...e, state: 'Stopped' })), 404)])
+    for (const n of [plan.height, plan.total.y, plan.total.h, ...[...Object.values(plan.rows), ...Object.values(plan.groups)].flatMap(({ y, h }) => [y, h])]) assert.ok(Number.isFinite(n))
+})

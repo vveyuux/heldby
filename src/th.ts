@@ -42,6 +42,44 @@ export const th = {
   '{port} just changed. Choose it again.': '{port} เพิ่งเปลี่ยนไป เลือกใหม่อีกที',
   "{name} runs again. Its log won't show in the old terminal.": '{name} เปิดแล้ว แต่ log จะไม่ขึ้นใน terminal เดิม',
 
+  // The big window
+  'Version {version}': 'เวอร์ชัน {version}',
+  Settings: 'ตั้งค่า',
+  'This computer': 'เครื่องนี้',
+  Apps: 'แอป',
+  Others: 'อื่นๆ',
+  'What you choose is shown here.': 'เลือกแถวไหน รายละเอียดจะขึ้นตรงนี้',
+  Open: 'เปิดดู',
+  'Copy link': 'คัดลอกลิงก์',
+  'Start again': 'เปิดใหม่',
+  'Running for': 'เปิดมาแล้ว',
+  Memory: 'RAM',
+  'Started with': 'คำสั่งที่เปิด',
+  'not known': 'ไม่รู้',
+  'Docker container': 'container ใน Docker',
+  "The browser didn't open. Copy the link instead.": 'เปิด browser ไม่ได้ คัดลอกลิงก์ไปเปิดเองได้',
+  "The link couldn't be copied: {link}": 'คัดลอกไม่สำเร็จ ลิงก์คือ {link}',
+  'Older than a day': 'เปิดค้างเกิน 1 วัน',
+  'All clear': 'ไม่มีค้าง',
+  'Nothing has been left on.': 'ไม่มีตัวไหนเปิดค้างไว้',
+  'Frees {size}': 'หยุดแล้วได้คืน {size}',
+
+  // Before it quits
+  "After this, HeldBy can't start the {n} you stopped again.": '{n} ตัวที่หยุดไว้จะเปิดกลับจากแอปไม่ได้',
+  'Quit HeldBy?': 'ออกจาก HeldBy เลยไหม',
+  'Not yet': 'ยังไม่ออก',
+  'Quit HeldBy': 'ออกจาก HeldBy',
+
+  // The name of a project
+  'Rename {name}': 'เปลี่ยนชื่อ {name}',
+  'Name of the project': 'ชื่อโปรเจกต์',
+  Folder: 'folder',
+  'Docker Compose': 'Docker Compose',
+  'Only HeldBy shows this name. Nothing in the project changes.': 'เปลี่ยนแค่ชื่อที่เห็นใน HeldBy ไม่แตะอะไรในโปรเจกต์',
+  'Use the folder name': 'ใช้ชื่อ folder',
+  'Use the Compose name': 'ใช้ชื่อจาก Compose',
+  Save: 'บันทึก',
+
   // A row
   starting: 'กำลังเปิด',
   stopping: 'กำลังปิด',

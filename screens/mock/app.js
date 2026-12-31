@@ -122,9 +122,13 @@
     sounds: 0,
     asleep: false,
     still: false,
+    /** Is it dark, whatever the computer says? */
+    night: undefined,
     /** How much of the screen is free. Without it the window stays as it is. */
     room: 0,
     resize,
+    /** How many ms later than they should the frames come. */
+    pace: 0,
     /** The computer has no sound. */
     silent: false,
     frames: () => frames,
@@ -152,11 +156,13 @@
   // This window never has the focus, and the computer may move or not.
   document.hasFocus = () => !__rust.asleep
   const match = window.matchMedia.bind(window)
-  const still = Object.defineProperty(new EventTarget(), 'matches', { get: () => __rust.still })
-  window.matchMedia = (query) => (query.includes('reduced-motion') ? still : match(query))
+  const said = (get) => Object.defineProperty(new EventTarget(), 'matches', { get })
+  const still = said(() => __rust.still)
+  const night = said(() => __rust.night ?? match('(prefers-color-scheme: dark)').matches)
+  window.matchMedia = (query) => (query.includes('reduced-motion') ? still : query.includes('color-scheme') ? night : match(query))
   let frames = 0
   const frame = window.requestAnimationFrame.bind(window)
-  window.requestAnimationFrame = (f) => (frames++, frame(f))
+  window.requestAnimationFrame = (f) => (frames++, __rust.pace ? setTimeout(() => frame(f), __rust.pace) : frame(f))
   Object.defineProperty(navigator, 'language', { value: __language })
   Object.defineProperty(navigator, 'clipboard', {
     value: {

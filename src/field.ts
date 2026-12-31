@@ -2,7 +2,7 @@ import { prefersReducedMotion } from 'svelte/motion'
 import type { Entry } from './api.ts'
 import { colours } from './colours.svelte.ts'
 import { shade } from './format.ts'
-import type { Dot } from './grains.ts'
+import { chance, solve, type Dot } from './grains.ts'
 import { isDark } from './look.svelte.ts'
 import { COLUMN, columns, pick, scale } from './pick.ts'
 
@@ -15,11 +15,6 @@ const [TICK, HIGH] = [2.1, 5]
 /** The part of one row. `x` moves to `to`, `full` and `lit` go from 0 to 1. */
 type Part = { entry: Entry; color: string; wide: number; x: number; to: number; full: number; lit: number; on: boolean; gone: boolean }
 
-/** The same number every time, from 0 to 1. */
-const chance = (n: number) => {
-  const wild = Math.sin(n * 127.1) * 43758.5453
-  return wild - Math.floor(wild)
-}
 const is = (entry: Entry, id: string | null) => entry.id === id || entry.many.some((one) => one.id === id)
 
 /** The memory of the rows, as ticks. */
@@ -37,12 +32,6 @@ export function field(canvas: HTMLCanvasElement) {
   /** The light that runs along when a row goes. */
   let wave = WIDTH * 2
   const pointer = { x: 0, y: 0, here: false, near: 0 }
-
-  /** A canvas knows no variables, so its own style works them out. */
-  function solve(css: string) {
-    canvas.style.color = css
-    return getComputedStyle(canvas).color
-  }
 
   function draw(now: number) {
     const still = prefersReducedMotion.current
@@ -101,7 +90,7 @@ export function field(canvas: HTMLCanvasElement) {
       const hits = new Set(pick(entries, null, q).hits)
       const fits = scale(shown.map((e) => e.mem! / 1e6), WIDTH)
       mb = fits.mb
-      empty = solve('light-dark(#00000012, #ffffff0c)')
+      empty = solve(canvas, 'light-dark(#00000012, #ffffff0c)')
       const old = new Map(parts.map((part) => [part.entry.id, part]))
       let to = 0
       const next = shown.flatMap((entry) => {
@@ -110,7 +99,7 @@ export function field(canvas: HTMLCanvasElement) {
         const on = hits.has(entry) && (!focus || is(entry, focus))
         const { x = to, full = 0, lit = on ? 1 : 0.17 } = old.get(entry.id) ?? {}
         old.delete(entry.id)
-        const part = { entry, color: solve(shade(entry, entries, colours())), wide, x, to, full, lit, on, gone: false }
+        const part = { entry, color: solve(canvas, shade(entry, entries, colours())), wide, x, to, full, lit, on, gone: false }
         to += wide * COLUMN + fits.gap
         return part
       })

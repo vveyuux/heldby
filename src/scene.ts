@@ -1,4 +1,4 @@
-import { context, grid, letterTicks, load, ticks, type Tick } from './ticks.ts'
+import { context, grid, isEmoji, letterPicture, letterTicks, load, ticks, type Tick } from './ticks.ts'
 import { linear, rgb, tones, type Art } from './tones.ts'
 
 const VERTEX = `#version 300 es
@@ -94,6 +94,8 @@ vec3 circuitDay(vec2 p, float a) {
 
 // ---- the cartridge ----
 vec2 labelAt(vec3 q) { vec2 uv = (q.xy - vec2(0., .03)) / vec2(1.48, 1.08) + .5; uv.y = 1. - uv.y; return uv; }
+// At the edge of the screen the graphics card would take the smallest copy of a picture, which is one colour, and draw a line of it.
+vec4 labelHere(vec2 uv) { return picture > .5 ? textureLod(label, uv, max(0., log2(1090. / zoom))) : texture(label, uv); }
 float lights(vec4 t) { return smoothstep(t.b - .06, t.b + .06, power * 1.12); }
 vec3 grey(vec3 c, float keep) { return mix(vec3(dot(c, vec3(.3, .5, .2))), c, keep); }
 // A picture keeps its colours: this undoes the curve at the end of main.
@@ -108,7 +110,7 @@ vec3 shadeNight(vec3 q, vec3 rd) {
   float inner = power * (1.5 * exp(-up * 1.1) + .30 + .14 * exp(-abs(l) * 7.)) + flash * 1.6 * exp(-up * .7);
   if (q.z > .10 && l < -.004 && n.z > .6) {
     vec2 uv = labelAt(q);
-    vec4 t = texture(label, uv);
+    vec4 t = labelHere(uv);
     vec3 c = dusk * (.10 + .22 * power) + body * power * .5 * smoothstep(-.09, 0., l);
     if (picture > .5) {
       c = c * (1. - t.a) + grey(beforeTone(t.rgb * .9), power) * (.05 + power * .95 + flash * .6);
@@ -143,7 +145,7 @@ vec3 shadeDay(vec3 q, vec3 rd) {
   float up = q.y + 1.06;
   if (q.z > .10 && l < -.004 && n.z > .6) {
     vec2 uv = labelAt(q);
-    vec4 own = texture(label, uv), t = own * (1. - picture);
+    vec4 own = labelHere(uv), t = own * (1. - picture);
     vec3 halo = glow * (1. - picture) * (textureLod(label, uv, 3.).r * .30 + textureLod(label, uv, 4.6).r * .42 + textureLod(label, uv, 6.).r * .34);
     vec3 run = mix(dusk, body, .22) * (.75 + t.g * .35) + halo * .55 + body * .22 * smoothstep(-.09, 0., l);
     vec3 off = mix(mix(dusk, body, .42), card * .66, .07) * (1. - .07 * t.g);
@@ -322,7 +324,7 @@ function logo(found: Tick[]): ImageData {
 }
 
 /** The whole picture in the middle of the screen. */
-function whole(image: HTMLImageElement): ImageData {
+function whole(image: HTMLImageElement | HTMLCanvasElement): ImageData {
   const scale = Math.min((GRID.logoWidth * FINE) / image.width, (GRID.logoHeight * FINE) / image.height)
   const [width, height] = [image.width * scale, image.height * scale]
   const to = context(WIDE, HIGH)
@@ -342,17 +344,18 @@ function behind(element: HTMLElement) {
 }
 
 /**
- * A cartridge in its port, on the whole of `host`. `cx`, `cy` and `zoom` are parts of the width and height.
- * Null when this computer cannot draw it. It moves only while the window has the focus and the program runs.
+ * A cartridge in its port, on the whole of `host`. `cx`, `cy` and `zoom` are parts of the height, so a wider card leaves it where it is.
+ * Null when this computer cannot draw it, and `onSlow` when it turns out to be too slow for it: then the scene has stopped, and is there to destroy.
+ * It moves only while the window has the focus and the program runs.
  */
 export function scene(
   host: HTMLElement,
-  { cx, cy, zoom, onSeat }: { cx: number; cy: number; zoom: number; onSeat?(): void },
+  { cx, cy, zoom, onSeat, onSlow }: { cx: number; cy: number; zoom: number; onSeat?(): void; onSlow?(): void },
 ) {
   const canvas = document.createElement('canvas')
   canvas.style.cssText = 'display: block; width: 100%; height: 100%'
   canvas.setAttribute('aria-hidden', 'true')
-  const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'low-power' })
+  const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'low-power', failIfMajorPerformanceCaveat: true })
   if (!gl) return null
 
   let program: WebGLProgram | null = null
@@ -417,11 +420,13 @@ export function scene(
 
   let request = 0
   let last = 0
-  let slow = 0
+  /** Late frames, how long they took, and how many of them in a row took so long that nothing seems to move. */
+  let [slow, spent, stuck] = [0, 0, 0]
+  /** 0 is a display that is slow itself, as one of 30 Hz: fewer pixels do not help it. */
   let scale = 1
 
   function size() {
-    const density = Math.min(2, Math.max(1.5, devicePixelRatio || 1)) * scale
+    const density = Math.min(2, Math.max(1.5, devicePixelRatio || 1)) * (scale || 1)
     canvas.width = Math.round(host.clientWidth * density)
     canvas.height = Math.round(host.clientHeight * density)
   }
@@ -441,24 +446,33 @@ export function scene(
     const floats = { zoom: height * zoom, time, lift, turn, power, flash, wave, day: card[1] > 0.4 ? 1 : 0, picture: shown.picture ? 1 : 0 }
     const colors = { body, glow, dusk, card }
     gl.viewport(0, 0, width, height)
-    gl.uniform2f(at.origin, width * cx, height * (1 - cy))
+    gl.uniform2f(at.origin, height * cx, height * (1 - cy))
     for (const name of FLOATS) gl.uniform1f(at[name], floats[name])
     for (const name of COLORS) gl.uniform3fv(at[name], colors[name])
     gl.drawArrays(gl.TRIANGLES, 0, 3)
   }
 
+  /** Gives a slow computer fewer pixels. False when that was not enough. */
+  function keepsUp(late: number) {
+    stuck = late > 0.08 ? stuck + 1 : 0
+    if (stuck > 7) return false
+    ;[slow, spent] = late > 0.026 ? [slow + 1, spent + late] : slow > 2 ? [slow - 2, spent * (1 - 2 / slow)] : [0, 0]
+    if (slow <= 40 || !scale) return true
+    if (scale === 0.5 && spent / slow > 0.045) return false
+    scale = scale > 0.5 ? scale - 0.25 : 0
+    slow = spent = 0
+    size()
+    return true
+  }
+
   function frame(now: number) {
     request = 0
-    const dt = Math.min(0.034, (now - last) / 1000 || 0.016)
+    const late = (now - last) / 1000 || 0.016
+    if (!keepsUp(late)) return onSlow?.()
+    const dt = Math.min(0.034, late)
     last = now
     time += dt
     since += dt
-    slow = dt > 0.026 ? slow + 1 : Math.max(0, slow - 2)
-    if (slow > 40 && scale > 0.5) {
-      scale -= 0.25
-      slow = 0
-      size()
-    }
     const near = (to: number, rate: number) => (power += (to - power) * (1 - Math.exp(-dt * rate)))
     if (!on) {
       speed += ((OUT - lift) * 170 - speed * 13) * dt
@@ -538,10 +552,10 @@ export function scene(
       const mine = ++asked
       const found =
         'icon' in art ? await ticks(art.icon, GRID)
-        : 'letter' in art ? await letterTicks(art.letter, GRID)
+        : 'letter' in art ? (isEmoji(art.letter) ? letterPicture(art.letter) : await letterTicks(art.letter, GRID))
         : await load(art.image)
       if (mine !== asked) return
-      const picture = found instanceof HTMLImageElement
+      const picture = !!found && !Array.isArray(found)
       const { base, glow, dusk } = tones('icon' in art ? art.icon.h : '')
       shown = { pixels: picture ? whole(found) : logo(found ?? []), picture, body: rgb(base), glow: rgb(glow), dusk: rgb(dusk) }
       upload()

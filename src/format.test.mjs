@@ -20,6 +20,7 @@ test('memory never says 1000 MB, and never 0 for a program that runs', () => {
   assert.deepEqual(size(1.44e9), ['1.44', 'GB'])
   assert.deepEqual(size(999.7e6), ['1.00', 'GB'])
   assert.deepEqual(size(2e5), ['1', 'MB'])
+  assert.deepEqual(size(0), ['0', 'MB'])
 })
 
 test('names are joined the way people say them', () => {

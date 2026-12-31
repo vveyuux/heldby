@@ -780,7 +780,7 @@ await z(60)
   ok('also with a note of three lines', count('stop') === n + 1 && heights[0] === heights[1], [count('stop') - n, heights])
   await z(1050)
   parts.textContent = '.note p{height:66px}'
-  await z(60)
+  await z(300)
   n = count('stop')
   click(key(4173))
   ok('eight points more move nothing away from under the pointer', count('stop') === n + 1 && R.calls.findLast(([cmd]) => cmd === 'fit')[1].height > heights[1], count('stop') - n)

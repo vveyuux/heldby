@@ -1,13 +1,14 @@
 <script lang="ts">
   import type { Entry, Yes } from './api.ts'
   import { tick } from 'svelte'
+  import type { Attachment } from 'svelte/attachments'
   import Cartridge from './Cartridge.svelte'
   import { colours } from './colours.svelte.ts'
   import { pieces } from './find.ts'
-  import { age, called, list, shade, size } from './format.ts'
+  import { age, called, list, shade, weight } from './format.ts'
   import { language, t } from './i18n.svelte.ts'
   import { isPort } from './pick.ts'
-  import { moved, ok } from './steady.ts'
+  import { moved, ok, press } from './steady.ts'
   import type { Art } from './tones.ts'
   import { others, reasons, why, words } from './why.ts'
 
@@ -25,6 +26,10 @@
     q?: string
     /** A folded row can be opened, and is it now? */
     open?: boolean
+    /** On the map: the row is slim, and this puts it in its place. */
+    place?: Attachment<HTMLLIElement>
+    /** The pointer is on another one. */
+    dim?: boolean
     onpick: () => void
     /** Stop it when it runs, else start it. */
     ontoggle: () => void
@@ -35,7 +40,7 @@
     /** Copies the text, or without one what `line()` says. Rejects when there is no command to read. */
     oncopy: (text?: string) => Promise<Copy>
   }
-  let { entry, all, art, selected = false, hit = true, q = '', open, onpick, ontoggle, onyes, onkeeper, oncancel, oncopy }: Props = $props()
+  let { entry, all, art, selected = false, hit = true, q = '', open, place, dim = false, onpick, ontoggle, onyes, onkeeper, oncancel, oncopy }: Props = $props()
 
   const port = $derived(`${entry.ports[0]}`)
   const name = $derived(called(entry, language.now))
@@ -49,6 +54,8 @@
     if (running && !entry.started) return '' // nobody can say
     return running ? age(Date.now() / 1000 - entry.started, language.now) : t('stopped')
   })
+  /** A slim row has room for one of the two: its memory, as long as nothing else matters more. */
+  const brief = $derived(!!place && running && !entry.old && entry.mem !== null)
   // A stop is on its way: what the row said before is over.
   const fail = $derived(entry.state === 'Stopping' ? null : entry.fail)
   const rest = $derived(entry.state === 'Stopped' ? entry.rest : null)
@@ -88,16 +95,6 @@
     moved([entry.id], performance.now())
     copy = copied = null
   })
-
-  /** For every button that stops something. */
-  const press = (run: () => void) => ({
-    onclick: (e: MouseEvent) => {
-      if (ok(entry.id, e.detail, performance.now())) run()
-    },
-    onkeydown: (e: KeyboardEvent) => {
-      if (e.repeat && e.key === 'Enter') e.preventDefault()
-    },
-  })
 </script>
 
 {#snippet copier(text?: string)}
@@ -109,8 +106,9 @@
 
 <li
   data-id={entry.id}
-  class={{ selected, off: entry.state === 'Stopped', gone: !hit }}
+  class={{ selected, off: entry.state === 'Stopped', gone: !hit, slim: !!place, dim }}
   inert={!hit}
+  {@attach place}
   style:--c={shade(entry, all, colours())}
 >
   <div class="all">
@@ -127,14 +125,14 @@
           </span>
           {#if entry.many.length}<small class="m">×{entry.many.length}</small>{/if}
         </span>
-        <span class={{ m: true, old: entry.old && running }}>{when}</span>
-        {#if !entry.cancel}
-          <span class="m mem">{running && entry.mem !== null ? size(entry.mem).join(' ') : ''}</span>
+        {#if !brief}<span class={{ m: true, old: entry.old && running }}>{when}</span>{/if}
+        {#if !entry.cancel && (!place || brief)}
+          <span class="m mem">{running && entry.mem !== null ? weight(entry.mem) : ''}</span>
         {/if}
         {#if open !== undefined}<svg viewBox="0 0 16 16" aria-hidden="true"><path d={open ? 'M4 6.5l4 4 4-4' : 'M6.5 4l4 4-4 4'} /></svg>{/if}
       </button>
       {#if entry.cancel}
-        <button class="gh cancel" aria-label="{t('Cancel')} {label}" {...press(oncancel)}>{t('Cancel')}</button>
+        <button class="gh cancel" aria-label="{t('Cancel')} {label}" {...press(entry.id, oncancel)}>{t('Cancel')}</button>
       {/if}
       {#if open !== undefined}
         <!-- the whole row opens it -->
@@ -147,7 +145,7 @@
           aria-checked={running || entry.state === 'Starting'}
           aria-disabled={waits}
           aria-label={label}
-          {...press(() => waits || ontoggle())}
+          {...press(entry.id, () => waits || ontoggle())}
         ></button>
       {:else if entry.again === 'Copy'}
         <button class="copy" aria-label="{t(copied === '' ? 'Copied' : 'Copy command')} {label}" onclick={() => take()}>
@@ -170,12 +168,12 @@
           <div class="buttons">
             {#if service}{@render copier(service.detail)}{/if}
             {#if fail.ask === 'warned'}
-              <button class="gh" aria-label="{t('Stop anyway')} {label}" {...press(() => onyes(fail.ask))}>{t('Stop anyway')}</button>
+              <button class="gh" aria-label="{t('Stop anyway')} {label}" {...press(entry.id, () => onyes(fail.ask))}>{t('Stop anyway')}</button>
             {:else if fail.ask === 'force'}
-              <button class="gh" aria-label="{t('Force close')} {label}" {...press(() => onyes(fail.ask))}>{t('Force close')}</button>
+              <button class="gh" aria-label="{t('Force close')} {label}" {...press(entry.id, () => onyes(fail.ask))}>{t('Force close')}</button>
             {/if}
             {#if entry.keeper}
-              <button class="gh" {...press(onkeeper)}><span class="cut">{t('Stop {name}', { name: entry.keeper })}</span></button>
+              <button class="gh" {...press(entry.id, onkeeper)}><span class="cut">{t('Stop {name}', { name: entry.keeper })}</span></button>
             {/if}
             {#if entry.state === 'Stopped' && entry.again === 'Switch'}{@render copier()}{/if}
           </div>
@@ -222,6 +220,7 @@
 
 <style>
   li {
+    --high: 39px;
     display: grid;
     grid-template-rows: 1fr;
     border-radius: 13px;
@@ -232,6 +231,39 @@
   li.gone {
     grid-template-rows: 0fr;
     opacity: 0;
+  }
+
+  /* Its band ends beside it, with the colour of the row. */
+  .slim {
+    --high: 30px;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    border-radius: 10px;
+    transition: opacity 0.2s;
+  }
+
+  .slim .all::before {
+    content: none;
+  }
+
+  .slim .pick {
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    padding-left: 8px;
+    border-radius: 10px;
+  }
+
+  .slim .pick.folds {
+    grid-template-columns: 44px minmax(0, 1fr) auto 37px;
+  }
+
+  .slim .note {
+    padding: 0 10px 8px 8px;
+  }
+
+  .dim {
+    opacity: 0.32;
   }
 
   .selected {
@@ -264,7 +296,7 @@
   .line {
     display: flex;
     align-items: center;
-    height: 39px;
+    height: var(--high);
     padding-right: 3px;
   }
 
@@ -356,14 +388,14 @@
     flex: none;
     position: relative;
     width: 46px;
-    height: 39px;
+    height: var(--high);
   }
 
   .switch::before {
     content: '';
     position: absolute;
     left: 8px;
-    top: 10.5px;
+    top: calc(var(--high) / 2 - 9px);
     width: 30px;
     height: 18px;
     border-radius: 99px;
@@ -375,7 +407,7 @@
     content: '';
     position: absolute;
     left: 22px;
-    top: 12.5px;
+    top: calc(var(--high) / 2 - 7px);
     width: 14px;
     height: 14px;
     border-radius: 50%;
@@ -418,16 +450,6 @@
   .copy:focus-visible {
     border-radius: 13px;
     outline-offset: -4px;
-  }
-
-  svg {
-    width: 15px;
-    height: 15px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.4;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
 
   /* It takes its place at once, so that a row below never slides under the pointer. Only the text fades in. */
@@ -488,15 +510,6 @@
     align-content: center;
     max-width: 100%;
     color: var(--ink);
-  }
-
-  /* Both texts of a button are always there, so it never changes its width. */
-  .gh span {
-    grid-area: 1 / 1;
-  }
-
-  .gh .gone {
-    visibility: hidden;
   }
 
   .cut {

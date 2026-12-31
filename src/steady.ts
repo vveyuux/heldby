@@ -22,6 +22,16 @@ export function moved(ids: string[], now: number) {
 export const ok = (id: string, detail: number, now: number) =>
   detail === 0 || (detail === 1 && now - (last.get(id) ?? -Infinity) >= REST)
 
+/** For every button that stops something: what it does, unless the click was not meant for it or Enter is held down. */
+export const press = (id: string, run: () => void) => ({
+  onclick: (e: MouseEvent) => {
+    if (ok(id, e.detail, performance.now())) run()
+  },
+  onkeydown: (e: KeyboardEvent) => {
+    if (e.repeat && e.key === 'Enter') e.preventDefault()
+  },
+})
+
 const spots = () => [...document.querySelectorAll<HTMLElement>('[data-id]:not([inert])')].map((el) => ({ id: el.dataset.id!, y: el.getBoundingClientRect().top }))
 
 /** Every change that the person did not just ask for goes through here, so that no click lands on what it moved. */

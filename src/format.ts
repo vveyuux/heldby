@@ -11,9 +11,14 @@ export function age(seconds: number, lang: Language): string {
 }
 
 export function size(bytes: number): [string, 'MB' | 'GB'] {
-  const mb = Math.max(1, Math.round(bytes / 1e6))
+  const mb = bytes && Math.max(1, Math.round(bytes / 1e6))
   return mb < 1000 ? [`${mb}`, 'MB'] : [(bytes / 1e9).toFixed(2), 'GB']
 }
+
+/** The same as one text. */
+export const weight = (bytes: number) => size(bytes).join(' ')
+
+export const sum = (entries: Entry[]) => entries.reduce((all, e) => all + (e.mem ?? 0), 0)
 
 /** Rust sends no name when nobody can say whose it is. */
 export const called = ({ name }: { name: string }, lang: Language) => name || (lang === 'th' ? 'ไม่รู้เจ้าของ' : 'Unknown owner')

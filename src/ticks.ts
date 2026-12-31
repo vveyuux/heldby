@@ -127,3 +127,16 @@ export async function letterTicks(letter: string, g: Grid): Promise<Tick[]> {
     to.fillText(letter, ROUGH / 2, ROUGH / 2)
   }, g)
 }
+
+/** Ticks would leave only the outline of these. */
+export const isEmoji = (letter: string) => /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(letter)
+
+/** An emoji with its colours. */
+export function letterPicture(letter: string): HTMLCanvasElement {
+  const to = context(ROUGH, ROUGH)
+  to.font = `${ROUGH * 0.8}px sans-serif`
+  to.textAlign = 'center'
+  to.textBaseline = 'middle'
+  to.fillText(letter, ROUGH / 2, ROUGH / 2)
+  return to.canvas
+}

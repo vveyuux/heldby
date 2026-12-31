@@ -60,5 +60,7 @@ export const quit = () => invoke<void>('quit')
 export const onPorts = (f: (s: Snapshot) => void) => getCurrentWindow().listen<Snapshot>('ports', (e) => f(e.payload))
 export const onShown = (f: (at: number) => void) => getCurrentWindow().listen<number>('shown', (e) => f(e.payload))
 export const onHidden = (f: () => void) => getCurrentWindow().listen('hidden', f)
+/** What the big window should show, from `openBoard`. */
+export const onShow = (f: (what: 'help' | 'changes' | 'settings' | 'quit') => void) => getCurrentWindow().listen<Parameters<typeof f>[0]>('show', (e) => f(e.payload))
 /** Only after the page listens. The first start then opens the small screen. */
 export const ready = () => invoke<void>('ready')

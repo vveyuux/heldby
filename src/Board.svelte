@@ -1,0 +1,573 @@
+<script lang="ts">
+  import { tick, type ComponentProps } from 'svelte'
+  import type { Attachment } from 'svelte/attachments'
+  import { prefersReducedMotion, Tween } from 'svelte/motion'
+  import { version } from '../package.json'
+  import { onHidden, onShow, onShown, quit, rename, type Entry, type Snapshot } from './api.ts'
+  import { colours } from './colours.svelte.ts'
+  import { Desk } from './desk.svelte.ts'
+  import Detail from './Detail.svelte'
+  import { art } from './faces.svelte.ts'
+  import { flow, layout, ROW, type Over } from './flow.ts'
+  import { hue, shade, size, sum, weight } from './format.ts'
+  import { t } from './i18n.svelte.ts'
+  import { isDark, look } from './look.svelte.ts'
+  import Older from './Older.svelte'
+  import { flat, stoppable, tucked } from './pick.ts'
+  import Rename from './Rename.svelte'
+  import Row from './Row.svelte'
+  import { pour, thud } from './sound.ts'
+  import { moved, press, shifted, steadily, type Spot } from './steady.ts'
+
+  type Props = { now: Snapshot | null; copy: (id: string, text?: string) => ReturnType<ComponentProps<typeof Row>['oncopy']> }
+  let { now, copy }: Props = $props()
+
+  const desk = new Desk(() => now, () => {
+    thud()
+    pour(0.05)
+  })
+  desk.stay = 5000 // nothing else needs the place where it tells
+  let picked = $state<string | null>(null)
+  /** The chosen row as it was last. When it goes away by itself this is what is left of it. */
+  let kept = $state.raw<Entry | null>(null)
+  let more = $state(false)
+  /** Folded rows that are open. */
+  let opened = $state.raw<Record<string, boolean>>({})
+  let over = $state.raw<Over>(null)
+  let renaming = $state.raw<Entry | null>(null)
+  let asking = $state(false)
+
+  const all = $derived(desk.all)
+  const hidden = $derived(all.filter(tucked))
+  const main = $derived(all.filter((e) => !tucked(e)))
+  /** Any row by its id, also one in a folded row. */
+  const find = (id: string | null) => all.flatMap((e) => [e, ...e.many]).find((e) => e.id === id) ?? null
+  const chosen = $derived(find(picked))
+  const old = $derived(flat(main).filter((e) => e.old && stoppable(e)))
+  const says = $derived(desk.said && desk.clock - desk.said.at >= 3000 ? '' : desk.says)
+
+  // The map.
+  /** The row that opens the hidden ones, and the group they are in. No row or project of Rust is called that. */
+  const [MORE, OTHERS] = ['more', 'others']
+  const unfold = (entries: Entry[], group?: string) =>
+    entries.flatMap((e) => [e, ...(opened[e.id] ? e.many : [])]).map((entry) => ({ entry, group: group ?? entry.group }))
+  const rows = $derived(unfold(main))
+  const others = $derived(more ? unfold(hidden, OTHERS) : [])
+  const sums = (entries: Entry[]) => sum(entries.filter((e) => e.state !== 'Stopped'))
+  const projects = $derived([
+    ...[...new Set(main.map((e) => e.group))].map((group) => {
+      const its = main.filter((e) => e.group === group)
+      const apps = group === 'apps'
+      return { group, name: apps ? t('Apps') : its[0].project, own: apps ? null : its[0], mem: sums(its), off: its.every((e) => e.state === 'Stopped'), stop: apps ? [] : its.filter(stoppable) }
+    }),
+    ...(hidden.length ? [{ group: OTHERS, name: t('Others'), own: null, mem: more ? sums(hidden) : 0, off: false, stop: [] }] : []),
+  ])
+  const total = Tween.of(() => projects.reduce((all, { mem }) => all + mem, 0), { duration: () => (prefersReducedMotion.current || !desk.open || !document.hasFocus() ? 0 : 600) })
+
+  let box = $state<HTMLElement>()
+  let map = $state.raw<ReturnType<typeof flow> | null>(null)
+  let height = $state(0)
+  /** What stands beside the bands: a row by its id, a project by its group. */
+  const placed: Record<string, HTMLElement> = {}
+  /** How high the text below a row is. */
+  let notes = $state.raw<Record<string, number>>({})
+  const sized = new ResizeObserver(() => {
+    const high = Object.entries(placed).map(([id, el]) => [id, el.offsetHeight - ROW] as const)
+    notes = Object.fromEntries(high.filter(([, extra]) => extra > 0))
+  })
+  const place = (id: string): Attachment<HTMLElement> => (el) => {
+    placed[id] = el
+    return () => void (placed[id] === el && delete placed[id])
+  }
+  /** Always the same one, so it runs once for a row. */
+  const placeRow: Attachment<HTMLLIElement> = (el) => {
+    sized.observe(el)
+    const gone = place(el.dataset.id!)(el)
+    return () => {
+      sized.unobserve(el)
+      gone?.()
+    }
+  }
+
+  // An open row leaves its memory to those in it.
+  const streams = $derived([
+    ...rows,
+    ...(hidden.length ? [{ group: OTHERS, entry: null }] : []),
+    ...others,
+  ].map(({ entry, group }) => entry
+    ? { id: entry.id, group, state: entry.state, mem: opened[entry.id] ? null : entry.mem, color: shade(entry, all, colours()) }
+    : { id: MORE, group, state: 'Stopped' as const, mem: null, color: 'var(--apps)' }))
+  const plan = $derived(layout(streams, height, notes))
+  function color(group: string) {
+    const at = group === OTHERS ? -1 : hue(group, colours())
+    return at < 0 ? 'var(--apps)' : `var(--p${at})`
+  }
+  $effect(() => {
+    void [look.tint, isDark(), prefersReducedMotion.current]
+    map?.set(streams, Object.fromEntries(projects.map(({ group }) => [group, color(group)])), plan)
+  })
+  $effect(() => map?.point(lit))
+
+  /** The button that stops a project is another one when it stops others. */
+  const whole = (stop: Entry[]) => `all:${stop.map((e) => e.id).join()}`
+  // The rows glide to their places, and only the plan knows at once how far.
+  let spots: Spot[] = []
+  $effect(() => {
+    const next = [
+      ...streams.map(({ id }) => ({ id, y: plan.rows[id].y + plan.rows[id].h / 2 })),
+      ...projects.filter(({ stop }) => stop.length > 1).map(({ group, stop }) => ({ id: whole(stop), y: plan.groups[group].y })),
+    ]
+    moved(shifted(spots, next), performance.now())
+    spots = next
+  })
+
+  // By the plan, as the rows still glide, and after this frame, as the text below a row has its room only then.
+  desk.reveal = (id) =>
+    void requestAnimationFrame(() =>
+      setTimeout(() => {
+        const at = plan.rows[id]
+        if (!at || !box) return
+        const top = at.y + (at.h - ROW) / 2
+        const to = Math.max(0, Math.min(top - 12, Math.max(box.scrollTop, top + ROW + (notes[id] ?? 0) + 12 - box.clientHeight)))
+        if (Math.abs(to - box.scrollTop) < 1) return
+        moved(spots.map((spot) => spot.id), performance.now())
+        box.scrollTo({ top: to, behavior: prefersReducedMotion.current ? 'auto' : 'smooth' })
+      }),
+    )
+
+  function point(e: MouseEvent): Over {
+    const at = (e.target as Element).closest<HTMLElement>('li, .project')?.dataset
+    if (!at) return map?.at(e.clientX, e.clientY) ?? null
+    return { group: at.group ?? [...rows, ...others].find(({ entry }) => entry.id === at.id)!.group, id: at.id }
+  }
+  /** What is under the pointer can go away, and the pointer hears nothing of it. */
+  const lit = $derived(streams.some(({ id, group }) => (over?.id ? id === over.id : group === over?.group)) ? over : null)
+  const dim = (group: string, id?: string) => !!lit && (lit.id && id ? lit.id !== id : lit.group !== group)
+
+  function choose(id: string) {
+    picked = id
+    desk.said = null
+  }
+  /** Shows a row, wherever it is folded away. */
+  export function select(id: string) {
+    const outer = all.find((e) => e.id === id || e.many.some((one) => one.id === id))
+    if (!outer) return
+    if (tucked(outer)) more = true
+    if (outer.id !== id) opened = { ...opened, [outer.id]: true }
+    choose(id)
+    void tick().then(() => desk.reveal(id))
+  }
+
+  $effect.pre(() => {
+    if (chosen) kept = chosen
+  })
+  /** After every look at the ports, with the one before. */
+  export function took(before: Snapshot | null) {
+    const was = kept && picked === kept.id ? kept : null
+    desk.look(before)
+    // It gets a new process when it starts again, and maybe another port.
+    if (was?.state === 'Starting' && !chosen) {
+      const known = new Set(flat(before?.entries ?? []).map((e) => e.id))
+      picked = flat(main).find((e) => !known.has(e.id) && e.group === was.group && e.name === was.name)?.id ?? picked
+    }
+    picked ??= main[0]?.id ?? null
+    desk.settle()
+  }
+
+  // What had the focus may be gone after a change. Then the part it was in has it.
+  $effect.pre(() => {
+    void [all, more, opened, picked, asking]
+    const at = document.activeElement
+    const home = at?.closest<HTMLElement>('[tabindex="-1"]')
+    if (home) void tick().then(() => document.activeElement === document.body && !at!.isConnected && (home.isConnected ? home : box)?.focus({ preventScroll: true }))
+  })
+
+  function openAsk(el: HTMLElement) {
+    const from = document.activeElement as HTMLElement | null
+    el.querySelector('button')!.focus()
+    return () => void tick().then(() => from?.focus())
+  }
+  const quiet = () => {}
+
+  async function listen() {
+    if (!document.hidden) desk.open = true
+    await onShown(() =>
+      steadily(() => {
+        desk.open = true
+        // What closed while nobody looked is not news.
+        if (!chosen) kept = find((picked = main[0]?.id ?? null))
+      }),
+    )
+    await onHidden(() => {
+      desk.open = asking = false
+      desk.said = renaming = over = null
+      desk.forget()
+    })
+    await onShow((what) => {
+      if (what !== 'quit') return
+      renaming = null
+      steadily(() => (asking = true))
+    })
+  }
+  void listen()
+</script>
+
+<!-- Not every system says when it opens this window. -->
+<svelte:document onvisibilitychange={() => document.hidden || (desk.open = true)} />
+<svelte:window onkeydown={(e) => e.key === 'Escape' && !renaming && (asking = false)} />
+
+<div class="window">
+  <main class="shell">
+    <header class={{ lights: /Mac/.test(navigator.userAgent) }} data-tauri-drag-region="deep">
+      <h1>{t('Ports')}</h1>
+      <span class="chip">{t('{n} in use', { n: flat(main).filter((e) => e.state !== 'Stopped').length })}</span>
+      <span class="says" role="status">{says}</span>
+      <!-- What these open is not there yet. -->
+      <button class="m" disabled aria-label={t('Version {version}', { version })}>{version}</button>
+      <button class="ic" disabled aria-label={t('Settings')}>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5h6M12.5 5h1M2.5 11h1M7.5 11h6" /><circle cx="10.5" cy="5" r="1.9" /><circle cx="5.5" cy="11" r="1.9" /></svg>
+      </button>
+    </header>
+
+    {#if asking}
+      <div class="card ask" role="alertdialog" aria-labelledby="ask" {@attach openAsk}>
+        <span id="ask">{now?.restartable ? t("After this, HeldBy can't start the {n} you stopped again.", { n: now.restartable }) : t('Quit HeldBy?')}</span>
+        <button class="gh" onclick={() => (asking = false)}>{t('Not yet')}</button>
+        <button class="go" data-id="quit" {...press('quit', () => void quit().catch(quiet))}>{t('Quit HeldBy')}</button>
+      </div>
+    {/if}
+
+    <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+    <section
+      class="card map"
+      onpointermove={(e) => {
+        const next = point(e)
+        if (next?.group !== over?.group || next?.id !== over?.id) over = next
+      }}
+      onpointerleave={() => (over = null)}
+      onclick={(e) => {
+        const id = (e.target as Element).closest('li, .project') ? undefined : point(e)?.id
+        if (id) choose(id)
+      }}
+    >
+      <div class="scroll" tabindex="-1" bind:this={box} bind:clientHeight={height}>
+        <div class="land" style:height="{plan.height}px">
+          {#if desk.open}
+            <canvas
+              aria-hidden="true"
+              {@attach (el) => {
+                const it = flow(el, el.closest<HTMLElement>('.scroll')!, {
+                  still: () => prefersReducedMotion.current,
+                  night: isDark,
+                  place: (id, y) => placed[id]?.style.setProperty('translate', `0px ${y}px`),
+                })
+                map = it
+                return () => {
+                  map = null
+                  it.destroy()
+                }
+              }}
+            ></canvas>
+          {/if}
+          {#each projects as { group, name, own, mem, off, stop } (group)}
+            <div class={{ project: true, dim: dim(group) }} data-group={group} tabindex="-1" {@attach place(group)}>
+              {#if own}
+                <button class="name" aria-label={t('Rename {name}', { name })} onclick={() => (renaming = own)}>{name}</button>
+              {:else}
+                <span class="name">{name}</span>
+              {/if}
+              <span class="m">{off ? t('stopped') : mem ? weight(mem) : ''}</span>
+              {#if stop.length > 1}
+                {#key whole(stop)}
+                  <button class="gh" data-id={whole(stop)} {...press(whole(stop), () => desk.halt(stop))}>{t('Stop all {n}', { n: stop.length })}</button>
+                {/key}
+              {/if}
+            </div>
+          {/each}
+          <ul>
+            {@render list(rows)}
+            {#if hidden.length}
+              <li class={{ dim: dim(OTHERS, MORE) }} data-group={OTHERS} {@attach place(MORE)}>
+                <button class="more" aria-expanded={more} onclick={(e) => e.detail < 2 && (more = !more)}>
+                  {t('{n} more', { n: hidden.length })}
+                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d={more ? 'M4 6.5l4 4 4-4' : 'M6.5 4l4 4-4 4'} /></svg>
+                </button>
+              </li>
+            {/if}
+            {@render list(others)}
+          </ul>
+        </div>
+      </div>
+      <div class="total">
+        <span class="m">{t('This computer')}</span>
+        <b>{size(total.current)[0]} <small>{size(total.current)[1]}</small></b>
+      </div>
+      {#if !all.length}<p>{t(now ? 'No port is open' : 'Looking at the ports')}</p>{/if}
+    </section>
+
+    <div class="low">
+      <Detail
+        entry={chosen ?? kept}
+        gone={chosen || !kept ? '' : t(now?.taken.includes(kept.ports[0]) ? '{port} just changed. Choose it again.' : '{port} closed by itself', { port: kept.ports[0] })}
+        open={desk.open}
+        {copy}
+        say={(text) => desk.say(text)}
+        onstop={(entry) => desk.halt([entry])}
+        onstart={(entry) => desk.run(entry)}
+        oncancel={(entry) => desk.cancel(entry.id)}
+      />
+      <Older entries={old} onstop={(entries) => desk.halt(entries)} />
+    </div>
+  </main>
+</div>
+
+{#snippet list(lines: typeof rows)}
+  {#each lines as { entry, group } (entry.id)}
+    <Row
+      {entry}
+      {all}
+      art={art(entry)}
+      selected={picked === entry.id}
+      open={entry.many.length ? !!opened[entry.id] : undefined}
+      place={placeRow}
+      dim={dim(group, entry.id)}
+      onpick={() => {
+        choose(entry.id)
+        if (entry.many.length) opened = { ...opened, [entry.id]: !opened[entry.id] }
+      }}
+      ontoggle={() => void (entry.state === 'Running' ? desk.halt([entry]) : desk.run(entry))}
+      onyes={(yes) => void (entry.state === 'Starting' ? desk.cancel(entry.id, yes) : desk.halt([entry], { yes }))}
+      onkeeper={() => desk.stopKeeper(entry.id)}
+      oncancel={() => desk.cancel(entry.id)}
+      oncopy={(text) => copy(entry.id, text)}
+    />
+  {/each}
+{/snippet}
+
+{#if renaming}
+  <Rename group={renaming.group} name={renaming.project} save={(name) => rename(renaming!.group, name)} onclose={() => (renaming = null)} />
+{/if}
+
+<style>
+  /* Below its smallest size the window scrolls, and nothing in it gets smaller. */
+  .window {
+    height: 100vh;
+    overflow: auto;
+  }
+
+  main {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 880px;
+    height: 100%;
+    min-height: 480px;
+    border-radius: 0; /* the window has its own corners */
+  }
+
+  header,
+  .ask,
+  .low {
+    flex: none;
+  }
+
+  header {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    height: 41px;
+    padding: 0 10px 0 12px;
+  }
+
+  .lights {
+    padding-left: 80px; /* beside the three buttons of a Mac window */
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 14.5px;
+    font-weight: 450;
+  }
+
+  .says {
+    flex: 1;
+    overflow: hidden;
+    font-size: 12.5px;
+    text-align: right;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ic:disabled {
+    opacity: 0.45;
+  }
+
+  .ask {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    height: 48px;
+    padding: 0 10px 0 17px;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .ask {
+      transition: opacity 0.15s;
+
+      @starting-style {
+        opacity: 0;
+      }
+    }
+  }
+
+  .ask span {
+    flex: 1;
+  }
+
+  .ask .go {
+    height: 28px;
+  }
+
+  .map {
+    flex: 1;
+    position: relative;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .scroll {
+    height: 100%;
+    overflow-y: scroll; /* the bar always has its place, so the bands never change their width */
+    scroll-padding: 12px 0;
+  }
+
+  .scroll:focus-visible,
+  .project:focus-visible {
+    outline-offset: -2px;
+    border-radius: 18px;
+  }
+
+  .land {
+    position: relative;
+    overflow: hidden;
+  }
+
+  canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+  }
+
+  /* The three lines are where across() in flow.ts has them. */
+  .total {
+    position: absolute;
+    top: 50%;
+    left: 26px;
+    translate: 0 -50%;
+    pointer-events: none;
+  }
+
+  .total b {
+    display: block;
+    font-size: 33px;
+    font-weight: 500;
+    letter-spacing: -0.04em;
+    line-height: 1.3;
+  }
+
+  small {
+    font-size: 14px;
+    font-weight: 400;
+    letter-spacing: 0;
+    color: var(--mid);
+  }
+
+  .project {
+    position: absolute;
+    top: 0;
+    left: calc(50.4% - 60px - 120px);
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: center;
+    width: 240px;
+    height: 20px;
+    transition: opacity 0.2s;
+  }
+
+  .name {
+    overflow: hidden;
+    border-radius: 6px;
+    font-weight: 450;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  button.name:hover {
+    color: var(--mid);
+  }
+
+  .project .gh {
+    flex: none;
+    height: 20px;
+    padding: 0 9px;
+    font-size: 11.5px;
+  }
+
+  ul {
+    position: absolute;
+    top: 0;
+    right: 12px;
+    width: 262px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    position: absolute;
+    top: 0;
+    width: 100%;
+    transition: opacity 0.2s;
+  }
+
+  .more {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    height: 30px;
+    padding: 0 19px 0 8px;
+    border-radius: 10px;
+    color: var(--mid);
+  }
+
+  .more:hover {
+    color: var(--ink);
+  }
+
+  .more:focus-visible {
+    outline-offset: -2px;
+  }
+
+  .dim {
+    opacity: 0.32;
+  }
+
+  .map p {
+    position: absolute;
+    inset: 50% 0 auto;
+    margin: 0;
+    translate: 0 -50%;
+    text-align: center;
+    color: var(--mid);
+    pointer-events: none;
+  }
+
+  .low {
+    display: grid;
+    grid-template-columns: minmax(572px, 1fr) minmax(290px, 336px);
+    gap: 3px;
+  }
+</style>

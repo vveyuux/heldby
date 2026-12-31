@@ -1,28 +1,24 @@
 <script lang="ts">
   import { getCurrentWindow } from '@tauri-apps/api/window'
-  import { cancel, line, onPorts, snapshot, start, stop, stopKeeper, type Snapshot } from './api.ts'
-  import { art } from './faces.svelte.ts'
+  import { line, onPorts, snapshot, type Snapshot } from './api.ts'
+  import Board from './Board.svelte'
   import { see } from './colours.svelte.ts'
-  import { t } from './i18n.svelte.ts'
   import './look.svelte.ts'
   import Popover from './Popover.svelte'
-  import Row from './Row.svelte'
   import { steadily } from './steady.ts'
 
   // The checks in screens/ open every screen by its name.
   const screen = new URLSearchParams(location.search).get('screen') ?? getCurrentWindow().label
 
   let now = $state.raw<Snapshot | null>(null)
-  let picked = $state('')
-  let small = $state<Popover>()
-  const all = $derived(now?.entries ?? [])
+  let shown = $state<Popover | Board>()
 
   function take(next: Snapshot) {
     steadily(() => {
       const before = now
       now = next
       see(next.entries.map((e) => e.group))
-      small?.took(before)
+      shown?.took(before)
     })
   }
   void onPorts(take)
@@ -36,70 +32,10 @@
     const written = write().then(() => true, () => false)
     return { ...(await said), copied: await written }
   }
-
-  const quiet = () => {} // the row says why, from the next snapshot
 </script>
 
 {#if screen === 'popover'}
-  <Popover bind:this={small} {now} {copy} />
+  <Popover bind:this={shown} {now} {copy} />
 {:else}
-  <main class="shell">
-    <header data-tauri-drag-region>{t('Ports')}</header>
-    <section class="card">
-      {#if now && !all.length}<p>{t('No port is open')}</p>{/if}
-      <ul>
-        {#each all as entry (entry.id)}
-          <Row
-            {entry}
-            {all}
-            art={art(entry)}
-            selected={picked === entry.id}
-            onpick={() => (picked = entry.id)}
-            ontoggle={() => (entry.state === 'Running' ? stop(entry.id) : start(entry.id)).catch(quiet)}
-            onyes={(yes) => (entry.state === 'Starting' ? cancel(entry.id, yes) : stop(entry.id, yes)).catch(quiet)}
-            onkeeper={() => stopKeeper(entry.id).catch(quiet)}
-            oncancel={() => cancel(entry.id).catch(quiet)}
-            oncopy={(text) => copy(entry.id, text)}
-          />
-        {/each}
-      </ul>
-    </section>
-  </main>
+  <Board bind:this={shown} {now} {copy} />
 {/if}
-
-<style>
-  main {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    height: 100vh;
-    overflow: hidden;
-    border-radius: 0; /* the window has its own corners */
-  }
-
-  header {
-    flex: none;
-    height: 41px;
-    padding: 0 16px 0 84px; /* beside the three buttons of a Mac window */
-    font-size: 14.5px;
-    font-weight: 450;
-    line-height: 41px;
-  }
-
-  section {
-    flex: 1;
-    min-height: 0;
-    overflow-y: scroll; /* the bar always has its place, so the rows never change their width */
-  }
-
-  ul {
-    margin: 0;
-    padding: 5px 0 5px 5px;
-  }
-
-  p {
-    margin: 0;
-    padding: 22px 17px;
-    color: var(--mid);
-  }
-</style>

@@ -1,6 +1,8 @@
 const { entry, fail, of } = R,
-  row = (port) => $$('li').find((l) => parseInt($('b', l).textContent) === port),
-  box = $('ul').closest('section'),
+  rows = () => $$('li', $('ul')),
+  high = screen === 'board' ? 30 : 39, // on the map a row is slim
+  row = (port) => rows().find((l) => parseInt($('b', l).textContent) === port),
+  box = $('ul').closest('.scroll, section'),
   key = (port) => $('[role=switch]', row(port)),
   button = (port, text) => $$('.note button', row(port)).find((b) => b.innerText.includes(text)),
   put = async (rows, ms = 60) => {
@@ -13,11 +15,11 @@ await z(500)
 
 look('8 rows')
 await shot('8')
-ok('8 rows, and an answer that came late is left out', $$('li').length === 8 && !row(9999), $$('li').length)
+ok('8 rows, and an answer that came late is left out', rows().length === 8 && !row(9999), rows().length)
 {
   const line = row(3000).getBoundingClientRect(),
     place = key(3000).getBoundingClientRect()
-  ok('the place to press', place.width === 46 && place.height === 39 && line.height === 39 && place.top === line.top && place.right <= line.right, place)
+  ok('the place to press', place.width === 46 && place.height === high && line.height === high && place.top === line.top && place.right <= line.right, place)
   ok('a row says how many ports it has', /8080\s*\+1/.test(row(8080).innerText), row(8080).innerText)
   ok('a switch has a name', key(3000).getAttribute('aria-label') === '3000 shop-web' && key(3000).getAttribute('aria-checked') === 'true')
 }
@@ -281,7 +283,7 @@ await put(R.many, 300)
 box.scrollTop = 0
 look('80 rows')
 await shot('80')
-ok('the list scrolls, the page does not', $$('li').length === 80 && box.scrollHeight > box.clientHeight && document.documentElement.scrollHeight <= innerHeight)
+ok('the list scrolls, the page does not', rows().length === 80 && box.scrollHeight > box.clientHeight && document.documentElement.scrollHeight <= innerHeight)
 if (screen === 'popover') {
   const field = $('input')
   field.value = '3101'

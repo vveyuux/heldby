@@ -10,6 +10,9 @@ export const flat = (entries: Entry[]) => entries.flatMap((e) => (e.many.length 
 /** Can one press stop this row? */
 export const stoppable = (e: Entry) => e.state === 'Running' && !e.locked && !e.many.length
 
+/** What belongs to the system, or to nobody known, is folded away under "more". */
+export const tucked = (e: Entry) => e.kind === 'System' || e.kind === 'Unknown'
+
 /** Every row that holds this port now. */
 export const holders = (entries: Entry[], port: number) => flat(entries).filter((e) => e.state !== 'Stopped' && e.ports.includes(port))
 

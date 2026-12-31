@@ -13,11 +13,12 @@ let text = { (path: String) in try! String(contentsOfFile: path, encoding: .utf8
     .write(to: URL(fileURLWithPath: "\(given[6])\(name).png"))
 }
 
-/// `await shot('name')` in a check, and `size`, which gives the window another height.
+/// `await shot('name')` in a check, and `size`, which gives the window another height, or `[width, height]`.
 class Asked: NSObject, WKScriptMessageHandlerWithReply {
   func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) async -> (Any?, String?) {
     if message.name == "size" {
-      window.setContentSize(NSSize(width: size.width, height: message.body as! Double))
+      let wanted = message.body as? [Double] ?? [size.width, message.body as! Double]
+      window.setContentSize(NSSize(width: wanted[0], height: wanted[1]))
     } else {
       await picture("-\(message.body)")
     }

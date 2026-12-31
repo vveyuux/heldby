@@ -4,6 +4,18 @@ type Grain = Dot & { to: { x: number; y: number }; last: string; from: number; l
 /** Times in milliseconds: how long one flies, and how much later the last one leaves. `last` is the colour it arrives in. */
 type Flight = { long: number; spread: number; bow: number; lift?: number; last?: string }
 
+/** The same number every time, from 0 to 1. */
+export const chance = (n: number) => {
+  const wild = Math.sin(n * 127.1) * 43758.5453
+  return wild - Math.floor(wild)
+}
+
+/** A canvas knows no variables, so its own style works them out. */
+export function solve(canvas: HTMLCanvasElement, css: string) {
+  canvas.style.color = css
+  return getComputedStyle(canvas).color
+}
+
 /** The text of the field as dots. */
 export function letters(input: HTMLInputElement): Dot[] {
   const box = input.getBoundingClientRect()
