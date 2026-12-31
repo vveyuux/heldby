@@ -1,5 +1,6 @@
 import type { Entry } from './api.ts'
 import type { Language } from './i18n.svelte.ts'
+import { th } from './th.ts'
 
 export function age(seconds: number, lang: Language): string {
   const say = (n: number, en: string, th: string) => (lang === 'th' ? `${n} ${th}` : `${n}${en}`)
@@ -21,7 +22,8 @@ export const weight = (bytes: number) => size(bytes).join(' ')
 export const sum = (entries: Entry[]) => entries.reduce((all, e) => all + (e.mem ?? 0), 0)
 
 /** Rust sends no name when nobody can say whose it is. */
-export const called = ({ name }: { name: string }, lang: Language) => name || (lang === 'th' ? 'ไม่รู้เจ้าของ' : 'Unknown owner')
+export const NOBODY = 'Unknown owner'
+export const called = ({ name }: { name: string }, lang: Language) => name || (lang === 'th' ? th[NOBODY] : NOBODY)
 
 export function list(names: string[], lang: Language): string {
   const last = lang === 'th' ? ' กับ ' : ' and '

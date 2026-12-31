@@ -4,8 +4,8 @@ const plain = (word: string) => word.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&')
 export const spot = (text: string, word: string) =>
   text.startsWith(word) ? 0 : !text.includes(word) ? 9 : new RegExp(`[^\\p{L}\\p{M}\\p{N}]${plain(word)}`, 'u').test(text) ? 1 : 2
 
-/** What has every word of the question in it, the best first. `label` counts more than what is said in `also`. */
-export function find<T extends { label: string; also: string }>(all: T[], question: string): T[] {
+/** What has every word of the question in it, the best first. `label` counts more than what is said in `also`. On a tie the lower `rank` wins. */
+export function find<T extends { label: string; also: string }>(all: T[], question: string, rank: (it: T) => number = () => 0): T[] {
   const words = question.toLowerCase().split(/\s+/).filter(Boolean)
   if (!words.length) return all
   return all
@@ -15,7 +15,7 @@ export function find<T extends { label: string; also: string }>(all: T[], questi
       return { it, long: label.length, far: Math.max(...far) < 9 ? far.reduce((a, b) => a + b) : -1 }
     })
     .filter(({ far }) => far >= 0)
-    .sort((a, b) => a.far - b.far || a.long - b.long)
+    .sort((a, b) => a.far - b.far || rank(a.it) - rank(b.it) || a.long - b.long)
     .map(({ it }) => it)
 }
 

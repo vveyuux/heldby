@@ -10,7 +10,7 @@
   import { isDark, look, spread } from './look.svelte.ts'
   import { digits } from './pick.ts'
   import type Row from './Row.svelte'
-  import { isPane, may, stopAllOf, sure, ways, type Pane, type Way } from './ways.ts'
+  import { isPane, may, search, stopAllOf, sure, ways, type Pane, type Way } from './ways.ts'
 
   type Props = {
     desk: Desk
@@ -38,7 +38,7 @@
 
   const PAGE = 8
   let words = $state('')
-  const found = $derived(find(all, words))
+  const found = $derived(search(all, rows, words))
   /** The one that Enter does, -1 for none. */
   let at = $state(sure(made, rows, ''))
 
@@ -59,7 +59,7 @@
   function type(next: string) {
     // A number typed while the keyboard writes Thai is still that number.
     words = next.split(' ').map((word) => digits(word, find(made, word).length > 0)).join(' ')
-    at = sure(find(made, words), rows, words)
+    at = sure(search(made, rows, words), rows, words)
     list.scrollTo(0, 0)
   }
 
@@ -75,6 +75,8 @@
     close()
     const now = desk.all.flatMap((e) => [e, ...e.many])
     const row = now.find((e) => e.id === id)
+    /** It still holds the port that stood in the list. */
+    const holds = (e: Entry) => e.ports.includes(faces.get(e.id)!.ports[0])
     if (isPane(what)) panes[what]!()
     else if (what === 'show') onshow(id!)
     else if (what === 'rename') {
@@ -82,9 +84,9 @@
       if (its) onrename(its)
     } else if (what === 'stopAll') {
       const ids = new Set(stopAllOf(rows, id!).map((e) => e.id))
-      const stop = now.filter((e) => ids.has(e.id) && may('stop', e))
+      const stop = now.filter((e) => ids.has(e.id) && may('stop', e) && holds(e))
       if (stop.length) void desk.halt(stop)
-    } else if (!row || !may(what, row)) return
+    } else if (!row || !may(what, row) || !holds(row)) return
     else if (what === 'open' || what === 'copy') void follow(what, row)
     else {
       onshow(row.id) // what it says about a stop or a start stands in the row
@@ -109,7 +111,7 @@
     else if (event.key === 'PageUp') move(Math.max(0, at - PAGE))
     else if (event.key === 'Enter') {
       if (!event.repeat && found[at]) act(found[at], list.children[at])
-    } else return
+    } else if (event.key !== 'Tab') return // the field is the only stop, so Tab stays
     event.preventDefault()
   }
 </script>

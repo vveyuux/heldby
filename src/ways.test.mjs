@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { find } from './find.ts'
 import { th } from './th.ts'
-import { may, stopAllOf, sure, ways } from './ways.ts'
+import { may, search as inOrder, stopAllOf, sure, ways } from './ways.ts'
 
 const fill = (text, values = {}) => text.replace(/\{(\w+)\}/g, (_, k) => values[k])
 const en = (key, values) => fill(key, values)
@@ -18,7 +17,7 @@ const eight = [web, api]
 const members = [row(52154, 'Claude Code', { group: 'apps', project: 'apps', kind: 'App' }), row(52155, 'Claude Code', { group: 'apps', project: 'apps', kind: 'App' })]
 const folded = row(52154, 'Claude Code', { id: 'many:claude', group: 'apps', project: 'apps', kind: 'App', many: members })
 
-const search = (rows, q, text = en) => find(ways(rows, text), q)
+const search = (rows, q, text = en) => inOrder(ways(rows, text), rows, q)
 const first = (rows, q, text) => search(rows, q, text)[0]?.act
 const picks = (rows, q, text) => sure(search(rows, q, text), rows, q)
 const has = (rows, what, id) => ways(rows, en).some((w) => w.act.do === what && (id === undefined || w.act.id === id))
@@ -106,4 +105,71 @@ test('what stops nothing is chosen, and nothing is chosen from nothing', () => {
   for (const q of ['3000', '', 'dark', 'rename shop']) assert.equal(picks(eight, q), 0, q)
   assert.equal(picks(eight, 'nothing at all'), -1)
   assert.equal(ways(eight, en)[0].act.do, 'show')
+})
+
+/** What Enter does with a question that was only typed, or null. */
+const enter = (rows, q, text) => search(rows, q, text)[picks(rows, q, text)]?.act ?? null
+const both = (rows, q, check) => [en, thai].forEach((text) => check(enter(rows, q, text), q))
+const nothing = (rows, ...qs) => qs.forEach((q) => both(rows, q, (act) => assert.ok(!['stop', 'stopAll', 'start'].includes(act?.do), `${q}: ${act?.do} ${act?.id}`)))
+const goes = (rows, id, ...qs) => qs.forEach((q) => both(rows, q, (act) => assert.deepEqual(act, { do: 'show', id }, q)))
+const stops = (rows, id, ...qs) => qs.forEach((q) => both(rows, q, (act) => assert.deepEqual(act, { do: 'stop', id }, q)))
+const other = (port, name, project, o = {}) => row(port, name, { id: `${port}:${name}`, project, group: `/Users/ann/code/${project}`, dir: `/Users/ann/code/${project}`, ...o })
+const states = [{}, { state: 'Stopped' }, { locked: 'docker' }]
+
+test('a port alone goes to its row, whatever state it is in and whichever port it is', () => {
+  for (const o of states) {
+    const two = row(8080, 'a-rather-long-name', { ports: [8080, 8443], ...o })
+    goes([two], two.id, '8080', '8443')
+    goes([web, two], two.id, '8443')
+    const renamed = other(3000, 'web', 'Storefront', { group: '/Users/ann/code/shop-repo', dir: '/Users/ann/code/shop-repo', ...o })
+    goes([renamed], renamed.id, 'repo', 'shop-repo')
+  }
+})
+
+test('the row that holds the port comes before a project with that number as its name', () => {
+  const rows = [other(5000, 'web', '3000'), other(5001, 'api', '3000'), other(3000, 'x', 'other')]
+  goes(rows, rows[2].id, '3000')
+})
+
+test('only a whole stop word stops', () => {
+  for (const o of states) {
+    const rows = [{ ...web, ...o }, api]
+    nothing(rows, 'sto web', 's web', '3000 s', '3000 st', 's 3000', 'st web', 'all shop', 'ทั้ง shop', 'a shop', 'all', 'sto', 'ห web', 'หยุ 3000', 'sta 3000', '3000 ใหม่')
+  }
+  stops([web, api], web.id, 'stop 3000', 'หยุด 3000', 'stop web', 'หยุด web')
+  nothing([web, api], 'all stop', 'หยุดทั้', 'stopp shop')
+  for (const q of ['stop all shop', 'หยุดทั้ง shop', 'หยุด ทั้ง shop']) both([web, api], q, (act) => assert.deepEqual(act, { do: 'stopAll', id: web.group }, q))
+})
+
+test('a start needs its whole word too', () => {
+  const rows = [{ ...web, state: 'Stopped' }, api]
+  for (const q of ['start 3000', 'เปิดใหม่ 3000', 'เปิด 3000 ใหม่']) both(rows, q, (act) => assert.deepEqual(act, { do: 'start', id: web.id }, q))
+  nothing(rows, 'st 3000', 'star 3000', 'เปิดให 3000')
+})
+
+test('a row that cannot be stopped now still counts as doubt', () => {
+  const admin = [other(4000, 'web', 'shop-admin'), other(4001, 'api', 'shop-admin'), other(4002, 'db', 'shop-admin')]
+  nothing([other(3000, 'shop', 'shop'), ...admin], 'stop all shop', 'stop shop', 'หยุดทั้ง shop')
+  for (const o of [{ state: 'Stopped' }, { state: 'Stopping' }, { state: 'Starting' }, { locked: 'docker' }]) {
+    nothing([other(3000, 'web', 'shop', o), other(4000, 'web', 'blog')], 'stop web', 'หยุด web')
+    nothing([other(3000, 'shop', 'shop', o), other(3001, 'shop-worker', 'shop')], 'stop shop', 'หยุด shop')
+  }
+  const down = [other(3000, 'a', 'shop', { state: 'Stopped' }), other(3001, 'b', 'shop', { state: 'Stopped' })]
+  nothing([...down, ...[other(4000, 'a', 'shop-admin'), other(4001, 'b', 'shop-admin')]], 'stop all shop')
+})
+
+test('no beginning of a question stops before the stop word is whole', () => {
+  // The rows of screens/mock/app.js.
+  const at = (port, name, project) => (project ? other(port, name, project) : other(port, name, 'apps', { group: 'apps', kind: 'App' }))
+  const mock = [
+    at(3000, 'shop-web', 'shop'), at(5432, 'shop-db', 'shop'), at(6379, 'shop-cache', 'shop'), at(8080, 'shop-api', 'shop'),
+    at(4173, 'my-blog', 'blog'), at(4175, 'my-blog', 'blog'), at(5173, 'landing', 'landing'), at(52154, 'Claude Code'),
+  ]
+  const typed = ['stop shop-web', 'หยุด shop-web', 'stop all shop', ...mock.flatMap((e) => [`${e.ports[0]}`, e.name])]
+  const whole = /(^| )(stop|หยุด|หยุดทั้ง)( |$)/
+  for (const state of states) {
+    const rows = [{ ...mock[0], ...state }, ...mock.slice(1)]
+    for (const full of typed) for (let n = 1; n <= full.length; n++) if (!whole.test(full.slice(0, n))) nothing(rows, full.slice(0, n))
+  }
+  stops(mock, mock[0].id, 'stop shop-web', 'หยุด shop-web')
 })

@@ -1,8 +1,9 @@
 /** What the palette offers, and which of it Enter may do. */
 import type { Entry } from './api.ts'
-import { spot } from './find.ts'
+import { find, spot } from './find.ts'
+import { NOBODY } from './format.ts'
 import type { Text } from './i18n.svelte.ts'
-import { flat, holders, isPort, names, stoppable, tucked } from './pick.ts'
+import { flat, holders, isPort, names, pick, stoppable, tucked } from './pick.ts'
 import { th } from './th.ts'
 import type { Art } from './tones.ts'
 
@@ -44,7 +45,7 @@ export function ways(entries: Entry[], text: (key: Text, values?: Record<string,
     label: text(key, values),
     also: `${fill(key, values)} ${fill(th[key], values)} ${also}`,
   })
-  const named = (e: Entry) => e.name || text('Unknown owner')
+  const named = (e: Entry) => e.name || text(NOBODY)
   const about = (e: Entry) =>
     [e.ports, e.many.map((one) => one.ports), e.name, e.project === 'apps' ? '' : e.project, e.group.split(/[\\/:]/).at(-1)!, e.dir, e.cmd, e.face.kind === 'Set' ? e.face.is : '']
       .flat(2)
@@ -60,7 +61,7 @@ export function ways(entries: Entry[], text: (key: Text, values?: Record<string,
       ] as const
     )
       .filter(([what]) => may(what, e))
-      .map(([what, key]) => way({ do: what, id: e.id }, key, { name: e.ports[0] }, named(e), about(e))),
+      .map(([what, key]) => way({ do: what, id: e.id }, key, { name: e.ports[0] }, named(e), `${ALSO[what] ?? ''} ${about(e)}`)),
   )
   const projects = [...new Set(entries.filter((e) => !tucked(e) && e.group !== 'apps').map((e) => e.group))].flatMap((group) => {
     const its = entries.filter((e) => e.group === group && !tucked(e))
@@ -84,24 +85,65 @@ export function ways(entries: Entry[], text: (key: Text, values?: Record<string,
   ]
 }
 
-/** The words of a stop, which name nothing. */
-const VERB = { stop: 'stop หยุด', stopAll: 'stop all หยุด ทั้ง หยุดทั้ง' }
+/** Other words for a command. */
+const ALSO: Partial<Record<Do, string>> = { start: 'เปิดใหม่', open: 'browser เบราว์เซอร์ บราวเซอร์' }
+
+/** What has to be typed, in whole words, before a command that changes something is chosen. */
+const WHOLE = {
+  stop: [['stop'], ['หยุด']],
+  stopAll: [['stop', 'all'], ['หยุดทั้ง'], ['หยุด', 'ทั้ง']],
+  start: [['start'], ['เปิดใหม่'], ['เปิด', 'ใหม่']],
+}
+const split = (q: string) => q.toLowerCase().split(/\s+/).filter(Boolean)
+const asked = (what: keyof typeof WHOLE, words: string[]) => WHOLE[what].some((all) => all.every((word) => words.includes(word)))
+
+/** What a question finds, in the order of the list. Without a whole command word a row stands before what can be done to it. */
+export function search<T extends Way>(all: T[], entries: Entry[], q: string): T[] {
+  const words = split(q)
+  const command = Object.keys(WHOLE).some((what) => asked(what as keyof typeof WHOLE, words))
+  const found = find(all, q, command ? undefined : (way) => +(way.act.do !== 'show'))
+  if (words.length !== 1 || !isPort(words[0])) return found
+  // A port alone: the row that holds it comes first, also before a project of that name.
+  const held = new Set(holders(entries, +words[0]).map((e) => e.id))
+  const holds = ({ act }: Way) => +(act.do === 'show' && held.has(act.id!))
+  return found.sort((a, b) => holds(b) - holds(a))
+}
+
+/** Every project, as a row that `pick` can weigh. */
+const asRows = (entries: Entry[]): Entry[] =>
+  [...new Map(entries.filter((e) => !tucked(e) && e.group !== 'apps').map((e) => [e.group, e])).values()].map((e) => ({
+    ...e,
+    id: e.group,
+    name: e.project,
+    ports: [],
+    dir: '',
+    cmd: '',
+    face: { kind: 'App' },
+    state: 'Running',
+    locked: null,
+    many: [],
+  }))
 
 /** Which way Enter does without a choice by hand: the first one, or -1 for none. A stop only when there is no doubt. */
 export function sure(found: Way[], entries: Entry[], q: string): number {
   if (!found.length) return -1
   const { do: what, id } = found[0].act
-  if (what !== 'stop' && what !== 'stopAll') return 0
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean)
+  if (what !== 'stop' && what !== 'stopAll' && what !== 'start') return 0
+  const words = split(q)
+  if (!asked(what, words)) return -1
+  if (what === 'start') return 0
+  const verbs = WHOLE[what].flat()
   const numbers = words.filter(isPort)
-  const rest = words.filter((word) => !isPort(word) && spot(VERB[what], word) > 1)
-  if (!numbers.length && !rest.length) return -1
-  const row = flat(entries).find((e) => (what === 'stop' ? e.id === id : e.group === id))
-  if (!row || !rest.every((word) => spot(names(row), word) < 2)) return -1
-  if (!numbers.length) return found.filter(({ act }) => act.do === 'stop' || act.do === 'stopAll').length === 1 ? 0 : -1
+  const rest = words.filter((word) => !isPort(word) && !verbs.includes(word))
+  if (!numbers.length) {
+    // The rule of the small screen, among all there is, also what cannot be stopped now.
+    const only = pick(what === 'stop' ? flat(entries) : asRows(entries), null, rest.join(' ')).pick
+    return only === id ? 0 : -1
+  }
+  const row = flat(entries).find((e) => e.id === id)
   const exact = numbers.every((n) => {
     const by = holders(entries, +n)
     return `${+n}` === n && by.length === 1 && by[0].id === id
   })
-  return exact ? 0 : -1
+  return exact && rest.every((word) => spot(names(row!), word) < 2) ? 0 : -1
 }

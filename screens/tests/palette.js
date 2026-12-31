@@ -99,6 +99,8 @@ if (screen === 'popover') {
   click($('[role=listbox]'))
   ok('a click beside the rows leaves the keys in the field', document.activeElement === field(), document.activeElement.outerHTML.slice(0, 80))
 
+  ok('Tab stays in the field', press('Tab').defaultPrevented && press('Tab', { shiftKey: true }).defaultPrevented)
+
   // A number goes there, the word stops.
   await ask('3000')
   ok('a number is the row', picked() === '3000 shop-web' && $('.label mark', chosen())?.textContent === '3000', picked())
@@ -144,6 +146,28 @@ if (screen === 'popover') {
     await enter()
     ok(`nothing happens to one that is ${what} by now`, !dialog() && did() === n, R.calls.slice(-3))
   }
+  await put(eight)
+
+  // The port in the label has to be its still.
+  for (const [what, command, rows] of [
+    ['stop', stop(3000), eight],
+    ['open', said('Open {name}', { name: 3000 }), eight],
+    ['copy', said('Copy link to {name}', { name: 3000 }), eight],
+    ['start', said('Start {name} again', { name: 3000 }), [{ ...web, state: 'Stopped' }, ...eight.slice(1)]],
+  ]) {
+    await put(rows)
+    await ask(command)
+    await put([{ ...rows[0], ports: [3001] }, ...rows.slice(1)])
+    const n = R.calls.length
+    window.__copied = ''
+    await enter()
+    ok(`no ${what} once the row holds another port`, !dialog() && R.calls.length === n && !window.__copied, R.calls.slice(n))
+  }
+  await put(eight)
+  await ask(__language === 'th' ? 'หยุด ทั้ง shop' : 'stop all shop')
+  await put([{ ...web, ports: [3001] }, ...eight.slice(1)])
+  await enter()
+  ok('nor is it among those of Stop all', String(last('stop_many')?.ids) === String([db, cache, api].map((e) => e.id)), last('stop_many'))
   await put(eight)
 
   // Stop all takes those of the moment it was opened.
@@ -210,6 +234,18 @@ if (screen === 'popover') {
   ok('only one dialog at a time', !field())
   $('dialog').dispatchEvent(new Event('cancel', { cancelable: true }))
   await z(300)
+
+  // The question waits for Rename to be gone.
+  await ask(said('Rename {name}', { name: 'shop' }))
+  await enter()
+  await z(200)
+  R.emit('show', 'quit')
+  await cmdk()
+  ok('not while the question is on its way', !field())
+  await z(400)
+  ok('which then comes', !field() && !!$('.ask'))
+  press('Escape')
+  await z(200)
 
   // Light and dark.
   const dark = () => color(getComputedStyle($('.card')).backgroundColor)[0] < 0.5

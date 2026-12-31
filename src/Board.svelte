@@ -275,8 +275,10 @@
     e.preventDefault()
     if (e.repeat) return
     if (finding) palette!.close()
-    else finding = !renaming && !asking
+    else finding = free()
   }
+  /** No other dialog or question, and none on its way. */
+  const free = () => !renaming && !asking && !then
 </script>
 
 <!-- Not every system says when it opens this window. -->
@@ -289,7 +291,7 @@
       <h1>{t('Ports')}</h1>
       <span class="chip">{t('{n} in use', { n: flat(main).filter((e) => e.state !== 'Stopped').length })}</span>
       <span class="says" role="status">{says}</span>
-      <button class="ic" aria-label={t('Find')} aria-keyshortcuts="Meta+K Control+K" onclick={(e) => e.detail < 2 && !renaming && !asking && (finding = true)}>
+      <button class="ic" aria-label={t('Find')} aria-keyshortcuts="Meta+K Control+K" onclick={(e) => e.detail < 2 && free() && (finding = true)}>
         <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.2" /><path d="M10.2 10.2L13.5 13.5" /></svg>
       </button>
       <!-- What this opens is not there yet. -->
