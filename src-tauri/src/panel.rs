@@ -124,6 +124,7 @@ pub fn init(app: &AppHandle, store: &mut Store) -> tauri::Result<()> {
     menu(app)?;
 
     // Another app may own these keys, and Wayland gives none: HeldBy works without them.
+    #[cfg(not(feature = "budget"))]
     let _ = bind(app, None, &store.now.shortcut);
 
     let icon = tray(app).inspect_err(|e| eprintln!("tray: {e}")).is_ok();
@@ -537,6 +538,8 @@ fn shown_by_desktop() -> bool {
 
 /// Opens the small screen, or closes it when it is open.
 pub fn toggle(app: &AppHandle, anchor: Option<Rect>) {
+    #[cfg(all(feature = "budget", target_os = "macos"))]
+    crate::budget::say("toggle");
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
         if seen(&handle, "popover") {

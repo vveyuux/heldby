@@ -8,6 +8,10 @@ license = "MIT"
 name = "heldby_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[features]
+# Only for scripts/budget.mjs, never in a release.
+budget = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

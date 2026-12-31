@@ -1,4 +1,6 @@
 pub mod app_icon;
+#[cfg(all(feature = "budget", target_os = "macos"))]
+mod budget;
 pub mod chain;
 pub mod docker;
 pub mod icons;
@@ -302,6 +304,8 @@ pub fn run() {
             }
             update::init(app.handle());
             panel::init(app.handle(), &mut store)?;
+            #[cfg(all(feature = "budget", target_os = "macos"))]
+            budget::begin(app.handle());
             let _ = SETTINGS.set(Mutex::new(store));
             begin(app.handle().clone());
             update::begin(app.handle().clone());
