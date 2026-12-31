@@ -1810,7 +1810,9 @@ pub fn shared(top: u32, pids: &[u32], scan: &Scan, root: Option<&Path>) -> Optio
         {
             break;
         }
-        if !more.is_empty() || !work.is_empty() {
+        let beside = kids(scan, a.pid).filter(|k| k.pid != at);
+        let docker: Vec<String> = beside.flat_map(|k| open(k.pid, pids, scan)).collect();
+        if !more.is_empty() || !work.is_empty() || !docker.is_empty() {
             if closes(a, scan, root) {
                 if by.is_empty() {
                     by = match script_file(a) {
@@ -1820,6 +1822,7 @@ pub fn shared(top: u32, pids: &[u32], scan: &Scan, root: Option<&Path>) -> Optio
                 }
                 found.extend(more);
                 also.extend(work);
+                also.extend(docker);
             } else if runs(a) != Some("") {
                 break; // it stays, with everything above it
             }
@@ -1831,6 +1834,19 @@ pub fn shared(top: u32, pids: &[u32], scan: &Scan, root: Option<&Path>) -> Optio
         ports: found.into_iter().collect(),
         also: unique(also),
     })
+}
+
+/// Every container command that is still open under x, only the outer one of the two of `docker compose up`. What hangs below a member of pids is for its own `containers()`.
+fn open(x: u32, pids: &[u32], scan: &Scan) -> Vec<String> {
+    let (mut found, mut todo) = (vec![], vec![x]);
+    while let Some(p) = todo.pop().and_then(|pid| scan.procs.get(&pid)) {
+        match opens(p) {
+            _ if pids.contains(&p.pid) => {}
+            Some((name, _)) => found.push(name.into()),
+            None => todo.extend(scan.kids(p.pid).iter().rev()),
+        }
+    }
+    found
 }
 
 /// A container command that is still open under top.
@@ -1938,7 +1954,11 @@ pub fn forced(raw: &Raw, scan: &Scan, root: Option<&Path>) -> Ids {
     if foreign(&raw.proc) || !judge(pid, pids, scan, root).1 {
         return vec![];
     }
-    let top = chain(pid, pids, scan, root)[0];
+    forceable(chain(pid, pids, scan, root)[0], pids, scan, root)
+}
+
+/// Of the family of top, what may be forced when it is a dev server.
+pub fn forceable(top: u32, pids: &[u32], scan: &Scan, root: Option<&Path>) -> Ids {
     let family: HashSet<u32> = family_pids(top, pids, scan, root).into_iter().collect();
     let goes = |k: &Proc, i: u32| {
         family.contains(&k.pid)
@@ -2470,6 +2490,54 @@ mod tests {
     }
 
     /// Every example of the model that the rules were written with: tests/chain.json has what it was asked and what it said.
+    /// What turbo closes has a container open: nobody else names that one.
+    #[test]
+    fn a_container_of_a_neighbour_is_named() {
+        let at = |i: u32, p: u32, cmd: &str| {
+            let cmd: Vec<&str> = cmd.split(' ').collect();
+            proc(&json!({ "i": i, "p": p, "c": cmd }), "/r")
+        };
+        let of = |runner: &str, docker: &[&str], pids: &[u32]| {
+            let mut all = vec![
+                at(1, 0, runner),
+                at(2, 1, "node web.js"),
+                at(3, 1, "node api.js"),
+            ];
+            let docker = docker.iter().zip(3..);
+            all.extend(docker.map(|(cmd, up)| at(up + 1, up, cmd)));
+            let s = tree(all, &[(UP + 2, &[3000]), (UP + 3, &[4000])]);
+            let pids: Vec<u32> = pids.iter().map(|pid| pid + UP).collect();
+            shared(UP + 2, &pids, &s, Some(Path::new("/r"))).map(|s| (s.ports, s.also))
+        };
+        let (none, docker) = (vec![], vec!["docker".to_string()]);
+        let run = &["docker run redis:8"][..];
+        assert_eq!(
+            of("turbo dev", run, &[2]),
+            Some((vec![4000], docker.clone()))
+        );
+        // one command that is two processes
+        let up = &["docker compose up", "docker-compose compose up"];
+        assert_eq!(of("turbo dev", up, &[2]), Some((vec![4000], docker)));
+        // it only looks
+        let logs = &["docker logs -f x"][..];
+        assert_eq!(of("turbo dev", logs, &[2]), Some((vec![4000], none)));
+        // api is stopped in the same press and speaks for its own, or nothing is closed
+        assert_eq!(of("turbo dev", run, &[2, 3]), None);
+        assert_eq!(of("turbo dev --continue", run, &[2]), None);
+        // the only thing beside the server: a runner of one program does not name it as a command
+        let vite = Proc {
+            cwd: Some("/h".into()),
+            ..at(1, 0, "node /r/node_modules/.bin/vite")
+        };
+        let all = vec![vite, at(2, 1, "node server.js"), at(3, 1, run[0])];
+        let s = tree(all, &[(UP + 2, &[3000])]);
+        let found = shared(UP + 2, &[UP + 2], &s, Some(Path::new("/r"))).unwrap();
+        assert_eq!(
+            (&*found.by, found.also),
+            ("vite", vec!["docker".to_string()])
+        );
+    }
+
     #[test]
     fn every_example_of_the_model() {
         let file = include_str!("../tests/chain.json");

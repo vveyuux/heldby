@@ -47,10 +47,11 @@ for (const one of all) one.on("exit", () => { all.forEach((other) => other.kill(
 
 /// Like `OPENS`, and opens each one again when it ends.
 const KEEPS: &str = r#"
+if (process.argv.includes("deaf")) process.on("SIGTERM", () => {});
 const { spawn } = require("child_process");
 const run = (line) => spawn("node", line.split(" "), { stdio: "ignore", cwd: process.env.IN })
   .on("exit", () => setTimeout(run, 50, line));
-process.argv.slice(2).forEach(run);
+process.argv.slice(2).filter((word) => word !== "deaf").forEach(run);
 "#;
 
 /// Holds no port. Says that it runs with a file `<name>.up`.
@@ -105,14 +106,15 @@ fn rows() -> impl Iterator<Item = Entry> {
         .flat_map(|e| if e.many.is_empty() { vec![e] } else { e.many })
 }
 
-fn row(port: u16) -> Entry {
-    rows().find(|e| e.ports.contains(&port)).expect("no row")
+/// The row with this port. Another program can take a free number before the one of the test does, and that one must never be stopped.
+fn row(at: &Project, port: u16) -> Entry {
+    let e = rows().find(|e| e.ports.contains(&port)).expect("no row");
+    assert!(is_in(at, &e), "{port} belongs to a stranger");
+    e
 }
 
-/// The row of a program, when two of them have the same number.
-fn row_of((pid, at): (u32, u64)) -> Entry {
-    let id = format!("{pid}:{at}");
-    rows().find(|e| e.id == id).expect("no row")
+fn is_in(at: &Project, e: &Entry) -> bool {
+    std::path::Path::new(&e.dir).starts_with(&at.dir)
 }
 
 fn id(e: &Entry) -> (u32, u64) {
@@ -189,7 +191,7 @@ fn a_reused_pid_is_left_alone() {
     let shop = shop(&[]);
     let port = free_port();
     node(&shop, &["server.mjs", &port.to_string()], &[port]);
-    let e = row(port);
+    let e = row(&shop, port);
     let (pid, at) = id(&e);
     let old = Entry {
         id: format!("{pid}:{}", at - 5),
@@ -208,7 +210,7 @@ fn a_port_with_a_new_holder_is_left_alone() {
     let words = [port.to_string(), more.to_string()];
     node(&shop, &["server.mjs", &words[0], &words[1]], &[port, more]);
     node(&shop, &["server.mjs", &other.to_string()], &[other]);
-    let e = row(port);
+    let e = row(&shop, port);
     // someone else has it now
     let lost = Entry {
         ports: vec![port, other],
@@ -234,7 +236,7 @@ fn a_locked_row_is_left_alone() {
     node(&shop, &["server.mjs", &port.to_string()], &[port]);
     let e = Entry {
         locked: Some("docker"),
-        ..row(port)
+        ..row(&shop, port)
     };
     for yes in [Yes::No, Yes::Warned, Yes::Force] {
         assert_eq!(why(stop(&e, None, yes)), Fail::new("locked", ""));
@@ -250,7 +252,7 @@ fn a_connected_client_survives() {
     node(&shop, &["server.mjs", &port.to_string()], &[port]);
     node(&shop, &["client.js", &port.to_string()], &[]);
     up(&shop, &["client.js"]);
-    done(stop(&row(port), None, Yes::No));
+    done(stop(&row(&shop, port), None, Yes::No));
     assert!(free(port));
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(shop.runs(), [format!("node client.js {port}")]);
@@ -262,7 +264,7 @@ fn stubborn_dev_servers_are_forced_after_3s() {
     let shop = shop(&[]);
     let port = free_port();
     node(&shop, &["server.mjs", "deaf", &port.to_string()], &[port]);
-    let e = row(port);
+    let e = row(&shop, port);
     assert!(e.dev);
     let from = Instant::now();
     done(stop(&e, None, Yes::No));
@@ -279,7 +281,7 @@ fn stubborn_databases_are_not_forced() {
     let port = free_port();
     let args = ["node_modules/.bin/mongod.mjs", "deaf", &port.to_string()];
     node(&shop, &args, &[port]);
-    let e = row(port);
+    let e = row(&shop, port);
     assert!(e.db && !e.dev);
     // both take 10 seconds
     std::thread::scope(|s| {
@@ -304,7 +306,7 @@ fn frees_every_port_of_the_program() {
     let words = ports.map(|port| port.to_string());
     let args = ["server.mjs", &words[0], &words[1], &words[2]];
     node(&shop, &args, &ports);
-    let e = row(ports[0]);
+    let e = row(&shop, ports[0]);
     assert_eq!(e.ports.len(), 3);
     done(stop(&e, None, Yes::No));
     assert!(ports.iter().all(|port| free(*port)));
@@ -315,7 +317,7 @@ fn is_done_as_soon_as_the_port_is_free() {
     let shop = shop(&[]);
     let port = free_port();
     node(&shop, &["server.mjs", &port.to_string()], &[port]);
-    let e = row(port);
+    let e = row(&shop, port);
     let from = Instant::now();
     done(stop(&e, None, Yes::No));
     let took = from.elapsed();
@@ -329,7 +331,7 @@ fn a_watcher_goes_with_its_server() {
     let port = free_port();
     let args = ["node_modules/.bin/nodemon", &server(port)];
     node(&shop, &args, &[port]);
-    let stopped = done(stop(&row(port), None, Yes::No));
+    let stopped = done(stop(&row(&shop, port), None, Yes::No));
     let end = Instant::now() + Duration::from_secs(2);
     while Instant::now() < end {
         assert_eq!(back(&stopped.before), None);
@@ -343,7 +345,7 @@ fn says_who_brings_it_back() {
     let shop = shop(&[("keeper.js", KEEPS)]);
     let port = free_port();
     node(&shop, &["keeper.js", &server(port)], &[port]);
-    let e = row(port);
+    let e = row(&shop, port);
     let before = done(stop(&e, None, Yes::No)).before;
     let mut new = None;
     until("it does not come back", || {
@@ -365,16 +367,34 @@ fn says_who_brings_it_back() {
     until("something stays", || shop.runs().is_empty());
 }
 
+#[cfg(unix)]
+#[test]
+fn a_keeper_that_stays_is_not_stopped() {
+    let shop = shop(&[("keeper.js", KEEPS)]);
+    let port = free_port();
+    node(&shop, &["keeper.js", "deaf", &server(port)], &[port]);
+    let before = done(stop(&row(&shop, port), None, Yes::No)).before;
+    let mut new = None;
+    until("it does not come back", || {
+        new = back(&before);
+        new.is_some()
+    });
+    let fail = stop_keeper(&before, new.unwrap()).unwrap_err();
+    assert_eq!(fail, Fail::new("slow", ""));
+    assert!(runs(&shop, "keeper.js"));
+}
+
 #[test]
 fn stopping_the_keeper_spares_others() {
     let shop = shop(&[("keeper.js", KEEPS)]);
     let port = free_port();
     node(&shop, &["server.mjs", &format!("{port}@::1")], &[port]);
-    let other = row(port);
+    let other = row(&shop, port);
     node(&shop, &["keeper.js", &server(port)], &[]);
     until("nobody answers", || answers("127.0.0.1", port));
     let e = rows().find(|e| e.ports == [port] && e.id != other.id);
-    let before = done(stop(&e.unwrap(), None, Yes::No)).before;
+    let e = e.filter(|e| is_in(&shop, e)).expect("no row");
+    let before = done(stop(&e, None, Yes::No)).before;
     let mut new = None;
     until("it does not come back", || {
         new = back(&before);
@@ -397,7 +417,7 @@ fn names_a_busy_parent_too() {
     let args = ["agent.js", &server(port), "idle.mjs"];
     agent(&outside, &shop, &args, &[port]);
     up(&shop, &["idle.mjs"]);
-    let before = done(stop(&row(port), None, Yes::No)).before;
+    let before = done(stop(&row(&shop, port), None, Yes::No)).before;
     let mut new = None;
     until("it does not come back", || {
         new = back(&before);
@@ -433,7 +453,7 @@ fn stops_what_npm_started() {
         }
         shop.open(npm().args(["run", "dev"]));
         listens(port);
-        done(stop(&row(port), None, Yes::No));
+        done(stop(&row(&shop, port), None, Yes::No));
         assert!(free(port));
         until("something of the chain stays", || {
             let mut left = shop.runs();
@@ -450,7 +470,7 @@ fn another_program_on_the_same_port_is_no_failure() {
     let port = free_port();
     // Windows cannot ask, so there it is gone at once
     node(&shop, &["server.mjs", "slow", &port.to_string()], &[port]);
-    let first = row(port);
+    let first = row(&shop, port);
     node(&shop, &["server.mjs", &format!("{port}@::1")], &[]);
     until("nobody answers", || answers("::1", port));
     let from = Instant::now();
@@ -472,7 +492,7 @@ fn a_child_with_its_own_port_stays() {
         &["server.mjs", &port.to_string(), &child],
         &[port, inner],
     );
-    let e = row(port);
+    let e = row(&shop, port);
     let fail = why(stop(&e, None, Yes::No));
     assert_eq!((fail.code, fail.ask), ("shared", Yes::Warned));
     assert_eq!((&*fail.ports, fail.also.len()), (&[inner][..], 0));
@@ -494,16 +514,23 @@ fn helpers_do_not_linger() {
     let args = ["server.mjs", &port.to_string(), "+esbuild.mjs"];
     node(&shop, &args, &[port]);
     up(&shop, &["esbuild.mjs"]);
-    let e = row(port);
+    let e = row(&shop, port);
     let from = Instant::now();
     done(stop(&e, None, Yes::No));
     assert!(from.elapsed() < Duration::from_secs(2));
     gone(&e);
     assert_eq!(shop.runs(), ["node esbuild.mjs"]);
-    while !shop.runs().is_empty() {
-        assert!(from.elapsed() < Duration::from_secs(4), "it stays");
-        std::thread::sleep(Duration::from_millis(50));
-    }
+    let old = shop.procs(&scan().ok().unwrap()).next().map(|p| p.pid);
+    // the same command by hand, before the old helper is ended
+    node(&shop, &args, &[port]);
+    until("no new helper", || shop.runs().len() == 3);
+    until("it stays", || {
+        !scan().ok().unwrap().procs.contains_key(&old.unwrap())
+    });
+    assert!(from.elapsed() < Duration::from_secs(4));
+    std::thread::sleep(Duration::from_secs(1));
+    assert_eq!(shop.runs().len(), 2);
+    assert!(answers("127.0.0.1", port));
 }
 
 #[cfg(unix)]
@@ -518,7 +545,7 @@ fn a_named_job_is_asked_not_forced() {
         node(&shop, &args, &[port]);
         until("the job never runs", || shop.runs().len() == jobs + 1);
         up(&shop, &["train.mjs"]);
-        let e = row(port);
+        let e = row(&shop, port);
         let fail = why(stop(&e, None, Yes::No));
         assert_eq!((fail.code, &*fail.also), ("shared", &["train".into()][..]));
         assert!(answers("127.0.0.1", port) && runs(&shop, "train.mjs"));
@@ -550,7 +577,7 @@ setInterval(() => {}, 1000);";
     until("the job has no port", || {
         heldby_lib::scan::holder(port).len() == 2
     });
-    let e = row(port);
+    let e = row(&shop, port);
     let fail = why(stop(&e, None, Yes::No));
     assert_eq!((fail.code, &*fail.also), ("shared", &["train".into()][..]));
     assert_eq!(shop.runs().len(), 2);
@@ -558,7 +585,7 @@ setInterval(() => {}, 1000);";
     assert_eq!((slow.code, slow.ask), ("slow", Yes::Force));
     assert_eq!(slow.more, [fail]);
     gone(&e);
-    let job = row(port);
+    let job = row(&shop, port);
     assert!(runs(&shop, "train.mjs") && job.id != e.id);
     done(stop(&job, None, Yes::Force));
     assert!(free(port));
@@ -572,7 +599,7 @@ fn a_sibling_server_stays() {
     let (port, other) = (free_port(), free_port());
     let args = ["agent.js", &server(port), &server(other)];
     agent(&outside, &shop, &args, &[port, other]);
-    done(stop(&row(port), None, Yes::No));
+    done(stop(&row(&shop, port), None, Yes::No));
     std::thread::sleep(Duration::from_millis(300));
     assert!(free(port) && answers("127.0.0.1", other));
     assert!(runs(&outside, "agent.js"));
@@ -603,7 +630,7 @@ fn a_group_stops_in_one_press() {
         if helps {
             up(&shop, &[helper]);
         }
-        let both = [row(web), row(api)];
+        let both = [row(&shop, web), row(&shop, api)];
         if tool == TURBO {
             let fail = why(stop(&both[0], None, Yes::No));
             assert_eq!((fail.code, &*fail.detail), ("shared", "turbo"));
@@ -626,13 +653,57 @@ fn a_group_stops_in_one_press() {
 }
 
 #[test]
+fn nothing_of_a_group_stays_behind() {
+    let turbo = format!("{OPENS}{CLOSES}");
+    let shop = shop(&[(TURBO, &turbo), ("esbuild.mjs", IDLE)]);
+    let mut ports: Vec<u16> = vec![];
+    while ports.len() < 10 {
+        let port = free_port();
+        ports.extend(Some(port).filter(|port| !ports.contains(port)));
+    }
+    let lines = ports.iter().map(|port| server(*port) + " +esbuild.mjs");
+    let lines: Vec<String> = lines.collect();
+    let mut args = vec![TURBO];
+    args.extend(lines.iter().map(String::as_str));
+    node(&shop, &args, &ports);
+    // turbo, and a helper for each server, which turbo does not know
+    until("a helper never runs", || shop.runs().len() == 21);
+    let all: Vec<Entry> = ports.iter().map(|port| row(&shop, *port)).collect();
+    let from = Instant::now();
+    let said = press(&all, Yes::No);
+    assert!(said.done.iter().all(|(result, _)| result.is_ok()));
+    while !shop.runs().is_empty() {
+        assert!(from.elapsed() < Duration::from_secs(5), "{:?}", shop.runs());
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// It does not hear SIGTERM, and its server is back a moment after it closed.
+#[cfg(unix)]
+#[test]
+fn a_deaf_watcher_goes_with_its_last_server() {
+    let shop = shop(&[("node_modules/.bin/nodemon", KEEPS)]);
+    let port = free_port();
+    let args = ["node_modules/.bin/nodemon", "deaf", &server(port)];
+    node(&shop, &args, &[port]);
+    let from = Instant::now();
+    done(stop(&row(&shop, port), None, Yes::No));
+    until("it does not come back", || answers("127.0.0.1", port));
+    while !shop.runs().is_empty() {
+        assert!(from.elapsed() < Duration::from_secs(5), "{:?}", shop.runs());
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(free(port));
+}
+
+#[test]
 fn the_second_one_does_not_bring_back_the_first() {
     let shop = shop(&[(CONCURRENTLY, OPENS)]);
     let (web, api) = (free_port(), free_port());
     let args = [CONCURRENTLY, &server(web), &server(api)];
     node(&shop, &args, &[web, api]);
-    done(stop(&row(web), None, Yes::No));
-    let second = done(stop(&row(api), None, Yes::No));
+    done(stop(&row(&shop, web), None, Yes::No));
+    let second = done(stop(&row(&shop, api), None, Yes::No));
     assert!(free(web) && free(api));
     let recipe = second.way(&scan().ok().unwrap()).recipe.clone().unwrap();
     let log = shop.dir.join("log.txt");
@@ -649,7 +720,7 @@ fn a_quick_one_does_not_wait_for_a_slow_one() {
     node(&shop, &["server.mjs", &web.to_string()], &[web]);
     let args = ["node_modules/.bin/mongod.mjs", "deaf", &db.to_string()];
     node(&shop, &args, &[db]);
-    let both = [row(web), row(db)];
+    let both = [row(&shop, web), row(&shop, db)];
     assert!(both[1].db);
     let said = press(&both, Yes::No);
     let (first, took) = &said.done[0];
@@ -668,7 +739,7 @@ fn warns_before_containers_go_too() {
     let child = format!("+{DOCKER} run redis:8");
     node(&shop, &["server.mjs", &port.to_string(), &child], &[port]);
     up(&shop, &[DOCKER]);
-    let e = row(port);
+    let e = row(&shop, port);
     let fail = why(stop(&e, None, Yes::No));
     assert_eq!((fail.code, &*fail.detail), ("containers", "docker"));
     assert!(fail.more.is_empty() && fail.ask == Yes::Warned);
@@ -683,10 +754,12 @@ fn warns_before_containers_go_too() {
     node(&shop, &args, &[web, api]);
     up(&shop, &[DOCKER]);
     let before = shop.runs().len();
-    for (result, _) in press(&[row(web), row(api)], Yes::No).done {
+    let said = press(&[row(&shop, web), row(&shop, api)], Yes::No).done;
+    // both stay, so each of them names the other one too
+    for ((result, _), other) in said.into_iter().zip([api, web]) {
         let fail = result.unwrap_err();
         assert_eq!((fail.code, &*fail.also), ("shared", &["docker".into()][..]));
-        assert_eq!(fail.ports, [0; 0]);
+        assert_eq!(fail.ports, [other]);
     }
     assert!(answers("127.0.0.1", web) && answers("127.0.0.1", api));
     assert_eq!(shop.runs().len(), before);
@@ -697,13 +770,23 @@ fn warns_before_containers_go_too() {
     let args = [TURBO, &server(web), &format!("api.mjs {api}")];
     node(&shop, &args, &[web, api]);
     up(&shop, &[DOCKER]);
-    let said = press(&[row(web), row(api)], Yes::No).done;
+    let said = press(&[row(&shop, web), row(&shop, api)], Yes::No).done;
     let [Err(first), Err(second)] = [&said[0].0, &said[1].0] else {
         panic!("one of them stopped: {said:?}")
     };
+    // with the container that api holds open, because nobody else names it
     assert_eq!((first.code, &*first.ports), ("shared", &[api][..]));
-    assert_eq!(second.code, "containers");
+    assert_eq!(
+        (&*first.also, first.more.len()),
+        (&["docker".into()][..], 0)
+    );
+    // and api says all of it at once, because web stays too
+    assert_eq!((second.code, &*second.ports), ("shared", &[web][..]));
+    assert_eq!(second.more[0].code, "containers");
     assert!(answers("127.0.0.1", web) && answers("127.0.0.1", api));
+    let e = told(&row(&shop, api), second.clone());
+    done(stop(&e, None, Yes::Warned));
+    assert!(free(api));
 }
 
 #[test]
@@ -714,7 +797,7 @@ fn a_worker_beside_the_server_is_named() {
         let port = free_port();
         node(&shop, &[tool, &server(port), "worker.mjs"], &[port]);
         up(&shop, &["worker.mjs"]);
-        let result = stop(&row(port), None, Yes::No);
+        let result = stop(&row(&shop, port), None, Yes::No);
         if tool == foreman {
             let fail = why(result);
             assert_eq!((fail.code, &*fail.detail), ("shared", "foreman"));
@@ -758,7 +841,7 @@ fn a_container_warns_about_its_neighbours() {
         id: format!("docker:{}", c.id),
         ports: vec![6379],
         dev: false,
-        ..row(port)
+        ..row(&shop, port)
     };
     let before = shop.runs().len();
     let fail = why(stop(&e, Some(&c), Yes::No));
@@ -780,7 +863,7 @@ fn warns_before_a_machine_goes_off() {
     let outside = Project::new(&[("VBoxHeadless.mjs", SERVER)]);
     let port = free_port();
     node(&outside, &["VBoxHeadless.mjs", &port.to_string()], &[port]);
-    let e = row(port);
+    let e = row(&outside, port);
     let fail = why(stop(&e, None, Yes::No));
     assert_eq!((fail.code, &*fail.detail), ("machine", "vboxheadless"));
     assert!(answers("127.0.0.1", port));
@@ -805,10 +888,11 @@ fn warns_even_when_the_number_is_the_same() {
     node(&shop, &[TURBO, &server(port), &six], &[]);
     let both = || ["127.0.0.1", "::1"].iter().all(|host| answers(host, port));
     until("nobody answers", both);
-    let all: Vec<Entry> = rows().filter(|e| e.ports == [port]).collect();
+    let all = rows().filter(|e| e.ports == [port] && is_in(&shop, e));
+    let all: Vec<Entry> = all.collect();
     assert_eq!(all.len(), 2);
     for e in all {
-        let fail = why(stop(&row_of(id(&e)), None, Yes::No));
+        let fail = why(stop(&e, None, Yes::No));
         assert_eq!((fail.code, &*fail.ports), ("shared", &[port][..]));
         assert!(both());
     }

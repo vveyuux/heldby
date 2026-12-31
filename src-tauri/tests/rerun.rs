@@ -26,6 +26,9 @@ impl Project {
         let (s, root) = (scan().ok().unwrap(), Some(&*self.dir));
         let mut rows = s.raws.iter();
         let raw = rows.find(|r| r.ports.contains(&port)).expect("no row");
+        // another program can take a free number first
+        let cwd = raw.proc.cwd.as_ref();
+        assert!(cwd.is_some_and(|c| c.starts_with(&self.dir)), "a stranger");
         let (_, dev) = judge(raw.proc.pid, &raw.pids, &s, root);
         let way = &again(raw, &s, root)[0].0;
         let recipe = Recipe::of(way, &s, &raw.ports, dev, root).expect("no recipe");
