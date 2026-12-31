@@ -58,6 +58,7 @@ if (screen === 'popover') {
   await z(40)
   ok('it opens, and the field has the keys', !!dialog()?.open && document.activeElement === field(), document.activeElement.outerHTML.slice(0, 80))
   ok('the first row is chosen', picked() === '3000 shop-web', picked())
+  ok('a press on a row leaves the keys in the field', !options()[2].dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })) && document.activeElement === field())
   look('open')
   await z(200) // the dialog fades in
   await shot('open')
@@ -268,7 +269,7 @@ if (screen === 'popover') {
   await enter()
   await z(400)
   ok('which changes', dark() !== was)
-  ok('and is saved as in Appearance', last('set_settings')?.settings.theme === (was ? 'light' : 'dark'), last('set_settings'))
+  ok('and is saved as in Appearance', last('set_settings')?.change.theme === (was ? 'light' : 'dark'), last('set_settings'))
   answers.set_settings = () => Promise.reject(fail('broken'))
   await ask('dark')
   await enter()

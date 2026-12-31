@@ -72,7 +72,7 @@ async function worker() {
     console.log(bad.length ? `?  ${label}\n     ${bad.join('\n     ')}` : `ok ${label}`)
   }
 }
-await Promise.all(Array.from({ length: 8 }, worker))
+await Promise.all(Array.from({ length: 16 }, worker))
 // The checks wait for animations, and a busy computer can be late. What fails once more, by itself, is wrong.
 for (const job of again) {
   const { label, bad, ...rest } = await check(job)

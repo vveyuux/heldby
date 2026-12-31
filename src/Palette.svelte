@@ -145,7 +145,9 @@
       bind:value={() => words, type}
       {onkeydown}
     />
-    <div class={{ card: true, ways: true }} id="ways" role="listbox" aria-label={t('Find')} bind:this={list}>
+    <!-- A press in the list leaves the keys in the field, which is why it needs no tabindex. -->
+    <!-- svelte-ignore a11y_interactive_supports_focus -->
+    <div class={{ card: true, ways: true }} id="ways" role="listbox" aria-label={t('Find')} bind:this={list} onmousedown={(e) => e.preventDefault()}>
       {#each found as way, i (way.act)}
         <!-- The field keeps the focus and has the keys. A double click on what opened this does nothing here. -->
         <!-- svelte-ignore a11y_click_events_have_key_events -->

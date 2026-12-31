@@ -1,7 +1,7 @@
 // A real hand, as WebKit gives no focus to a button that is clicked.
 if (screen === 'board') {
   await z(1300)
-  const gear = $('header .ic'),
+  const gear = $('header .ic:last-child'),
     box = () => $$('dialog').at(-1),
     at = () => document.activeElement,
     ring = () => at().matches(':focus-visible') && color(getComputedStyle(at()).outlineColor)[3] > 0.5,
@@ -47,6 +47,16 @@ if (screen === 'board') {
   await type(53, '\u001b')
   await z(300)
   ok('and the keyboard has a ring', at() === gear && ring(), is())
+
+  const glass = $('header .ic')
+  await hand(glass)
+  await z(300)
+  ok('a click on the glass opens the list, with the keys in its field', box() && at() === $('input', box()), is())
+  await hand($('footer', box()))
+  ok('and a click beside the rows leaves them there', at() === $('input', box()), is())
+  await type(53, '\u001b')
+  await z(300)
+  ok('Escape gives the focus back to the glass', !box() && at() === glass, is())
 
   const name = $('button.name')
   await hand(name)
