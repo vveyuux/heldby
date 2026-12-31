@@ -368,7 +368,10 @@
       waiting = true
       forget()
       el.focus()
-      void tick().then(() => measure())
+      void tick().then(() => {
+        document.querySelector('.list')!.scrollTop = 0
+        measure()
+      })
     })
     measure()
     void ready()

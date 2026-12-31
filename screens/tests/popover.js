@@ -719,6 +719,9 @@ await z(60)
   const [a, b] = [$('li.selected').getBoundingClientRect(), $('.list').getBoundingClientRect()]
   ok('the arrows keep the row in sight', a.top >= b.top && a.bottom <= b.bottom, [a, b])
 }
+$('.list').scrollTop = 200
+await open()
+ok('it opens at the top of the list', $('.list').scrollTop === 0, $('.list').scrollTop)
 
 // A low screen, as of a cheap laptop: the list gives way, not the bar.
 {
