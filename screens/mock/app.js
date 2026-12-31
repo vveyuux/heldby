@@ -71,10 +71,15 @@
   const functions = {}
   let count = 0
   let entries = { 0: [], 8: eight, 80: many }[location.hash.slice(1)] ?? eight
-  const snapshot = () => ({ entries, taken: entries.flatMap((e) => e.ports), docker: 'ready', restartable: entries.filter((e) => e.state === 'Stopped').length, at: Date.now() })
+  const snapshot = (at = Date.now()) => ({ entries, taken: entries.flatMap((e) => e.ports), docker: 'ready', restartable: entries.filter((e) => e.state === 'Stopped').length, at })
+  // On the small screen an event comes first, and then an answer that was read before it.
+  const late = location.search.includes('popover')
   const answers = {
-    'plugin:event|listen': ({ event, handler }) => (heard[event] ??= []).push(functions[handler]),
-    snapshot,
+    'plugin:event|listen': ({ event, handler }) => {
+      ;(heard[event] ??= []).push(functions[handler])
+      if (late && event === 'ports') setTimeout(() => emit('ports', structuredClone(snapshot())))
+    },
+    snapshot: () => (late ? new Promise((done) => setTimeout(done, 300, { ...snapshot(), entries: [entry(9999, 'late')] })) : snapshot()),
     icon: ({ slug }) => icons[slug] ?? null,
     app_icon: () => picture,
     line: ({ id }) => ({ text: 'npm run dev', whole: !entries.find((e) => e.id === id)?.cmd.includes('cut') }),
@@ -85,7 +90,7 @@
     transformCallback: (f) => ((functions[++count] = f), count),
     invoke: async (cmd, args) => {
       calls.push([cmd, args])
-      return structuredClone(answers[cmd]?.(args) ?? null)
+      return structuredClone((await answers[cmd]?.(args)) ?? null)
     },
   }
   const emit = (event, payload) => heard[event]?.forEach((f) => f({ event, payload }))
@@ -98,12 +103,10 @@
     many,
     emit,
     /** The next look at the ports finds these. */
-    show(next) {
+    show(next, at) {
       entries = next
-      emit('ports', structuredClone(snapshot()))
+      emit('ports', structuredClone(snapshot(at)))
     },
-    /** An answer that took long: it was read before the last one. */
-    late: (entries) => emit('ports', { ...structuredClone(snapshot()), entries, at: Date.now() - 5000 }),
   }
 
   Object.defineProperty(navigator, 'language', { value: __language })

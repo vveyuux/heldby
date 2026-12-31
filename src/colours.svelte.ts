@@ -5,12 +5,22 @@ let known = $state.raw<Record<string, number>>({})
 /** The colour of every project, from the first time it was seen. */
 export const colours = () => known
 
-/** Called with the groups of every look at the ports. Both windows get the same looks and keep it in the same place. */
-export function see(groups: string[]) {
-  let kept: Record<string, number> = {}
+/** What both windows keep. Anything can stand in the storage, and only a colour counts. */
+function kept(): Record<string, number> {
   try {
-    kept = JSON.parse(localStorage.getItem('colours') ?? '{}')
-  } catch {} // no colours to remember is no reason to show no rows
-  known = hues(groups, kept)
-  if (known !== kept) localStorage.setItem('colours', JSON.stringify(known))
+    const all = Object.entries(JSON.parse(localStorage.getItem('colours') ?? '{}') as object)
+    return Object.fromEntries(all.filter(([, n]) => [0, 1, 2, 3].includes(n)))
+  } catch {
+    return {}
+  }
+}
+
+/** Called with the groups of every look at the ports. Both windows get the same looks. It never throws, or no rows would show. */
+export function see(groups: string[]) {
+  const before = { ...known, ...kept() }
+  known = hues(groups, before)
+  if (known === before) return
+  try {
+    localStorage.setItem('colours', JSON.stringify(known))
+  } catch {} // full: this window still remembers them until it closes
 }

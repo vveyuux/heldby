@@ -11,7 +11,7 @@ await z(500)
 
 look('8 rows')
 await shot('8')
-ok('8 rows', $$('li').length === 8, $$('li').length)
+ok('8 rows, and an answer that came late is left out', $$('li').length === 8 && !row(9999), $$('li').length)
 {
   const line = row(3000).getBoundingClientRect(),
     place = key(3000).getBoundingClientRect()
@@ -159,6 +159,8 @@ await z(60)
   const code = $('code', row(3000))
   ok('a copy that failed says so, and the command can be selected', code?.innerText === 'npm run dev' && getComputedStyle(code).webkitUserSelect === 'text' && !$('.copy', row(3000)).ariaLabel.startsWith(said('Copied')), [row(3000).innerText, $('.copy', row(3000)).ariaLabel])
 }
+await put([{ ...cut, cmd: 'whole', mem: 5e6 }])
+ok('and it stays when only the numbers change', $('code', row(3000))?.innerText === 'npm run dev', row(3000).innerText)
 look('a copy that failed')
 await shot('copy')
 window.__nocopy = false
@@ -166,11 +168,58 @@ $('.copy', row(3000)).click()
 await z(60)
 ok('and the next one is fine', !$('code', row(3000)))
 
-// What came late does not take the place of what is newer.
-await put([web, api])
-R.late([mail])
+// Only new numbers: the row is still the one that was read.
+await put([{ ...web, fail: shared }, api])
+await rest()
+for (const [name, at] of [
+  ['the switch', () => key(4972)],
+  ['stop anyway', anyway],
+]) {
+  let taken = 0
+  for (let i = 1; i <= 4; i++) {
+    await put([{ ...web, mem: 412e6 + i * 9e6, started: web.started - i * 60, fail: structuredClone(shared) }, { ...api, mem: 96e6 + i * 5e6, started: api.started - i * 60 }], 20)
+    const n = count('stop')
+    click(at())
+    taken += count('stop') - n
+  }
+  ok(`${name} takes a click right after new numbers`, taken === 4, taken)
+}
+
+// The focus that goes to the row does not scroll the list.
+{
+  const list = $('section')
+  await put([{ ...web, fail: { ...shared, also: Array.from({ length: 90 }, (_, i) => `worker-with-a-name-${i}`) } }, ...R.many])
+  anyway().focus({ preventScroll: true })
+  list.scrollTop = 60
+  await put([{ ...web, fail: slow }, ...R.many])
+  ok('the list stays where it is', document.activeElement === $('.pick', row(3000)) && list.scrollTop === 60, list.scrollTop)
+  list.scrollTop = 0
+}
+
+// The clock of the computer was set back.
+R.show([mail], Date.now() - 36e5)
 await z(60)
-ok('an old answer is left out', !!row(3000) && !row(4975))
+ok('an event counts, whatever the clock says', !!row(4975) && !row(3000))
+
+// The place for the colours is broken or full.
+{
+  const { setItem } = Storage.prototype
+  let port = 7100
+  for (const [name, kept] of Object.entries({ null: 'null', number: '5', text: '"x"', list: '[7]', rubbish: '{', 'wrong colours': '{"/Users/ann/code/bad-1":9,"/Users/ann/code/bad-2":"z"}' })) {
+    localStorage.setItem('colours', kept)
+    await put([entry(++port, 'one', of('bad-1')), entry(port + 100, 'two', of('bad-2'))]).catch(() => {})
+    ok(`rows with ${name} for colours`, !!row(port) && [port, port + 100].every((p) => /--p[0-3]\)/.test(row(p).style.getPropertyValue('--c'))), $('ul').innerText)
+  }
+  localStorage.removeItem('colours')
+  Storage.prototype.setItem = () => {
+    throw Error('full')
+  }
+  await put([entry(7300, 'one', of('full-1')), entry(7301, 'two', of('full-2'))]).catch(() => {})
+  const was = row(7301)?.style.getPropertyValue('--c')
+  await put([entry(7301, 'two', of('full-2'))]).catch(() => {})
+  ok('rows when the storage is full, in the same colours', !!was && row(7301)?.style.getPropertyValue('--c') === was, [was, $('ul').innerText])
+  Storage.prototype.setItem = setItem
+}
 
 // A new project leaves the others their colours.
 const tone = (port) => row(port).style.getPropertyValue('--c').match(/--p\d/)[0]

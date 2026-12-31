@@ -68,11 +68,13 @@
     const at = document.activeElement
     if (!pick?.closest('li')!.contains(at)) return
     // Its button is gone. A new one in the same place must not get the next Enter.
-    void tick().then(() => at!.isConnected || pick.focus())
+    void tick().then(() => at!.isConnected || pick.focus({ preventScroll: true }))
   })
   // A click that was on its way when a button came or changed is not meant for it.
+  let stood = ''
   $effect(() => {
-    void stands
+    if (stands === stood) return // every look at the ports brings a new entry, mostly with new numbers only
+    stood = stands
     moved([entry.id], performance.now())
     copy = copied = null
   })

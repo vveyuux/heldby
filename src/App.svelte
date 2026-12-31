@@ -23,17 +23,17 @@
 
   const spots = () => [...document.querySelectorAll<HTMLElement>('[data-id]')].map((el) => ({ id: el.dataset.id!, y: el.getBoundingClientRect().top }))
   function take(next: Snapshot) {
-    if (now && next.at < now.at) return // it took longer than the one after it
     const before = spots()
     flushSync(() => {
-      see(next.entries.map((e) => e.group))
       now = next
+      see(next.entries.map((e) => e.group))
       folding = false
     })
     moved(shifted(before, spots()), performance.now())
   }
   void onPorts(take)
-  snapshot().then(take, () => {}) // nothing to show yet, the next look brings it
+  // Events come in order, only this answer can be older than one of them. When it fails there is nothing to show yet.
+  snapshot().then((first) => now || take(first), () => {})
 
   async function ready(el: HTMLInputElement) {
     el.focus()
