@@ -13,7 +13,7 @@
   import { t } from './i18n.svelte.ts'
   import { isDark, look } from './look.svelte.ts'
   import Older from './Older.svelte'
-  import { flat, stoppable, tucked } from './pick.ts'
+  import { flat, fresh, stoppable, tucked } from './pick.ts'
   import Rename from './Rename.svelte'
   import Row from './Row.svelte'
   import { pour, thud } from './sound.ts'
@@ -58,9 +58,21 @@
     ...[...new Set(main.map((e) => e.group))].map((group) => {
       const its = main.filter((e) => e.group === group)
       const apps = group === 'apps'
-      return { group, name: apps ? t('Apps') : its[0].project, own: apps ? null : its[0], mem: sums(its), off: its.every((e) => e.state === 'Stopped'), stop: apps ? [] : its.filter(stoppable) }
+      const stop = apps ? [] : its.filter(stoppable)
+      const stopping = apps ? 0 : its.filter((e) => e.state === 'Stopping').length
+      return {
+        group,
+        name: apps ? t('Apps') : its[0].project,
+        own: apps ? null : its[0],
+        mem: sums(its),
+        off: its.every((e) => e.state === 'Stopped'),
+        stop,
+        stopping,
+        /** The name is another button when the one beside it comes or goes, as it slides then. */
+        slides: `name:${group}:${stop.length > 1 || stopping > 1}`,
+      }
     }),
-    ...(hidden.length ? [{ group: OTHERS, name: t('Others'), own: null, mem: more ? sums(hidden) : 0, off: false, stop: [] }] : []),
+    ...(hidden.length ? [{ group: OTHERS, name: t('Others'), own: null, mem: more ? sums(hidden) : 0, off: false, stop: [], stopping: 0, slides: '' }] : []),
   ])
   const total = Tween.of(() => projects.reduce((all, { mem }) => all + mem, 0), { duration: () => (prefersReducedMotion.current || !desk.open || !document.hasFocus() ? 0 : 600) })
 
@@ -110,14 +122,21 @@
 
   /** The button that stops a project is another one when it stops others. */
   const whole = (stop: Entry[]) => `all:${stop.map((e) => e.id).join()}`
-  // The rows glide to their places, and only the plan knows at once how far.
+  // The rows glide to their places, and only the plan knows at once how far. When it gets shorter the browser scrolls up,
+  // and then rows that keep their place on the map move on the screen all the same.
   let spots: Spot[] = []
+  let scrolled = 0
+  $effect.pre(() => {
+    void plan
+    scrolled = box?.scrollTop ?? 0
+  })
   $effect(() => {
     const next = [
       ...streams.map(({ id }) => ({ id, y: plan.rows[id].y + plan.rows[id].h / 2 })),
       ...projects.filter(({ stop }) => stop.length > 1).map(({ group, stop }) => ({ id: whole(stop), y: plan.groups[group].y })),
     ]
-    moved(shifted(spots, next), performance.now())
+    const up = scrolled - (box?.scrollTop ?? 0)
+    moved(shifted(spots, next.map(({ id, y }) => ({ id, y: y + up }))), performance.now())
     spots = next
   })
 
@@ -161,16 +180,27 @@
   $effect.pre(() => {
     if (chosen) kept = chosen
   })
+  /** When it opened, on the clock of Rust, and how many looks there were then. Until a later look comes, what is gone is not news: nobody watched. */
+  let since = { at: 0, looks: 0 }
+  let known = false
   /** After every look at the ports, with the one before. */
   export function took(before: Snapshot | null) {
     const was = kept && picked === kept.id ? kept : null
     desk.look(before)
+    if (!known && !chosen) picked = null
+    known ||= fresh(now!.at, since.at, desk.looks - since.looks, Date.now())
+    // One of two was stopped, so there is no group any more: the one that still runs, or the other.
+    if (was?.many.length && !chosen) {
+      const left = was.many.flatMap(({ id }) => find(id) ?? [])
+      picked = (left.find((e) => e.state === 'Running') ?? left[0])?.id ?? picked
+    }
     // It gets a new process when it starts again, and maybe another port.
     if (was?.state === 'Starting' && !chosen) {
       const known = new Set(flat(before?.entries ?? []).map((e) => e.id))
       picked = flat(main).find((e) => !known.has(e.id) && e.group === was.group && e.name === was.name)?.id ?? picked
     }
     picked ??= main[0]?.id ?? null
+    if (!picked) kept = null
     desk.settle()
   }
 
@@ -188,16 +218,18 @@
     return () => void tick().then(() => from?.focus())
   }
   const quiet = () => {}
+  const ask = (now: boolean) => steadily(() => (asking = now))
+  /** What waits until the window with the name is gone, which gives the focus back then. */
+  let then: (() => void) | undefined
 
   async function listen() {
     if (!document.hidden) desk.open = true
-    await onShown(() =>
-      steadily(() => {
-        desk.open = true
-        // What closed while nobody looked is not news.
-        if (!chosen) kept = find((picked = main[0]?.id ?? null))
-      }),
-    )
+    await onShown((at) => {
+      desk.open = true
+      since = { at, looks: desk.looks }
+      known = false
+      if (!chosen) steadily(() => (kept = find((picked = main[0]?.id ?? null))))
+    })
     await onHidden(() => {
       desk.open = asking = false
       desk.said = renaming = over = null
@@ -205,8 +237,9 @@
     })
     await onShow((what) => {
       if (what !== 'quit') return
+      if (!renaming) return ask(true)
       renaming = null
-      steadily(() => (asking = true))
+      then = () => ask(true)
     })
   }
   void listen()
@@ -214,7 +247,7 @@
 
 <!-- Not every system says when it opens this window. -->
 <svelte:document onvisibilitychange={() => document.hidden || (desk.open = true)} />
-<svelte:window onkeydown={(e) => e.key === 'Escape' && !renaming && (asking = false)} />
+<svelte:window onkeydown={(e) => e.key === 'Escape' && !renaming && asking && ask(false)} />
 
 <div class="window">
   <main class="shell">
@@ -232,7 +265,7 @@
     {#if asking}
       <div class="card ask" role="alertdialog" aria-labelledby="ask" {@attach openAsk}>
         <span id="ask">{now?.restartable ? t("After this, HeldBy can't start the {n} you stopped again.", { n: now.restartable }) : t('Quit HeldBy?')}</span>
-        <button class="gh" onclick={() => (asking = false)}>{t('Not yet')}</button>
+        <button class="gh" onclick={() => ask(false)}>{t('Not yet')}</button>
         <button class="go" data-id="quit" {...press('quit', () => void quit().catch(quiet))}>{t('Quit HeldBy')}</button>
       </div>
     {/if}
@@ -269,18 +302,23 @@
               }}
             ></canvas>
           {/if}
-          {#each projects as { group, name, own, mem, off, stop } (group)}
+          {#each projects as { group, name, own, mem, off, stop, stopping, slides } (group)}
             <div class={{ project: true, dim: dim(group) }} data-group={group} tabindex="-1" {@attach place(group)}>
-              {#if own}
-                <button class="name" aria-label={t('Rename {name}', { name })} onclick={() => (renaming = own)}>{name}</button>
-              {:else}
-                <span class="name">{name}</span>
-              {/if}
-              <span class="m">{off ? t('stopped') : mem ? weight(mem) : ''}</span>
+              <span class="label">
+                {#if own}
+                  <button class="name" data-id={slides} aria-label={t('Rename {name}', { name })} {...press(slides, () => (renaming = own))}>{name}</button>
+                {:else}
+                  <span class="name">{name}</span>
+                {/if}
+                <span class="m">{off ? t('stopped') : mem ? weight(mem) : ''}</span>
+              </span>
               {#if stop.length > 1}
                 {#key whole(stop)}
                   <button class="gh" data-id={whole(stop)} {...press(whole(stop), () => desk.halt(stop))}>{t('Stop all {n}', { n: stop.length })}</button>
                 {/key}
+              {:else if stopping > 1}
+                <!-- Its place stays, or the name would slide under the second click. -->
+                <span class="gh" aria-hidden="true">{t('Stop all {n}', { n: stopping })}</span>
               {/if}
             </div>
           {/each}
@@ -308,7 +346,8 @@
     <div class="low">
       <Detail
         entry={chosen ?? kept}
-        gone={chosen || !kept ? '' : t(now?.taken.includes(kept.ports[0]) ? '{port} just changed. Choose it again.' : '{port} closed by itself', { port: kept.ports[0] })}
+        gone={!chosen}
+        news={chosen || !kept || [kept, ...kept.many].some((e) => e.state !== 'Running') ? '' : t(now?.taken.includes(kept.ports[0]) ? '{port} just changed. Choose it again.' : '{port} closed by itself', { port: kept.ports[0] })}
         open={desk.open}
         {copy}
         say={(text) => desk.say(text)}
@@ -316,7 +355,7 @@
         onstart={(entry) => desk.run(entry)}
         oncancel={(entry) => desk.cancel(entry.id)}
       />
-      <Older entries={old} onstop={(entries) => desk.halt(entries)} />
+      <Older entries={now && old} onstop={(entries) => desk.halt(entries)} />
     </div>
   </main>
 </div>
@@ -345,7 +384,12 @@
 {/snippet}
 
 {#if renaming}
-  <Rename group={renaming.group} name={renaming.project} save={(name) => rename(renaming!.group, name)} onclose={() => (renaming = null)} />
+  <Rename group={renaming.group} name={renaming.project} save={(name) => rename(renaming!.group, name)} onclose={() => (renaming = null)}
+    ongone={() => {
+      then?.()
+      then = undefined
+    }}
+  />
 {/if}
 
 <style>
@@ -494,6 +538,23 @@
     width: 240px;
     height: 20px;
     transition: opacity 0.2s;
+  }
+
+  /* No ticks run through what has to be read. */
+  .label {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    min-width: 0;
+    margin: 0 -4px;
+    padding: 0 6px;
+    border-radius: 8px;
+    background: var(--card);
+  }
+
+  span.gh {
+    line-height: 20px;
+    opacity: 0.5;
   }
 
   .name {

@@ -6,7 +6,7 @@ const { entry, nobody, fail, of, eight, answers } = R,
   pick = (port) => $('.pick', row(port)),
   project = (name) => $$('.project').find((p) => p.innerText.trim().startsWith(name)),
   /** The button that stops a whole project. */
-  whole = (name) => $('[data-id]', project(name)),
+  whole = (name) => $('button.gh', project(name)),
   note = (port, text) => $$('.note button', row(port)).find((b) => b.innerText.includes(text)),
   detail = $('.detail'),
   older = $('.older'),
@@ -38,6 +38,13 @@ const { entry, nobody, fail, of, eight, answers } = R,
     document.activeElement.dispatchEvent(e)
     return e
   },
+  /** Where the middle of it is on the page. */
+  spot = (e) => {
+    const { left, right, top, bottom } = e.getBoundingClientRect()
+    return [(left + right) / 2, (top + bottom) / 2]
+  },
+  /** A click on whatever is there now, as that of a hand. */
+  hit = ([x, y], detail = 1) => document.elementFromPoint(x, y).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail, clientX: x, clientY: y })),
   middle = (e) => {
     const { top, bottom } = e.getBoundingClientRect()
     return (top + bottom) / 2
@@ -52,6 +59,7 @@ const { entry, nobody, fail, of, eight, answers } = R,
   },
   /** The band just before the bar of a row. */
   band = (port) => ink(row(port).getBoundingClientRect().x - 80, middle(row(port)) - 8, 50, 16)
+ok('nothing is clear before the ports were read', R.first.includes(said('Looking at the ports')) && !R.first.includes(said('Nothing has been left on.')), R.first)
 await z(1300)
 
 // As it opens.
@@ -64,6 +72,8 @@ ok('the parts have the sizes of the design', $('.map').offsetHeight === 404 && d
 ok('every row is beside its band', eight.every(({ ports: [port] }) => band(port) > 0.03), eight.map(({ ports: [port] }) => +band(port).toFixed(2)))
 ok('buttons without a window yet cannot be pressed', $$('header button').length === 2 && $$('header button').every((b) => b.disabled) && $('header').innerText.includes('0.1.0'), $('header').outerHTML)
 ok('nothing pops up on hover', !$$('[title]').length)
+
+ok('no ticks behind the name of a project', $$('.project').every((p) => color(getComputedStyle($('.name', p).parentElement).backgroundColor)[3] === 1))
 
 // A project is stopped as a whole, with the number of what it stops. The apps are not one.
 {
@@ -165,12 +175,13 @@ ok('nothing pops up on hover', !$$('[title]').length)
   click(stopIt(8080) ?? detail, 2)
   await z(20)
   ok('a double click stops once', count('stop') === n + 1 && last('stop').id === api.id && last('stop').yes === 'no', last('stop'))
-  ok('while it stops there is no button for it', !stopIt(8080) && says() === said('Stopping {name}', { name: 8080 }), [detail.innerText, says()])
-  ok('the focus stays in the card', document.activeElement === detail, document.activeElement.outerHTML.slice(0, 80))
+  ok('while it stops its button stands still and is off', stopIt(8080)?.ariaDisabled === 'true' && says() === said('Stopping {name}', { name: 8080 }), [detail.innerText, says()])
+  ok('and keeps the focus', document.activeElement === stopIt(8080), document.activeElement.outerHTML.slice(0, 80))
   const at = middle(row(8080))
   await put(off([8080]))
   it.end()
   await z(40)
+  ok('the focus stays in the card', document.activeElement === detail, document.activeElement.outerHTML.slice(0, 80))
   ok('it tells what came back', says() === said('{port} is free, {size} back', { port: 8080, size: '293 MB' }), says())
   await z(100)
   await shot('flows-back')
@@ -221,6 +232,62 @@ ok('nothing pops up on hover', !$$('[title]').length)
   await put(eight)
 }
 
+// The second click lands where the first one did, whatever is there by then.
+{
+  const opens = () => count('plugin:opener|open_url')
+  answers.stop = null
+  for (const side of ['left', 'middle', 'right']) {
+    await open()
+    await put(eight)
+    pick(8080).click()
+    await z(1100)
+    window.__copied = ''
+    const [n, o, box] = [count('stop'), opens(), stopIt(8080).getBoundingClientRect()],
+      at = [{ left: box.left + 6, middle: box.left + box.width / 2, right: box.right - 6 }[side], box.top + 14],
+      it = slow()
+    hit(at)
+    await z(120)
+    hit(at, 2)
+    await z(120)
+    hit(at)
+    await z(30)
+    ok(`Stop on its ${side} copies and opens nothing`, count('stop') === n + 1 && window.__copied === '' && opens() === o, [count('stop') - n, window.__copied, opens() - o])
+    if (side === 'middle') {
+      look('while it stops')
+      await shot('stopping')
+    }
+    await put(off([8080]))
+    it.end()
+    await z(30)
+    hit(at)
+    ok(`nor starts it again`, !count('start') || last('start').id !== api.id, last('start'))
+    answers.stop = null
+  }
+
+  const long = 'a-project-with-a-name-that-is-as-long-as-a-name-can-ever-be',
+    rows = eight.map((e) => (e.project === 'shop' ? { ...e, project: long } : e))
+  await open()
+  await put(rows)
+  await z(1100)
+  const it = slow('stop_many'),
+    n = count('stop_many'),
+    box = whole('a-pro').getBoundingClientRect()
+  for (const x of [box.left + 6, box.right - 6]) {
+    hit([x, box.top + 10])
+    await z(120)
+    hit([x, box.top + 10], 2)
+    await z(200)
+    ok('Stop all does not open Rename', count('stop_many') === n + 1 && !$('dialog'), [count('stop_many') - n, !!$('dialog')])
+  }
+  await put(off([3000, 5432, 6379, 8080], rows))
+  it.end()
+  await z(500)
+  hit([box.left + 6, box.top + 10])
+  await z(30)
+  ok('nor when it is done', !$('dialog'))
+  answers.stop_many = null
+}
+
 // While something starts.
 {
   await open()
@@ -259,6 +326,93 @@ ok('nothing pops up on hover', !$$('[title]').length)
   pick(52100).click()
   await z(20)
   ok('but another one does', lines().length === 8)
+
+  // The map gets shorter, and all of it moves on the screen.
+  const box = $('.scroll'),
+    wrong = []
+  answers.stop = null
+  for (const from of [0, 60, 150, 260, 1e4]) {
+    if (lines().length === 8) pick(52100).click()
+    await z(700)
+    box.scrollTop = from
+    if (from === 1e4) box.scrollTop = middle(row(52100)) - box.getBoundingClientRect().top + box.scrollTop - 30
+    await z(1100)
+    const { right, top } = row(52100).getBoundingClientRect(),
+      at = [right - 28, top + 15],
+      n = count('stop')
+    if (!document.elementFromPoint(...at)?.closest('li')?.contains(pick(52100))) continue
+    hit(at)
+    for (const wait of [250, 300, 300]) {
+      await z(wait)
+      const e = document.elementFromPoint(...at).closest('li')
+      if (e?.dataset.id !== group.id) hit(at)
+    }
+    if (count('stop') !== n || !row(52100).matches('.selected')) wrong.push([from, count('stop') - n, $('li.selected')?.innerText])
+    await put([...eight.slice(0, 7), group])
+  }
+  ok('no click lands on what the shorter map brought under the pointer', !wrong.length, wrong)
+
+  // An update does the same, when the text below a row goes away.
+  const warned = { ...claude, fail: fail('shared', { detail: 'turbo', also: Array.from({ length: 24 }, (_, i) => `worker-${i}`), ask: 'warned' }) }
+  let others = 0
+  const sees = box.getBoundingClientRect(),
+    n = count('stop')
+  for (const { ports: [port], id } of eight) {
+    await put([...eight.slice(0, 7), warned])
+    await z(300)
+    box.scrollTop = 1e6
+    const [at, was] = [spot(key(port)), box.scrollTop]
+    if (at[1] < sees.top + 10 || at[1] > sees.bottom - 10) continue
+    await z(1100)
+    await put(eight)
+    await z(100)
+    const under = document.elementFromPoint(...at).closest('li')?.dataset.id
+    if (under && under !== id && box.scrollTop < was - 12) others++
+    hit(at)
+  }
+  ok('nor after an update', others > 1 && count('stop') === n, [others, count('stop') - n])
+
+  // Of two sessions one is stopped, and there is no group any more.
+  const two = { ...group, many: many.slice(0, 2), ports: [52100, 52101] }
+  await put([...eight.slice(0, 7), two])
+  if (lines().length === 8) pick(52100).click()
+  pick(52100).click()
+  pick(52100).click()
+  await z(20)
+  $$('[role=switch]', $('ul')).find((s) => s.closest('li').dataset.id === 'one-0').click()
+  await put([...eight.slice(0, 7), { ...many[0], state: 'Stopped' }, many[1]])
+  ok('the one that is left is chosen', $('li.selected')?.dataset.id === 'one-1' && !detail.innerText.includes(said('{port} closed by itself', { port: 52100 })), detail.innerText)
+}
+
+// A container that goes away when it is stopped.
+{
+  await open()
+  await put(eight)
+  pick(6379).click()
+  await z(20)
+  const it = slow()
+  key(6379).click()
+  await put(eight.filter((e) => e !== cache))
+  it.end()
+  await z(30)
+  ok('what was stopped here did not close by itself', !detail.innerText.includes(said('{port} closed by itself', { port: 6379 })) && !$$('button', detail).some(shown), detail.innerText)
+  answers.stop = null
+}
+
+// What happened while the window was closed is not news. Rust sends nothing to it then.
+{
+  await open()
+  await put(eight)
+  pick(5173).click()
+  await z(20)
+  R.emit('hidden')
+  await z(300)
+  const at = Date.now()
+  R.emit('shown', at)
+  R.show(eight, at - 60000) // the last one it had
+  await z(20)
+  await put(eight.filter((e) => e !== landing))
+  ok('and the first look chooses again', !!$('li.selected') && detail.innerText.includes('shop-web'), detail.innerText)
 }
 
 // The system, and what nobody knows.
@@ -354,6 +508,18 @@ ok('nothing pops up on hover', !$$('[title]').length)
   ok('and then it quits', count('quit') === 1)
   await open()
   ok('an old question is not there the next time', !bar())
+
+  // Over the window with the name of a project.
+  await put(off([3000]))
+  $('.name', project('blog')).focus()
+  $('.name', project('blog')).click()
+  await z(250)
+  R.emit('show', 'quit')
+  await z(400)
+  ok('it closes what is over it, and has the focus', !$('dialog') && document.activeElement === find(bar(), said('Not yet')), document.activeElement.outerHTML.slice(0, 80))
+  tap('Escape')
+  await z(30)
+  ok('and gives it back', !bar() && document.activeElement === $('.name', project('blog')), document.activeElement.outerHTML.slice(0, 80))
 }
 
 // The name of a project.
@@ -379,6 +545,18 @@ ok('nothing pops up on hover', !$$('[title]').length)
   box().dispatchEvent(new Event('cancel', { cancelable: true }))
   await z(250)
   ok('Escape closes it, and nothing is changed', !box() && !count('rename') && document.activeElement === $('.name', project('shop')), document.activeElement.outerHTML.slice(0, 90))
+  // Enter that is held down.
+  const held = (e) => {
+      const down = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true })
+      e.dispatchEvent(down)
+      return down.defaultPrevented
+    }
+  ok('a held Enter opens it once', held($('.name', project('shop'))))
+  await begin('shop')
+  ok('and does not save', held($('input', box())))
+  $('form', box()).requestSubmit()
+  await z(250)
+  ok('the same name only closes', !box() && !count('rename'))
   await begin('shop')
   await write('  ')
   ok('it needs a name', find(box(), said('Save')).disabled)
@@ -590,6 +768,24 @@ ok('nothing pops up on hover', !$$('[title]').length)
   ok('and none lies on another', at.every(({ top }, i) => !i || top >= at[i - 1].bottom - 0.5), at.map((r) => r.top))
   look('sixty')
   await shot('sixty')
+  // Many are stopped, and one far below says no.
+  {
+    box.scrollTop = 0
+    await z(1100)
+    const it = slow('stop_many'),
+      asks = R.many[45]
+    find(older, said('Stop all {n}', { n: $$('li', older).length })).click()
+    await z(20)
+    it.no(fail('shared'))
+    await z(30)
+    await put(R.many.slice(0, 60).map((e) => (e === asks ? { ...e, state: 'Running', fail: fail('shared', { detail: 'turbo', ask: 'warned' }) } : e)))
+    await z(900)
+    const [a, b] = [row(asks.ports[0]), box].map((e) => e.getBoundingClientRect())
+    ok('the row with the reason comes into sight', a.top >= b.top && a.bottom <= b.bottom, [a, b])
+    answers.stop_many = null
+    await put(R.many.slice(0, 60))
+    box.scrollTop = 0
+  }
   // A row that has something to say is in sight with all of it.
   box.scrollTop = middle(row(3131)) - box.getBoundingClientRect().bottom + 20
   await z(1100)
@@ -620,6 +816,8 @@ ok('nothing pops up on hover', !$$('[title]').length)
   await z(700)
   look('a long name')
   await shot('long')
+  const [folder, command] = [$('.info p', detail), $$('dd', detail).at(-1)]
+  ok('a long folder and command have two lines, and can be selected', [folder, command].every((e) => getComputedStyle(e).webkitUserSelect === 'text' && e.clientHeight > 30 && e.clientHeight < 40), [folder, command].map((e) => [getComputedStyle(e).webkitUserSelect, e.clientHeight]))
   for (const [width, height] of [[880, 480], [1500, 940], [560, 360]]) {
     await size(width, height)
     await z(900)

@@ -140,6 +140,14 @@
     },
   }
 
+  // What stands on the screen before the first answer.
+  new MutationObserver((_, watch) => {
+    const main = document.querySelector('main')
+    if (!main) return
+    __rust.first = main.innerText
+    watch.disconnect()
+  }).observe(document, { childList: true, subtree: true })
+
   // Nothing is heard, only counted.
   const part = () => {
     if (__rust.silent) throw Error('no sound')

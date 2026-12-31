@@ -14,8 +14,9 @@
 
   type Props = {
     entry: Entry | null
-    /** What happened to it, when it is not on the map any more. */
-    gone: string
+    /** It is not on the map any more, and what happened to it, if that is news. */
+    gone: boolean
+    news: string
     /** The window is open. */
     open: boolean
     copy: (id: string, text: string) => Promise<{ copied: boolean }>
@@ -24,11 +25,15 @@
     onstart: (entry: Entry) => void
     oncancel: (entry: Entry) => void
   }
-  let { entry, gone, open, copy, say, onstop, onstart, oncancel }: Props = $props()
+  let { entry, gone, news, open, copy, say, onstop, onstart, oncancel }: Props = $props()
 
   const face = $derived(entry && art(entry))
   const runs = $derived(!!entry && !gone && (entry.state === 'Running' || entry.state === 'Stopping'))
   const port = $derived(entry?.ports[0] ?? 0)
+  const stopping = $derived(entry?.state === 'Stopping')
+  const stops = $derived(!!entry && (stoppable(entry) || stopping))
+  /** For the two beside Stop: they are other buttons when they slide. */
+  const beside = $derived(`${entry?.id}:${stops}`)
   const link = $derived(`http://localhost:${port}`)
   const facts = $derived.by((): [string, string][] => {
     if (!entry) return []
@@ -97,14 +102,15 @@
         {#if gone}
           <!-- Nothing to press until another row is chosen. -->
         {:else if runs && !entry.many.length && entry.kind !== 'System' && entry.kind !== 'Unknown'}
-          <button class="gh" onclick={() => openUrl(link).catch(() => say(() => t("The browser didn't open. Copy the link instead.")))}>{t('Open')}</button>
-          <button class="gh both" onclick={take}>
+          <button class="gh" data-id="open:{beside}" {...press(`open:${beside}`, () => openUrl(link).catch(() => say(() => t("The browser didn't open. Copy the link instead."))))}>{t('Open')}</button>
+          <button class="gh both" data-id="copy:{beside}" {...press(`copy:${beside}`, take)}>
             <span class={{ gone: copied }}>{t('Copy link')}</span>
             <span class={{ gone: !copied }}>{t('Copied')}</span>
           </button>
-          {#if stoppable(entry)}
+          {#if stops}
             {#key entry.id}
-              <button class="go" data-id="stop:{entry.id}" {...press(`stop:${entry.id}`, () => onstop(entry))}>{t('Stop {name}', { name: port })}</button>
+              <!-- It keeps its place while it stops, or the others would slide under the second click. -->
+              <button class="go" aria-disabled={stopping} data-id="stop:{entry.id}" {...press(`stop:${entry.id}`, () => stopping || onstop(entry))}>{t('Stop {name}', { name: port })}</button>
             {/key}
           {/if}
         {:else if entry.cancel}
@@ -113,7 +119,7 @@
           <button class="gh" data-id="start:{entry.id}" {...press(`start:${entry.id}`, () => onstart(entry))}>{t('Start again')}</button>
         {/if}
       </div>
-      <p class={{ gone }}>{gone || entry.dir || (entry.id.startsWith('docker:') ? t('Docker container') : '')}</p>
+      <p class={{ news }}>{news || entry.dir || (entry.id.startsWith('docker:') ? t('Docker container') : '')}</p>
       <dl style:grid-template-columns={facts.length === 3 ? 'minmax(max-content, 1fr) minmax(max-content, 1fr) minmax(0, 1.9fr)' : null}>
         {#each facts as [name, value] (name)}
           <div>
@@ -191,16 +197,30 @@
     height: 28px;
   }
 
-  p {
+  .go[aria-disabled='true'] {
+    opacity: 0.5;
+  }
+
+  /* Two lines, and all of it can be selected. */
+  p,
+  dd {
+    display: -webkit-box;
     overflow: hidden;
     margin: 0;
-    font: 400 11.5px/1.6 'Geist Mono Variable', 'Anuphan', ui-monospace, monospace;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow-wrap: anywhere;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  p {
+    font: 400 11.5px/1.5 'Geist Mono Variable', 'Anuphan', ui-monospace, monospace;
     color: var(--mid);
   }
 
-  p.gone,
+  p.news,
   p.none {
     font: inherit;
   }
@@ -232,11 +252,9 @@
   }
 
   dd {
-    overflow: hidden;
-    margin: 2px 0 0;
+    margin-top: 2px;
     font-size: 15px;
     font-weight: 450;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.25;
   }
 </style>

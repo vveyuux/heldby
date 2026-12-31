@@ -24,6 +24,8 @@ export class Desk {
   stay = 0
   /** How many times the ports were read. */
   looks = 0
+  /** Of a stop of many that did not work: the first of these with a reason comes into sight. */
+  #failed: string[] = []
   #now: () => Snapshot | null
   #freed: (job: Job) => void
 
@@ -67,8 +69,11 @@ export class Desk {
     } catch (fail) {
       return steadily(() => {
         this.jobs = this.jobs.filter((one) => one !== job)
-        if (entries.length > 1) this.say(() => t("Some didn't stop. The reason is in their rows."))
-        else {
+        if (entries.length > 1) {
+          this.say(() => t("Some didn't stop. The reason is in their rows."))
+          this.#failed = entries.map((e) => e.id)
+          this.#show()
+        } else {
           this.say(() => t("{port} isn't stopped. The reason is in its row.", { port }))
           this.refuse(entries[0].id, fail)
         }
@@ -87,9 +92,17 @@ export class Desk {
     void tick().then(() => steadily(() => this.reveal(id)))
   }
 
+  #show() {
+    const row = flat(this.all).find((e) => e.fail && this.#failed.includes(e.id))
+    if (!row) return
+    this.#failed = []
+    this.refuse(row.id, null)
+  }
+
   /** Tells how a stop went. The port has to be gone from a look at the ports that is later than the press. One that is still there counts only when the look is later than the end, as it is when the row does not run any more. */
   settle() {
     if (!this.open) return this.forget()
+    this.#show()
     const now = this.#now()!
     for (const job of this.jobs.filter((one) => one.ended)) {
       const { entries, port } = job
@@ -113,6 +126,7 @@ export class Desk {
   /** A stop that ended while nobody looked is not news the next time. */
   forget() {
     this.jobs = this.jobs.filter((job) => !job.ended)
+    this.#failed = []
   }
 
   async run(entry: Entry) {

@@ -76,10 +76,11 @@ const look = (name) => {
     let box = e
     while (getComputedStyle(box).display === 'inline') box = box.parentElement
     const cut = getComputedStyle(box).textOverflow === 'ellipsis',
+      lines = getComputedStyle(box).webkitLineClamp !== 'none',
       range = document.createRange()
     range.selectNodeContents(node)
     const [a, b] = [range.getBoundingClientRect(), box.getBoundingClientRect()]
-    if ((!cut && (a.left < b.left - 1 || a.right > b.right + 1)) || a.top < b.top - 2 || a.bottom > b.bottom + 2 || b.right > innerWidth + 1 || b.left < -1)
+    if ((!cut && (a.left < b.left - 1 || a.right > b.right + 1)) || a.top < b.top - 2 || (!lines && a.bottom > b.bottom + 2) || b.right > innerWidth + 1 || b.left < -1)
       wide.push([node.data.trim().slice(0, 40), a.left, a.right, b.left, b.right, a.top, a.bottom, b.top, b.bottom].map((v) => (v.toFixed ? Math.round(v) : v)))
     const text = node.data.trim()
     if (__language === 'th' ? __th[text] && __th[text] !== text : /[ก-๙]/.test(text)) foreign.push(text)

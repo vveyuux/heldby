@@ -6,8 +6,8 @@
   import { language, t } from './i18n.svelte.ts'
   import { reasons, words } from './why.ts'
 
-  /** `save` without a name goes back to that of the folder. */
-  let { group, name, save, onclose }: { group: string; name: string; save: (name: string | null) => Promise<void>; onclose: () => void } = $props()
+  /** `save` without a name goes back to that of the folder. `ongone` comes when all of it is gone and the focus is back. */
+  let { group, name, save, onclose, ongone }: { group: string; name: string; save: (name: string | null) => Promise<void>; onclose: () => void; ongone: () => void } = $props()
 
   const folder = $derived(!group.startsWith('compose:'))
   // svelte-ignore state_referenced_locally
@@ -32,7 +32,11 @@
     const from = document.activeElement as HTMLElement | null
     el.showModal()
     el.querySelector('input')!.select()
-    return () => void tick().then(() => from?.focus())
+    return () =>
+      void tick().then(() => {
+        from?.focus()
+        ongone()
+      })
   }
   const quick = $derived({ duration: prefersReducedMotion.current ? 0 : 130 })
 </script>
@@ -47,11 +51,13 @@
     onclose()
   }}
   onclick={(e) => e.target === e.currentTarget && onclose()}
+  onkeydown={(e) => e.repeat && e.key === 'Enter' && e.preventDefault()}
 >
   <form
     onsubmit={(e) => {
       e.preventDefault()
-      if (typed.trim()) void put(typed.trim())
+      if (typed.trim() === name) onclose()
+      else if (typed.trim()) void put(typed.trim())
     }}
   >
     <h2 id="rename">{t('Name of the project')}</h2>

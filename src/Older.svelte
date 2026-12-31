@@ -4,16 +4,18 @@
   import { language, t } from './i18n.svelte.ts'
   import { press } from './steady.ts'
 
-  /** `entries` are the ones that one press stops. */
-  let { entries, onstop }: { entries: Entry[]; onstop: (entries: Entry[]) => void } = $props()
+  /** `entries` are the ones that one press stops, and null before anything was read. */
+  let { entries, onstop }: { entries: Entry[] | null; onstop: (entries: Entry[]) => void } = $props()
 
-  const button = $derived(`old:${entries.map((e) => e.id).join()}`)
+  const button = $derived(`old:${entries?.map((e) => e.id).join()}`)
 </script>
 
 <section class="card older" tabindex="-1">
   <div class="top">
     <h2>{t('Older than a day')}</h2>
-    {#if entries.length}
+    {#if !entries}
+      <!-- Nobody knows yet. -->
+    {:else if entries.length}
       {#key button}
         <button class="go" data-id={button} {...press(button, () => onstop(entries))}>
           {entries.length === 1 ? t('Stop {name}', { name: entries[0].ports[0] }) : entries.length === 2 ? t('Stop both') : t('Stop all {n}', { n: entries.length })}
@@ -23,7 +25,7 @@
       <span class="pill free">{t('All clear')}</span>
     {/if}
   </div>
-  {#if entries.length}
+  {#if entries?.length}
     <ul>
       {#each entries as entry (entry.id)}
         <li>
@@ -35,7 +37,7 @@
       {/each}
     </ul>
     <p class="m">{t('Frees {size}', { size: weight(sum(entries)) })}</p>
-  {:else}
+  {:else if entries}
     <p>{t('Nothing has been left on.')}</p>
   {/if}
 </section>
