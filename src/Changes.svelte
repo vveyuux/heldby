@@ -88,6 +88,7 @@
     max-height: min(500px, calc(100vh - 76px));
     padding: 18px 24px 24px;
     overflow-y: auto;
+    cursor: text;
     user-select: text;
     -webkit-user-select: text;
   }

@@ -102,6 +102,12 @@ const look = (name) => {
     if (__language === 'th' ? __th[text] && __th[text] !== text : /[ก-๙]/.test(text)) foreign.push(text)
   }
   ok(`${name}: nothing runs over`, !wide.length && document.documentElement.scrollWidth <= innerWidth, wide)
+  const off = $$('button,[type=radio],[role=option]')
+    .filter((e) => (e.type === 'radio' ? shown(e.parentElement) : shown(e)))
+    .map((e) => [e, getComputedStyle(e).cursor, e.disabled ? 'not-allowed' : e.ariaDisabled === 'true' ? 'progress' : 'pointer'])
+    .concat(texts().filter(([, e]) => !e.closest('button,label,[role=option]') && getComputedStyle(e).webkitUserSelect === 'text').map(([, e]) => [e, getComputedStyle(e).cursor, 'text']))
+    .filter(([, is, should]) => is !== should)
+  ok(`${name}: the pointer says what can be pressed`, !off.length, off.map(([e, ...both]) => [e.outerHTML.slice(0, 60), ...both]))
   ok(`${name}: one language`, !foreign.length, foreign)
   const { tint } = document.documentElement.dataset
   for (const next of TINTS) {

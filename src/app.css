@@ -129,6 +129,27 @@ input {
   color: inherit;
 }
 
+/* The pointer says what a press does here. Text that can be selected says so where it is. */
+button,
+[type='radio'],
+[role='option'] {
+  cursor: pointer;
+}
+
+/* It is busy with the last press, and can be pressed again after that. */
+[aria-disabled='true'] {
+  cursor: progress;
+}
+
+:disabled {
+  cursor: not-allowed;
+}
+
+/* A press beside the text of a field goes to the field. */
+label:has(input:not([type])) {
+  cursor: text;
+}
+
 :focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;

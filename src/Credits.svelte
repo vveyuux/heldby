@@ -113,6 +113,7 @@
     height: min(500px, calc(100vh - 76px));
     padding: 14px 16px;
     overflow-y: auto;
+    cursor: text;
     user-select: text;
     -webkit-user-select: text;
   }

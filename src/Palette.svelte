@@ -176,6 +176,7 @@
 
 <style>
   .find {
+    cursor: text;
     display: flex;
     flex-direction: column;
     gap: 3px;

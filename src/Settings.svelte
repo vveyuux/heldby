@@ -187,6 +187,7 @@
     background: var(--well);
     font: 400 12px/1.5 'Geist Mono Variable', 'Anuphan', ui-monospace, monospace;
     overflow-wrap: anywhere;
+    cursor: text;
     user-select: text;
     -webkit-user-select: text;
   }

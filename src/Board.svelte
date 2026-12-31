@@ -371,8 +371,11 @@
     <section
       class="card map"
       onpointermove={(e) => {
+        const next = point(e)
+        // A press on a band chooses its row. What stands beside the bands has a pointer of its own.
+        e.currentTarget.style.cursor = next?.id && !(e.target as Element).closest('li, .project') ? 'pointer' : ''
         // Between two rows it is still on the last one.
-        aim(point(e) ?? (e.clientX > list.getBoundingClientRect().left ? aimed : null))
+        aim(next ?? (e.clientX > list.getBoundingClientRect().left ? aimed : null))
       }}
       onpointerleave={() => aim(null)}
       onclick={(e) => {

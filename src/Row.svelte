@@ -442,6 +442,7 @@
   code {
     font: 400 11.5px/1.45 'Geist Mono Variable', 'Anuphan', ui-monospace, monospace;
     color: var(--ink);
+    cursor: text;
     user-select: text;
     -webkit-user-select: text;
   }

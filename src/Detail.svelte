@@ -224,6 +224,7 @@
     -webkit-line-clamp: 2;
     line-clamp: 2;
     overflow-wrap: anywhere;
+    cursor: text;
     user-select: text;
     -webkit-user-select: text;
   }

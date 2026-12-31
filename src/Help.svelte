@@ -113,6 +113,7 @@
   section {
     padding: 20px 24px 22px;
     overflow-y: auto;
+    cursor: text;
     user-select: text;
     -webkit-user-select: text;
   }

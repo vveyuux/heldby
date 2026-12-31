@@ -75,6 +75,7 @@
     margin: 0;
     overflow-wrap: anywhere;
     white-space: pre-line;
+    cursor: text;
     user-select: text;
     -webkit-user-select: text;
   }

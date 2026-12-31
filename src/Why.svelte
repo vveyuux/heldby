@@ -15,6 +15,7 @@
     white-space: pre-line;
     overflow-wrap: anywhere;
     color: var(--warn);
+    cursor: text;
     user-select: text;
     -webkit-user-select: text;
   }
