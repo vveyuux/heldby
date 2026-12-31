@@ -1,0 +1,1111 @@
+//! Stops the program that holds a port, with what belongs to it and nothing else.
+
+use crate::chain::{self, Above, Pair, SHELLS};
+use crate::docker::{self, Container};
+use crate::owner::{self, Entry, Kind};
+use crate::rerun::{self, Recipe};
+use crate::scan::{self, scan, Fail, Proc, Raw, Scan, Yes};
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+/// A pid and when it started: the pid alone can belong to someone else by now.
+type Id = (u32, u64);
+
+/// Between two looks at the ports.
+const TICK: Duration = Duration::from_millis(50);
+/// How long a dev server gets before it is forced.
+const DEV: Duration = Duration::from_secs(3);
+/// How long any other program gets. It is never forced unasked.
+const ASKED: Duration = Duration::from_secs(10);
+/// How long the system may take to end what was forced.
+const FORCED: Duration = Duration::from_secs(2);
+/// How long the sockets of a program that ended may take to close.
+const SETTLE: Duration = Duration::from_millis(300);
+
+/// One of the ways to start it again.
+#[derive(Clone)]
+pub struct Way {
+    pub chain: Vec<u32>,
+    /// None = a container, or nobody knows the whole command.
+    pub recipe: Option<Recipe>,
+    /// See `rerun::line()`, read before the stop.
+    pub line: (String, bool),
+    /// Helpers that must be gone by then, or there would be two of them.
+    pub wait: Vec<Id>,
+}
+
+/// What is remembered of a row that is stopped. No Debug, like `Recipe`.
+#[derive(Clone)]
+pub struct Stopped {
+    /// Never empty.
+    pub ways: Vec<Way>,
+    pub before: Before,
+    pub root: Option<PathBuf>,
+    /// Of this row only.
+    pub pids: Vec<Id>,
+    /// See `chain::beside()`.
+    pub beside: Vec<Pair>,
+    /// What opened all of it, and its command, whether that is whole, and its folder.
+    pub by: Option<Id>,
+    pub all: (String, bool, String),
+}
+
+/// How it was before the first signal.
+#[derive(Clone)]
+pub struct Before {
+    pub ports: Vec<u16>,
+    pub exe: Option<PathBuf>,
+    pub above: Above,
+    /// Everyone who held one of `ports`, also other programs.
+    pub holders: Vec<Id>,
+}
+
+pub enum Step {
+    /// It is still what the screen showed. Comes before any warning and any signal.
+    Ready(Stopped),
+    /// The last one of a row.
+    Done(Result<(), Fail>),
+}
+
+impl Stopped {
+    /// The way to start it again now.
+    pub fn way(&self, scan: &Scan) -> &Way {
+        let free = |way: &&Way| !way.wait.iter().any(|id| find(*id, scan).is_some());
+        // the last one waits for nobody
+        let last = &self.ways[self.ways.len() - 1];
+        self.ways.iter().find(free).unwrap_or(last)
+    }
+}
+
+/// The same process, when it still runs.
+fn find((pid, at): Id, scan: &Scan) -> Option<&Proc> {
+    scan.procs.get(&pid).filter(|p| at != 0 && p.started == at)
+}
+
+fn ids(pids: &[u32], scan: &Scan) -> Vec<Id> {
+    let procs = pids.iter().filter_map(|pid| scan.procs.get(pid));
+    procs.map(|p| (p.pid, p.started)).collect()
+}
+
+/// The folder of its project.
+fn home(p: &Proc, scan: &Scan) -> Option<PathBuf> {
+    owner::root(p.cwd.as_ref()?, owner::dotnet(p, scan))
+}
+
+/// Stops one row. The error of a row that needs a yes says what to send next.
+pub fn stop(e: &Entry, container: Option<&Container>, yes: Yes) -> Result<Stopped, Fail> {
+    let (send, steps) = mpsc::channel();
+    stop_many(&[(e.clone(), container.cloned())], yes, &|_, step| {
+        let _ = send.send(step);
+    });
+    let mut ready = None;
+    for step in steps.try_iter() {
+        match step {
+            Step::Ready(stopped) => ready = Some(stopped),
+            Step::Done(result) => result?,
+        }
+    }
+    Ok(ready.expect("Ready comes before Done(Ok)"))
+}
+
+/// Stops all these rows in one press, each on its own. Tells every step of row n at once, and returns when all are done.
+pub fn stop_many(
+    all: &[(Entry, Option<Container>)],
+    yes: Yes,
+    tell: &(dyn Fn(usize, Step) + Sync),
+) {
+    let no = |n: usize, fail: Fail| tell(n, Step::Done(Err(fail)));
+    let scan = match scan() {
+        Ok(scan) => scan,
+        Err(fail) => return (0..all.len()).for_each(|n| no(n, fail.clone())),
+    };
+    let mut rows = vec![];
+    for (n, (e, container)) in all.iter().enumerate() {
+        match Row::of(e, container.as_ref(), &scan) {
+            Ok(row) => rows.push((n, row)),
+            Err(fail) => no(n, fail),
+        }
+    }
+    // The scan is a moment old. When one of them changed, the warnings of the others can be wrong too.
+    if !rows.iter().all(|(_, row)| row.holds()) {
+        return rows.iter().for_each(|(n, _)| no(*n, changed()));
+    }
+    for (n, row) in &rows {
+        tell(*n, Step::Ready(row.stopped.clone()));
+    }
+    // A row that has to be asked about stays, so for the others it is not a part of this press.
+    loop {
+        let press: Vec<u32> = rows.iter().flat_map(|(_, row)| row.pids()).collect();
+        let before = rows.len();
+        rows.retain_mut(|(n, row)| {
+            row.warnings = row.warn(&press, &scan);
+            let new = !row.warnings.iter().all(|w| row.accepted(w, yes));
+            if new {
+                let mut all = std::mem::take(&mut row.warnings).into_iter();
+                let first = all.next().expect("a new warning");
+                let more = all.collect();
+                no(*n, Fail { more, ..first });
+            }
+            !new
+        });
+        if rows.len() == before {
+            break;
+        }
+    }
+    std::thread::scope(|s| {
+        for (n, row) in &rows {
+            let scan = &scan;
+            s.spawn(move || tell(*n, Step::Done(row.end(yes, scan))));
+        }
+    });
+}
+
+fn changed() -> Fail {
+    Fail::new("changed", "")
+}
+
+fn locked() -> Fail {
+    Fail::new("locked", "")
+}
+
+enum What<'a> {
+    Program(&'a Raw),
+    Container(&'a Container),
+}
+
+/// A row that is still what the screen showed.
+struct Row<'a> {
+    e: &'a Entry,
+    what: What<'a>,
+    /// The first one that gets a signal, or the command that holds the container open.
+    top: Option<u32>,
+    /// The command that really stops it, when the system would open it again.
+    service: Option<String>,
+    stopped: Stopped,
+    /// All that this stop needs a yes for.
+    warnings: Vec<Fail>,
+}
+
+impl<'a> Row<'a> {
+    fn of(e: &'a Entry, container: Option<&'a Container>, scan: &'a Scan) -> Result<Self, Fail> {
+        if e.locked.is_some() {
+            return Err(locked());
+        }
+        let holds = scan.ports.iter();
+        let holds = holds.filter(|(_, on)| on.iter().any(|port| e.ports.contains(port)));
+        let holders: Vec<u32> = holds.map(|(pid, _)| *pid).collect();
+        let before = Before {
+            ports: e.ports.clone(),
+            exe: None,
+            above: Above {
+                parent: None,
+                name: String::new(),
+                stoppable: false,
+            },
+            holders: ids(&holders, scan),
+        };
+        if let Some(id) = e.id.strip_prefix("docker:") {
+            // its group is not compared: whatever that is, only this container is stopped
+            let c = container.filter(|c| c.id == id).ok_or_else(changed)?;
+            let top = docker::opener(c, scan);
+            let way = Way {
+                chain: vec![],
+                recipe: None,
+                line: (format!("docker start {}", c.name), true),
+                wait: vec![],
+            };
+            return Ok(Row {
+                e,
+                what: What::Container(c),
+                top,
+                service: None,
+                stopped: Stopped {
+                    ways: vec![way],
+                    before,
+                    root: top.and_then(|pid| home(&scan.procs[&pid], scan)),
+                    pids: vec![],
+                    beside: vec![],
+                    by: None,
+                    all: Default::default(),
+                },
+                warnings: vec![],
+            });
+        }
+        // 0 = nobody could say when it started
+        let same = |raw: &&Raw| {
+            let p = &raw.proc;
+            p.started != 0 && e.id == format!("{}:{}", p.pid, p.started)
+        };
+        let raw = scan.raws.iter().find(same).ok_or_else(changed)?;
+        let p = &raw.proc;
+        let place = home(p, scan);
+        let root = place.as_deref();
+        let signals = chain::signals(raw, scan, root);
+        let by = owner::relay(p, scan, root);
+        let (kind, why, _) = owner::verdict(raw, by, &signals, scan, root);
+        let Some((top, _)) = signals.first().copied().filter(|_| why.is_none()) else {
+            return Err(locked());
+        };
+        // Its folder became a project, or is none any more: the chain can be longer than what was on the screen.
+        let group = root.filter(|_| kind == Kind::Project);
+        if e.group != group.map_or("apps".into(), |root| root.to_string_lossy()) {
+            return Err(changed());
+        }
+        let ways = chain::again(raw, scan, root).into_iter();
+        let ways = ways.map(|(chain, wait)| Way {
+            recipe: Recipe::of(&chain, scan, &e.ports, e.dev, root),
+            line: rerun::line(&chain, scan),
+            wait: ids(&wait, scan),
+            chain,
+        });
+        let (by, beside) = chain::beside(top, scan, root);
+        let by = by.and_then(|pid| scan.procs.get(&pid));
+        let all = by.map(|by| {
+            let (line, whole) = rerun::line(&[by.pid], scan);
+            let dir = by.cwd.as_ref().map(|dir| dir.to_string_lossy().into());
+            (line, whole, dir.unwrap_or_default())
+        });
+        Ok(Row {
+            e,
+            what: What::Program(raw),
+            top: Some(top),
+            service: kept_on(raw, scan, root),
+            stopped: Stopped {
+                ways: ways.collect(),
+                before: Before {
+                    exe: p.exe.clone(),
+                    above: chain::above(top, scan, root),
+                    ..before
+                },
+                pids: ids(&raw.pids, scan),
+                beside,
+                by: by.map(|by| (by.pid, by.started)),
+                all: all.unwrap_or_default(),
+                root: place,
+            },
+            warnings: vec![],
+        })
+    }
+
+    fn pids(&self) -> impl Iterator<Item = u32> + '_ {
+        self.stopped.pids.iter().map(|(pid, _)| *pid)
+    }
+
+    /// Is it still the same program, and does it still hold every port that the row shows?
+    fn holds(&self) -> bool {
+        let What::Program(raw) = self.what else {
+            return true;
+        };
+        let held = scan::held().unwrap_or_default();
+        let on = |port: &u16| self.pids().any(|pid| held.contains(&(pid, *port)));
+        scan::started(raw.proc.pid) == Some(raw.proc.started) && self.e.ports.iter().all(on)
+    }
+
+    /// Everything to be said before this stop, the most important first. press = the pids of all rows that stop now
+    fn warn(&self, press: &[u32], scan: &Scan) -> Vec<Fail> {
+        let warn = |code, detail: &str| Fail {
+            ask: Yes::Warned,
+            ..Fail::new(code, detail)
+        };
+        let root = self.stopped.root.as_deref();
+        let procs = || self.pids().filter_map(|pid| scan.procs.get(&pid));
+        let mut all = vec![];
+        if let What::Container(Container { rm: true, name, .. }) = self.what {
+            all.push(warn("removes", name));
+        }
+        all.extend(self.service.iter().map(|line| warn("service", line)));
+        if procs().any(|p| chain::machine(p, root)) {
+            all.push(warn("machine", &self.e.name));
+        }
+        let Some(top) = self.top else { return all };
+        let named = &scan.procs[&top];
+        all.extend(chain::shared(top, press, scan, root).map(|shared| Fail {
+            ports: shared.ports,
+            also: shared.also,
+            ..warn("shared", &shared.by)
+        }));
+        let closes = match self.what {
+            // the command ends with its last container, unless it was told to end with the first
+            What::Container(_) => named.cmd.iter().any(|word| {
+                const FIRST: &[&str] = &[
+                    "--abort-on-container-exit",
+                    "--abort-on-container-failure",
+                    "--exit-code-from",
+                ];
+                let word = word.to_string_lossy();
+                FIRST.contains(&word.split('=').next().unwrap_or_default())
+            }),
+            What::Program(raw) => {
+                let (ports, also) = chain::left(top, &raw.pids, press, scan, root);
+                if !ports.is_empty() || !also.is_empty() {
+                    let by = warn("shared", &chain::names(named)[0]);
+                    all.push(Fail { ports, also, ..by });
+                }
+                true
+            }
+        };
+        let docker = chain::containers(top, scan).filter(|_| closes);
+        all.extend(docker.map(|name| warn("containers", &name)));
+        // no Linux has a way to ask an app to quit
+        if cfg!(target_os = "linux") && !self.dev() && procs().any(|p| p.app) {
+            all.push(warn("unsaved", &self.e.name));
+        }
+        all
+    }
+
+    /// Did the user say yes to this warning, with all that it names?
+    fn accepted(&self, new: &Fail, yes: Yes) -> bool {
+        let mut seen = self
+            .e
+            .fail
+            .iter()
+            .flat_map(|f| [f].into_iter().chain(&f.more));
+        yes != Yes::No
+            && seen.any(|old| {
+                old.code == new.code
+                    && new.ports.iter().all(|port| old.ports.contains(port))
+                    && new.also.iter().all(|name| old.also.contains(name))
+            })
+    }
+
+    fn dev(&self) -> bool {
+        self.e.dev && !self.e.db
+    }
+
+    /// It has to be forced. Carries the warnings that were accepted, so they are not asked again.
+    fn ask(&self, code: &'static str) -> Fail {
+        Fail {
+            ask: Yes::Force,
+            more: self.warnings.clone(),
+            ..Fail::new(code, "")
+        }
+    }
+
+    fn end(&self, yes: Yes, scan: &Scan) -> Result<(), Fail> {
+        let root = self.stopped.root.as_deref();
+        if let Some(top) = self.top {
+            let pids: Vec<u32> = self.pids().collect();
+            rerun::cut(&chain::cuts(top, &pids, scan, root));
+        }
+        match self.what {
+            What::Container(c) => self.end_container(c, yes)?,
+            What::Program(raw) => self.end_program(raw, yes, scan)?,
+        }
+        settle(&self.e.ports);
+        Ok(())
+    }
+
+    /// Never a signal to a process: the one that holds the port is Docker itself.
+    fn end_container(&self, c: &Container, yes: Yes) -> Result<(), Fail> {
+        // `docker stop` forces after its own time, which a database may not survive
+        if !self.e.db {
+            return docker::stop(c, None).map(|_| ());
+        }
+        if yes == Yes::Force {
+            return docker::kill(c);
+        }
+        match docker::stop(c, Some(ASKED))? {
+            true => Ok(()),
+            false => Err(self.ask("slow")),
+        }
+    }
+
+    fn end_program(&self, raw: &Raw, yes: Yes, scan: &Scan) -> Result<(), Fail> {
+        let (from, dev, root) = (Instant::now(), self.dev(), self.stopped.root.as_deref());
+        let procs = |ids: &[Id]| -> Vec<&Proc> {
+            let procs = ids.iter().filter_map(|id| find(*id, scan));
+            procs.filter(|p| !chain::foreign(p)).collect()
+        };
+        let signals = chain::signals(raw, scan, root);
+        let mut force = match (dev, yes) {
+            (true, _) => chain::forced(raw, scan, root),
+            (false, Yes::Force) => signals.clone(),
+            (false, _) => vec![],
+        };
+        if yes == Yes::Force {
+            // a child with the same port does not always go down with its parent
+            let rest = self.stopped.pids.iter().filter(|id| !force.contains(id));
+            force.extend(rest.copied().collect::<Vec<_>>());
+        }
+        // all of the row that could still be listening
+        let mut row = chain::family(signals[0].0, &raw.pids, scan, root);
+        row.extend(signals.iter().chain(&self.stopped.pids));
+        let ports = &self.e.ports;
+        // the runner of another row of this press closed it already
+        if holding(&row, ports).is_empty() {
+            return Ok(());
+        }
+        // Windows has no way to ask a program without a window
+        let at_once = yes == Yes::Force || cfg!(windows) && dev;
+        if !at_once {
+            let asked = procs(&signals);
+            let refused: Vec<_> = asked.iter().filter_map(|p| ask(p, dev).err()).collect();
+            if refused.len() == asked.len() && !holding(&row, ports).is_empty() {
+                return Err(match refused.first() {
+                    Some(&"force") => self.ask("force"),
+                    _ => Fail::new("denied", ""),
+                });
+            }
+            if wait(&row, ports, if dev { DEV } else { ASKED }).is_empty() {
+                if dev {
+                    sweep(procs(&force).into_iter().cloned().collect(), from + DEV);
+                }
+                return Ok(());
+            }
+            if !dev {
+                return Err(self.ask("slow"));
+            }
+        } else if cfg!(unix) {
+            // a job that had to be named is asked only
+            let jobs = signals.iter().filter(|id| !force.contains(id)).copied();
+            for p in procs(&jobs.collect::<Vec<_>>()) {
+                let _ = rerun::send(p, false);
+            }
+        }
+        let forced = procs(&force);
+        let refused = forced.iter().filter_map(|p| rerun::send(p, true).err());
+        let refused: Vec<_> = refused.collect();
+        if !wait(&force, ports, FORCED).is_empty() {
+            let code = refused.first().unwrap_or(&"still_there");
+            return Err(Fail::new(code, ""));
+        }
+        if holding(&row, ports).is_empty() {
+            return Ok(());
+        }
+        // only a job that took over the socket is left, and it may still be working
+        Err(self.ask("slow"))
+    }
+}
+
+/// Which of them still listen on one of these ports. When nobody can say, all of them.
+fn holding(who: &[Id], ports: &[u16]) -> Vec<Id> {
+    let Ok(held) = scan::held() else {
+        return who.to_vec();
+    };
+    let on = |pid: u32| ports.iter().any(|port| held.contains(&(pid, *port)));
+    let left = who
+        .iter()
+        .filter(|(pid, at)| on(*pid) && scan::alive(*pid, *at));
+    left.copied().collect()
+}
+
+/// Which of them still listen after this time. Comes back as soon as it is nobody.
+fn wait(who: &[Id], ports: &[u16], time: Duration) -> Vec<Id> {
+    let end = Instant::now() + time;
+    loop {
+        let left = holding(who, ports);
+        if left.is_empty() || Instant::now() >= end {
+            return left;
+        }
+        std::thread::sleep(TICK);
+    }
+}
+
+/// Waits until no port has a listener that nobody owns: Linux takes the files from a program that ends a moment before it closes them. Not for long, because it can also be a program of another user.
+fn settle(ports: &[u16]) {
+    let end = Instant::now() + SETTLE;
+    let closing = || {
+        let (taken, held) = (scan::taken()?, scan::held()?);
+        let owned = |port| held.iter().any(|(_, on)| on == port);
+        Ok::<_, Fail>(
+            ports
+                .iter()
+                .any(|port| taken.contains(port) && !owned(port)),
+        )
+    };
+    while closing().unwrap_or(true) && Instant::now() < end {
+        std::thread::sleep(TICK / 10);
+    }
+}
+
+/// Ends the helpers of a dev server that are still there at this time.
+fn sweep(rest: Vec<Proc>, end: Instant) {
+    std::thread::spawn(move || {
+        while Instant::now() < end && rest.iter().any(|p| scan::alive(p.pid, p.started)) {
+            std::thread::sleep(TICK);
+        }
+        for p in &rest {
+            let _ = rerun::send(p, true);
+        }
+    });
+}
+
+/// The error is the code of a `Fail`.
+fn ask(p: &Proc, _dev: bool) -> Result<(), &'static str> {
+    // Like its own Quit, which asks to save. SIGTERM would end it at once.
+    #[cfg(target_os = "macos")]
+    if p.app && !_dev {
+        use objc2_app_kit::NSRunningApplication;
+        // None = a program that is only packed in an app
+        if let Some(app) =
+            NSRunningApplication::runningApplicationWithProcessIdentifier(p.pid as i32)
+        {
+            let same = scan::started(p.pid) == Some(p.started);
+            return if !same || app.terminate() {
+                Ok(())
+            } else {
+                Err("force")
+            };
+        }
+    }
+    rerun::send(p, false)
+}
+
+fn system(p: &Proc) -> bool {
+    ["launchd", "systemd"].contains(&chain::kind(p))
+}
+
+/// The command that stops it for good, when the system would open it again: of the program itself, of its parent (mysqld_safe), or of the top of its chain (npm run dev).
+fn kept_on(raw: &Raw, scan: &Scan, root: Option<&std::path::Path>) -> Option<String> {
+    let p = &raw.proc;
+    let top = chain::chain(p.pid, &raw.pids, scan, root)[0];
+    let parent = scan.parent(p).map(|a| a.pid);
+    let all: BTreeSet<u32> = [Some(p.pid), parent, Some(top)]
+        .into_iter()
+        .flatten()
+        .collect();
+    let mut all = all.iter().filter_map(|pid| scan.procs.get(pid));
+    all.find_map(|p| service(p, scan))
+}
+
+fn service(p: &Proc, scan: &Scan) -> Option<String> {
+    scan.parent(p).filter(|a| system(a))?;
+    #[cfg(target_os = "macos")]
+    {
+        let ask = |args: &[&str]| run("/bin/launchctl", args);
+        let line = label(&ask(&["list"])?, p.pid)?;
+        // Homebrew keeps all of its services running
+        let Some(target) = line.strip_prefix("launchctl bootout ") else {
+            return Some(line);
+        };
+        kept(&ask(&["print", target])?).then_some(line)
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let line = unit(&std::fs::read_to_string(format!("/proc/{}/cgroup", p.pid)).ok()?)?;
+        let (stop, name) = line.rsplit_once(' ')?;
+        let mut args = vec!["show", "-p", "Restart", "-p", "MainPID", name];
+        if stop.contains("--user") {
+            args.insert(0, "--user");
+        }
+        // a name such as app-my\x2dshop.service
+        let line = format!("{stop} {}", rerun::quoted(name));
+        restarts(&run("systemctl", &args)?, &[p.pid]).then_some(line)
+    }
+    #[cfg(windows)]
+    None
+}
+
+#[cfg(unix)]
+fn run(program: &str, args: &[&str]) -> Option<String> {
+    scan::run(program.as_ref(), args, Duration::from_secs(2)).ok()
+}
+
+/// From `launchctl list`: how to stop the service with this pid. None = it is none, or an app that the user opened.
+#[cfg(any(test, target_os = "macos"))]
+fn label(list: &str, pid: u32) -> Option<String> {
+    let rows = list.lines().map(|l| l.split('\t').collect::<Vec<_>>());
+    let mut rows = rows.filter(|r| r.len() == 3 && r[0].parse() == Ok(pid));
+    let label = rows.next()?[2];
+    if label.starts_with("application.") {
+        return None;
+    }
+    #[cfg(unix)]
+    let user = unsafe { libc::getuid() };
+    #[cfg(windows)]
+    let user = 0;
+    Some(match label.strip_prefix("homebrew.mxcl.") {
+        Some(name) => format!("brew services stop {name}"),
+        None => format!("launchctl bootout gui/{user}/{label}"),
+    })
+}
+
+/// From `launchctl print`: is it opened again when it ends?
+#[cfg(any(test, target_os = "macos"))]
+fn kept(print: &str) -> bool {
+    let mut lines = print.lines().map(str::trim);
+    lines.any(|l| l.starts_with("properties = ") && l.contains("keepalive"))
+}
+
+/// From /proc/<pid>/cgroup: how to stop the service that it is in.
+#[cfg(any(test, target_os = "linux"))]
+fn unit(cgroup: &str) -> Option<String> {
+    cgroup.lines().find_map(|line| {
+        let mut parts = line.rsplit('/');
+        let last = parts.find(|x| x.ends_with(".service") || x.ends_with(".scope"))?;
+        let name = Some(last).filter(|x| x.ends_with(".service"))?;
+        Some(if line.contains("/user@") {
+            format!("systemctl --user stop {name}")
+        } else {
+            format!("sudo systemctl stop {name}")
+        })
+    })
+}
+
+/// From `systemctl show`: is it opened again, and is one of these its main process? Some desktops open every app as a service.
+#[cfg(any(test, target_os = "linux"))]
+fn restarts(show: &str, pids: &[u32]) -> bool {
+    let value = |key: &str| {
+        let mut lines = show.lines();
+        lines.find_map(|l| l.strip_prefix(key)?.strip_prefix('='))
+    };
+    let main = value("MainPID").and_then(|pid| pid.parse().ok());
+    value("Restart").is_some_and(|v| v != "no") && main.is_some_and(|pid| pids.contains(&pid))
+}
+
+fn above<'a>(p: &'a Proc, scan: &'a Scan) -> impl Iterator<Item = &'a Proc> {
+    std::iter::successors(scan.parent(p), |p| scan.parent(p))
+}
+
+/// Who holds a port of a stopped row now, when that is the work of what had opened the row.
+pub fn back(b: &Before) -> Option<(u32, u64)> {
+    came_back(b, &scan().ok()?)
+}
+
+fn came_back(b: &Before, scan: &Scan) -> Option<Id> {
+    let parent = |p: &Proc| {
+        let mut above = above(p, scan);
+        // nearly everything is below launchd or systemd
+        above.any(|a| b.above.parent == Some((a.pid, a.started)) && !system(a))
+    };
+    // the same program, opened by the system: directly, or by a script of its own such as mysqld_safe
+    let service = |p: &Proc| {
+        let typed = |a: &&Proc| {
+            let shell = SHELLS.contains(&chain::kind(a));
+            shell && chain::runs(a).is_none_or(str::is_empty) || chain::runner(a, None)
+        };
+        let first = above(p, scan).find(|a| system(a) || typed(a));
+        b.exe.is_some() && p.exe == b.exe && first.is_some_and(system)
+    };
+    let new = |raw: &&Raw| {
+        raw.ports.iter().any(|port| b.ports.contains(port))
+            && !ids(&raw.pids, scan).iter().any(|id| b.holders.contains(id))
+    };
+    let mut rows = scan.raws.iter().filter(new).map(|raw| &raw.proc);
+    let found = rows.find(|p| parent(p) || service(p))?;
+    Some((found.pid, found.started))
+}
+
+/// Stops what opens the program again, and `now`, the one that `back()` gave. Nothing else gets a signal.
+pub fn stop_keeper(b: &Before, now: (u32, u64)) -> Result<(), Fail> {
+    let keeper = b.above.parent.filter(|_| b.above.stoppable);
+    let keeper = keeper.ok_or_else(locked)?;
+    if b.holders.iter().any(|id| [keeper, now].contains(id)) {
+        return Err(locked());
+    }
+    let first = scan()?;
+    let both = [keeper, now].map(|id| find(id, &first));
+    let [Some(parent), Some(p)] = both else {
+        return Err(changed());
+    };
+    let root = home(p, &first);
+    let root = root.as_deref();
+    if [parent, p]
+        .iter()
+        .any(|p| owner::relay(p, &first, root).is_some() || chain::foreign(p))
+    {
+        return Err(locked());
+    }
+    // it can have opened something else by now
+    let mut way = std::iter::successors(Some(p), |p| first.parent(p));
+    let top = way.find(|p| first.parent(p).is_some_and(|a| a.pid == parent.pid));
+    let same = top.is_some_and(|top| chain::above(top.pid, &first, root).stoppable);
+    if !same || holding(&[now], &b.ports).is_empty() {
+        return Err(changed());
+    }
+    // The button has its name on it, and Windows cannot ask.
+    let sent = [parent, p].map(|p| rerun::send(p, cfg!(windows)));
+    if sent.iter().all(Result::is_err) {
+        return Err(Fail::new("denied", ""));
+    }
+    let (mut row, end) = (vec![now], Instant::now() + ASKED);
+    loop {
+        // it can open one more before it ends
+        if let Ok(scan) = scan() {
+            let under = find(keeper, &scan).map(|p| scan.under(p.pid));
+            row.extend(ids(under.unwrap_or_default(), &scan));
+        }
+        if holding(&row, &b.ports).is_empty() {
+            settle(&b.ports);
+            return Ok(());
+        }
+        if Instant::now() >= end {
+            let code = if cfg!(windows) { "still_there" } else { "slow" };
+            return Err(Fail::new(code, ""));
+        }
+        std::thread::sleep(TICK);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::{HashMap, HashSet};
+    use std::path::Path;
+
+    /// Added to every pid, so that none of them is the pid of this test.
+    const UP: u32 = 1 << 30;
+
+    fn proc(pid: u32, parent: u32, cmd: &str, cwd: &Path) -> Proc {
+        let cmd: Vec<&str> = cmd.split(' ').collect();
+        Proc {
+            pid: pid + UP,
+            parent: Some(parent + UP),
+            started: 100,
+            name: cmd[0].into(),
+            exe: Some(Path::new("/x/bin").join(cmd[0])),
+            cmd: cmd.iter().map(Into::into).collect(),
+            whole: true,
+            cwd: Some(cwd.into()),
+            env: vec!["A=1".into()],
+            mem: 0,
+            same_user: true,
+            session: None,
+            boxed: false,
+            app: false,
+            memo: Default::default(),
+        }
+    }
+
+    fn look(procs: Vec<(Proc, &[u16])>) -> Scan {
+        let held = procs.iter().filter(|(_, ports)| !ports.is_empty());
+        chain::join(chain::raws(Scan {
+            raws: vec![],
+            ports: held.map(|(p, on)| (p.pid, on.to_vec())).collect(),
+            taken: BTreeSet::new(),
+            procs: procs.into_iter().map(|(p, _)| (p.pid, p)).collect(),
+            cut: HashSet::new(),
+            mine: HashMap::new(),
+            tree: Default::default(),
+        }))
+    }
+
+    /// The row on the screen of the program with this port.
+    fn shown(scan: &Scan, port: u16) -> Entry {
+        let rows = owner::entries(scan, &docker::Docker::Missing, &Default::default(), 0);
+        let row = rows.into_iter().find(|e| e.ports.contains(&port));
+        row.expect("no row")
+    }
+
+    fn container() -> Container {
+        Container {
+            id: "0a1b2c3d4e5f".into(),
+            name: "shop-db".into(),
+            image: "redis:8".into(),
+            project: None,
+            dir: None,
+            cmd: vec![],
+            ports: vec![6379],
+            started: 100,
+            rm: true,
+            // nothing is sent to a container that this would force
+            signal: "SIGKILL".into(),
+            // refused before any docker runs
+            host: String::new(),
+        }
+    }
+
+    fn code(row: Result<Row, Fail>) -> &'static str {
+        row.map_or_else(|fail| fail.code, |_| "ready")
+    }
+
+    #[test]
+    fn a_folder_that_became_a_project_is_another_row() {
+        let temp = tempfile::Builder::new().prefix("heldby").tempdir().unwrap();
+        // as a program that runs there has it
+        let at = PathBuf::from(chain::real(&temp.path().to_string_lossy()).unwrap());
+        let node = proc(1, 0, "node server.js", &at);
+        let scan = look(vec![(node, &[3000])]);
+        let e = shown(&scan, 3000);
+        assert_eq!(
+            (&*e.group, code(Row::of(&e, None, &scan))),
+            ("apps", "ready")
+        );
+        std::fs::write(at.join("package.json"), "").unwrap();
+        assert_eq!(code(Row::of(&e, None, &scan)), "changed");
+        let e = shown(&scan, 3000);
+        assert_ne!(e.group, "apps");
+        assert_eq!(code(Row::of(&e, None, &scan)), "ready");
+    }
+
+    #[test]
+    fn what_only_the_new_look_knows() {
+        let at = Path::new("/heldby-none");
+        let row = |p: Proc| {
+            let id = format!("{}:{}", p.pid, p.started);
+            let scan = look(vec![(p, &[3000])]);
+            let locked = None;
+            let e = Entry {
+                id,
+                locked,
+                ..shown(&scan, 3000)
+            };
+            code(Row::of(&e, None, &scan))
+        };
+        let node = || proc(1, 0, "node server.js", at);
+        assert_eq!(row(node()), "ready");
+        assert_eq!(row(proc(1, 0, "com.docker.backend", at)), "locked");
+        assert_eq!(row(proc(1, 0, "limactl", at)), "locked");
+        assert_eq!(
+            row(Proc {
+                same_user: false,
+                ..node()
+            }),
+            "locked"
+        );
+        assert_eq!(
+            row(Proc {
+                pid: std::process::id(),
+                ..node()
+            }),
+            "locked"
+        );
+        // two that nobody could date are not the same one
+        assert_eq!(
+            row(Proc {
+                started: 0,
+                ..node()
+            }),
+            "changed"
+        );
+    }
+
+    #[test]
+    fn what_a_container_takes_with_it() {
+        let at = Path::new("/heldby-none");
+        let c = container();
+        let up = "docker run --name shop-db --exit-code-from=web redis:8";
+        let node = || (proc(1, 0, "node server.js", at), &[3000][..]);
+        for (docker, want) in [
+            (false, &["removes"][..]),
+            (true, &["removes", "containers"]),
+        ] {
+            let opener = docker.then(|| (proc(2, 0, up, at), &[][..]));
+            let scan = look([node()].into_iter().chain(opener).collect());
+            let e = Entry {
+                id: format!("docker:{}", c.id),
+                group: "compose:shop".into(),
+                db: true,
+                ..shown(&scan, 3000)
+            };
+            let mut row = Row::of(&e, Some(&c), &scan).ok().unwrap();
+            assert_eq!(
+                row.stopped.ways[0].line,
+                ("docker start shop-db".into(), true)
+            );
+            row.warnings = row.warn(&[], &scan);
+            let codes: Vec<_> = row.warnings.iter().map(|w| w.code).collect();
+            assert_eq!(codes, want);
+            // a database is asked, and what was accepted is remembered
+            for yes in [Yes::No, Yes::Warned] {
+                let fail = row.end(yes, &scan).unwrap_err();
+                assert_eq!((fail.code, fail.ask), ("slow", Yes::Force));
+                assert_eq!(fail.more, row.warnings);
+            }
+            assert_eq!(
+                row.end(Yes::Force, &scan).unwrap_err().code,
+                "docker_failed"
+            );
+            // the container of another row, or one that is gone
+            let other = Container {
+                id: "f0".into(),
+                ..c.clone()
+            };
+            for c in [Some(&other), None] {
+                assert_eq!(code(Row::of(&e, c, &scan)), "changed");
+            }
+        }
+    }
+
+    #[test]
+    fn only_what_was_shown_is_accepted() {
+        let scan = look(vec![(
+            proc(1, 0, "node server.js", Path::new("/heldby-none")),
+            &[3000],
+        )]);
+        let warn = |code, ports: &[u16], also: &[&str]| Fail {
+            ports: ports.to_vec(),
+            also: also.iter().map(|name| name.to_string()).collect(),
+            ..Fail::new(code, "")
+        };
+        let accepted = |fail: Option<Fail>, new: &Fail, yes| {
+            let e = Entry {
+                fail,
+                ..shown(&scan, 3000)
+            };
+            Row::of(&e, None, &scan).ok().unwrap().accepted(new, yes)
+        };
+        let new = warn("shared", &[4000], &["worker"]);
+        // `slow` carries what was accepted before it
+        let slow = Fail {
+            more: vec![warn("service", &[], &[]), new.clone()],
+            ..warn("slow", &[], &[])
+        };
+        for seen in [
+            new.clone(),
+            slow,
+            warn("shared", &[4000, 5000], &["worker", "x"]),
+        ] {
+            assert!(!accepted(Some(seen.clone()), &new, Yes::No));
+            assert!(accepted(Some(seen.clone()), &new, Yes::Warned));
+            assert!(accepted(Some(seen), &new, Yes::Force));
+        }
+        let others = [
+            None,
+            Some(warn("shared", &[], &["worker"])),
+            Some(warn("shared", &[4000], &["x"])),
+            Some(warn("containers", &[4000], &["worker"])),
+        ];
+        for seen in others {
+            assert!(!accepted(seen.clone(), &new, Yes::Warned));
+            assert!(!accepted(seen, &new, Yes::Force));
+        }
+    }
+
+    #[test]
+    fn a_helper_that_runs_is_not_opened_twice() {
+        let at = Path::new("/heldby-none");
+        let way = |chain: &[u32], wait: &[Id]| Way {
+            chain: chain.to_vec(),
+            recipe: None,
+            line: Default::default(),
+            wait: wait.to_vec(),
+        };
+        let css = proc(3, 0, "tailwindcss", at);
+        let mut e = look(vec![(proc(1, 0, "node server.js", at), &[3000])]);
+        let shop = shown(&e, 3000);
+        let mut stopped = Row::of(&shop, None, &e).ok().unwrap().stopped;
+        assert!(stopped.ways[0].recipe.is_some());
+        stopped.ways = vec![way(&[1, 2], &[(css.pid, 100)]), way(&[2], &[])];
+        assert_eq!(stopped.way(&e).chain, [1, 2]);
+        e = look(vec![(css.clone(), &[])]);
+        assert_eq!(stopped.way(&e).chain, [2]);
+        // another program got its pid
+        e = look(vec![(
+            Proc {
+                started: 101,
+                ..css
+            },
+            &[],
+        )]);
+        assert_eq!(stopped.way(&e).chain, [1, 2]);
+    }
+
+    #[test]
+    fn what_the_system_opened_again() {
+        let at = Path::new("/heldby-none");
+        let before = Before {
+            ports: vec![3306],
+            exe: Some("/x/bin/mysqld".into()),
+            above: Above {
+                parent: Some((UP + 2, 100)),
+                name: "mysqld_safe".into(),
+                stoppable: false,
+            },
+            holders: vec![(UP + 3, 100)],
+        };
+        let back = |above: &str, new: &str, started: u64| {
+            let system = Proc {
+                started: 1,
+                ..proc(1, 0, "launchd", Path::new("/"))
+            };
+            let new = Proc {
+                started,
+                ..proc(3, 5, new, at)
+            };
+            let all = vec![
+                (system, &[][..]),
+                (proc(5, 1, above, at), &[]),
+                (new, &[3306]),
+            ];
+            came_back(&before, &look(all)).is_some()
+        };
+        assert!(back("sh /x/bin/mysqld_safe", "mysqld", 200));
+        // the one from before, another program, or a person who typed it
+        assert!(!back("sh /x/bin/mysqld_safe", "mysqld", 100));
+        assert!(!back("sh /x/bin/mysqld_safe", "node", 200));
+        for above in ["zsh", "sh -c mysqld", "npm run db"] {
+            assert!(!back(above, "mysqld", 200), "{above}");
+        }
+        // everything is below launchd, so that says nothing
+        let parent = Some((UP + 1, 1));
+        let above = Above {
+            parent,
+            ..before.above.clone()
+        };
+        let before = Before {
+            above,
+            ..before.clone()
+        };
+        let system = Proc {
+            started: 1,
+            ..proc(1, 0, "launchd", Path::new("/"))
+        };
+        for (new, found) in [("node server.js", false), ("mysqld", true)] {
+            let new = Proc {
+                started: 200,
+                ..proc(3, 1, new, at)
+            };
+            let scan = look(vec![(system.clone(), &[]), (new, &[3306])]);
+            assert_eq!(came_back(&before, &scan).is_some(), found);
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_app_on_linux_may_have_unsaved_work() {
+        let mut app = proc(1, 0, "gedit", Path::new("/heldby-none"));
+        app.app = true;
+        let scan = look(vec![(app, &[3000])]);
+        let e = shown(&scan, 3000);
+        let all = Row::of(&e, None, &scan).ok().unwrap().warn(&[], &scan);
+        assert_eq!(all.len(), 1);
+        assert_eq!((all[0].code, all[0].ask), ("unsaved", Yes::Warned));
+    }
+
+    #[test]
+    fn what_launchd_says() {
+        let of = |name: &str| {
+            label(
+                &format!("PID\tStatus\tLabel\n-\t0\tcom.x\n812\t0\t{name}\n"),
+                812,
+            )
+        };
+        let brew = of("homebrew.mxcl.postgresql@17");
+        assert_eq!(brew.as_deref(), Some("brew services stop postgresql@17"));
+        #[cfg(unix)]
+        let user = unsafe { libc::getuid() };
+        #[cfg(windows)]
+        let user = 0;
+        let web = format!("launchctl bootout gui/{user}/com.me.web");
+        assert_eq!(of("com.me.web"), Some(web));
+        assert_eq!(of("application.com.x.1"), None);
+        assert_eq!(label("81\t0\tcom.me.web", 812), None);
+        assert!(kept("\tproperties = keepalive | runatload"));
+        assert!(!kept("\tproperties = runatload | has LWCR"));
+        assert!(!kept("\tprogram = /x/keepalive"));
+    }
+
+    #[test]
+    fn what_systemd_says() {
+        let user = "0::/user.slice/user-1000.slice/user@1000.service";
+        let of = |end: &str| unit(&format!("{user}{end}"));
+        let redis = of("/app.slice/redis.service");
+        assert_eq!(
+            redis.as_deref(),
+            Some("systemctl --user stop redis.service")
+        );
+        assert_eq!(of("/app.slice/vte-spawn-1.scope"), None);
+        assert_eq!(of("/init.scope"), None);
+        let system = unit("0::/system.slice/postgresql.service\n");
+        let want = "sudo systemctl stop postgresql.service";
+        assert_eq!(system.as_deref(), Some(want));
+        assert!(restarts("Restart=always\nMainPID=812", &[812, 700]));
+        assert!(restarts("Restart=on-failure\nMainPID=812", &[812]));
+        assert!(!restarts("Restart=no\nMainPID=812", &[812]));
+        assert!(!restarts("Restart=always\nMainPID=5", &[812, 700]));
+        assert!(!restarts("", &[812]));
+    }
+}

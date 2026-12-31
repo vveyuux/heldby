@@ -5,6 +5,7 @@ pub mod owner;
 pub mod panel;
 pub mod rerun;
 pub mod scan;
+pub mod stop;
 
 use tauri::AppHandle;
 use tauri_plugin_autostart::MacosLauncher;

@@ -152,7 +152,7 @@ pub fn line(chain: &[u32], scan: &Scan) -> (String, bool) {
 }
 
 #[cfg(unix)]
-fn quoted(word: &str) -> String {
+pub(crate) fn quoted(word: &str) -> String {
     let plain = |c: char| c.is_alphanumeric() || "-_./:=+@,%".contains(c);
     if !word.is_empty() && word.chars().all(plain) {
         return word.into();
@@ -608,7 +608,8 @@ fn signal(
         let left = alive(&who(set), &scan);
         for p in &left {
             if sent.insert((p.pid, p.started)) {
-                send(p, kill);
+                // who is left says enough
+                let _ = send(p, kill);
             }
         }
         if left.is_empty() || Instant::now() >= end {
@@ -618,8 +619,9 @@ fn signal(
     }
 }
 
+/// Asks it to close, or forces it, when it is still the same process. The error is the code of a `Fail`.
 #[cfg(unix)]
-fn send(p: &Proc, kill: bool) {
+pub(crate) fn send(p: &Proc, kill: bool) -> Result<(), &'static str> {
     let signal = if kill {
         libc::SIGKILL
     } else if chain::names(p).iter().any(|n| n == "postgres") {
@@ -627,22 +629,46 @@ fn send(p: &Proc, kill: bool) {
     } else {
         libc::SIGTERM
     };
-    if scan::started(p.pid) == Some(p.started) {
-        unsafe { libc::kill(p.pid as i32, signal) };
+    if same(p) && unsafe { libc::kill(p.pid as i32, signal) } != 0 {
+        let why = std::io::Error::last_os_error();
+        // any other error: it ended in this moment
+        if why.raw_os_error() == Some(libc::EPERM) {
+            return Err("denied");
+        }
     }
+    Ok(())
 }
 
+/// Windows can only ask a program with a window: `force` = this one has none.
 #[cfg(windows)]
-fn send(p: &Proc, _kill: bool) {
+pub(crate) fn send(p: &Proc, kill: bool) -> Result<(), &'static str> {
     use windows::Win32::Foundation::CloseHandle;
-    use windows::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
-    if let Ok(handle) = unsafe { OpenProcess(PROCESS_TERMINATE, false, p.pid) } {
-        // nobody else gets the pid while the handle is open
-        if scan::started(p.pid) == Some(p.started) {
-            let _ = unsafe { TerminateProcess(handle, 1) };
-        }
-        let _ = unsafe { CloseHandle(handle) };
-    }
+    use windows::Win32::System::Threading::{
+        OpenProcess, TerminateProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
+    };
+    let (right, no) = if kill {
+        (PROCESS_TERMINATE, "denied")
+    } else {
+        (PROCESS_QUERY_LIMITED_INFORMATION, "force")
+    };
+    let Ok(handle) = (unsafe { OpenProcess(right, false, p.pid) }) else {
+        return if same(p) { Err("denied") } else { Ok(()) };
+    };
+    // nobody else gets the pid while the handle is open
+    let sent = !same(p)
+        || if kill {
+            unsafe { TerminateProcess(handle, 1) }.is_ok()
+        } else {
+            let args = ["/PID", &p.pid.to_string()];
+            scan::run(Path::new("taskkill"), &args, Duration::from_secs(5)).is_ok()
+        };
+    let _ = unsafe { CloseHandle(handle) };
+    sent.then_some(()).ok_or(no)
+}
+
+/// 0 = nobody could say when it started, so nobody can say that it is the same one.
+fn same(p: &Proc) -> bool {
+    p.started != 0 && scan::started(p.pid) == Some(p.started)
 }
 
 #[cfg(test)]
@@ -952,11 +978,11 @@ mod tests {
         let mut p = proc(node.id(), 1, &["node"]);
         let at = scan::started(p.pid).unwrap();
         p.started = at + 1;
-        send(&p, true);
+        let _ = send(&p, true);
         std::thread::sleep(TICK);
         let stays = node.try_wait().unwrap().is_none();
         p.started = at;
-        send(&p, true);
+        let _ = send(&p, true);
         let end = Instant::now() + Duration::from_secs(5);
         // not `alive`: it says no a moment before the system has the end of it
         while node.try_wait().unwrap().is_none() && Instant::now() < end {

@@ -299,7 +299,7 @@ fn rows(
 }
 
 /// It passes on the ports of something else, so it is never stopped: "docker" or "wsl".
-fn relay(p: &Proc, scan: &Scan, root: Option<&Path>) -> Option<&'static str> {
+pub(crate) fn relay(p: &Proc, scan: &Scan, root: Option<&Path>) -> Option<&'static str> {
     if p.boxed || chain::forwarder(p, scan, root) {
         return Some("docker");
     }
@@ -401,19 +401,16 @@ fn named(row: &mut Entry, names: &BTreeMap<String, String>) {
     }
 }
 
-fn running(
+/// What the row is, why it cannot be stopped, and whether it is a dev server. by = see `relay()`, stops = see `chain::signals()`
+pub(crate) fn verdict(
     raw: &Raw,
-    ports: Vec<u16>,
-    place: Option<&Place>,
     by: Option<&'static str>,
+    stops: &[(u32, u64)],
     scan: &Scan,
-    names: &BTreeMap<String, String>,
-    now: u64,
-) -> Entry {
+    root: Option<&Path>,
+) -> (Kind, Option<&'static str>, bool) {
     let p = &raw.proc;
-    let root = place.map(|place| &*place.root);
     let (project, dev) = chain::judge(p.pid, &raw.pids, scan, root);
-    let stops = chain::signals(raw, scan, root);
     let (kind, locked) = match by {
         Some(by) => (Kind::App, Some(by)),
         // it holds the ports of others, such as IIS Express
@@ -429,6 +426,22 @@ fn running(
         None if project => (Kind::Project, None),
         None => (Kind::App, None),
     };
+    (kind, locked, dev && locked.is_none())
+}
+
+fn running(
+    raw: &Raw,
+    ports: Vec<u16>,
+    place: Option<&Place>,
+    by: Option<&'static str>,
+    scan: &Scan,
+    names: &BTreeMap<String, String>,
+    now: u64,
+) -> Entry {
+    let p = &raw.proc;
+    let root = place.map(|place| &*place.root);
+    let stops = chain::signals(raw, scan, root);
+    let (kind, locked, dev) = verdict(raw, by, &stops, scan, root);
     let chain = chain::chain(p.pid, &raw.pids, scan, root);
     let procs = || chain.iter().filter_map(|pid| scan.procs.get(pid));
     let hits: Vec<Hit> = procs().map(|p| icons::command(p, root)).collect();
@@ -444,7 +457,6 @@ fn running(
             (name, face)
         }
     };
-    let dev = dev && locked.is_none();
     let copy = || {
         let mut names = procs().flat_map(chain::names);
         names.any(|n| COPY_ONLY.contains(&&**n))

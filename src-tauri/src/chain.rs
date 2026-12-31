@@ -1606,7 +1606,7 @@ pub fn cuts(top: u32, pids: &[u32], scan: &Scan, root: Option<&Path>) -> Ids {
 }
 
 /// HeldBy itself and programs of another user: never stopped, whatever they belong to.
-fn foreign(p: &Proc) -> bool {
+pub(crate) fn foreign(p: &Proc) -> bool {
     p.pid == std::process::id() || !p.same_user
 }
 

@@ -1,69 +1,22 @@
 mod common;
 
-use common::{free_port, npm, serve, SERVE};
-use heldby_lib::chain::{again, extra, judge, signals};
+use common::{free_port, get, kill, listens, npm, package, serve, until, Project, READY, SERVE};
+use heldby_lib::chain::{again, judge, signals};
 use heldby_lib::rerun::{close, cut, now, start, Recipe, Set, Started, Up};
-use heldby_lib::scan::{holder, scan, taken, Fail, Proc, Scan, Yes};
+use heldby_lib::scan::{holder, scan, taken, Fail, Yes};
 use std::cell::RefCell;
 use std::ffi::OsString;
-use std::io::{Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
-use tempfile::TempDir;
+use std::time::Duration;
 
-/// Long, for a slow computer: a start that works comes back much sooner.
-const READY: Duration = Duration::from_secs(30);
 /// For a start that is meant to wait to the end.
 const SHORT: Duration = Duration::from_millis(500);
 const STAY: &str = "setInterval(() => {}, 1000);";
 #[cfg(unix)]
 const DEAF: &str = "process.on('SIGTERM', () => {});";
 
-/// A folder of its own. Every process that runs in it is ended by pid when the test is over, also after a failure.
-struct Project {
-    dir: PathBuf,
-    _temp: TempDir,
-}
-
 impl Project {
-    fn new(files: &[(&str, &str)]) -> Project {
-        // not the name of `tempdir`: its dot has a meaning in the rules
-        let temp = tempfile::Builder::new().prefix("heldby").tempdir().unwrap();
-        let dir = temp.path().canonicalize().unwrap();
-        // cmd.exe does not start in a folder that is written this way
-        let dir = match dir.to_str().unwrap().strip_prefix(r"\\?\") {
-            Some(short) => short.into(),
-            None => dir,
-        };
-        std::fs::create_dir_all(dir.join("node_modules/.bin")).unwrap();
-        for (name, text) in files {
-            std::fs::write(dir.join(name), text).unwrap();
-        }
-        Project { dir, _temp: temp }
-    }
-
-    /// The commands that run in it, whatever HeldBy thinks it opened.
-    fn runs(&self) -> Vec<String> {
-        let s = scan().ok().unwrap();
-        let line = |p: &Proc| p.cmd.join(" ".as_ref()).to_string_lossy().into_owned();
-        self.procs(&s).map(line).collect()
-    }
-
-    fn procs<'a>(&'a self, s: &'a Scan) -> impl Iterator<Item = &'a Proc> {
-        let here = |p: &&Proc| p.cwd.as_ref().is_some_and(|c| c.starts_with(&self.dir));
-        // Windows opens a conhost for some of them, and closes it itself
-        s.procs.values().filter(here).filter(|p| !extra(p))
-    }
-
-    /// A program that HeldBy did not open.
-    fn open(&self, command: &mut Command) {
-        let command = command.current_dir(&self.dir).stdin(Stdio::null());
-        let quiet = command.stdout(Stdio::null()).stderr(Stdio::null());
-        let mut child = quiet.spawn().unwrap();
-        std::thread::spawn(move || child.wait());
-    }
-
     fn start(&self, r: &Recipe, wait: Duration) -> Result<Started, Fail> {
         start(r, &self.dir.join("log.txt"), wait, &|_| ())
     }
@@ -76,50 +29,12 @@ impl Project {
         let (_, dev) = judge(raw.proc.pid, &raw.pids, &s, root);
         let way = &again(raw, &s, root)[0].0;
         let recipe = Recipe::of(way, &s, &raw.ports, dev, root).expect("no recipe");
-        for (pid, _) in signals(raw, &s, root) {
-            kill(pid);
+        for id in signals(raw, &s, root) {
+            kill(id);
         }
         until("the port stays taken", || !taken().unwrap().contains(&port));
         recipe
     }
-}
-
-impl Drop for Project {
-    fn drop(&mut self) {
-        until("a program of the test stays", || {
-            let Ok(s) = scan() else { return false };
-            let left: Vec<u32> = self.procs(&s).map(|p| p.pid).collect();
-            left.iter().for_each(|pid| kill(*pid));
-            left.is_empty()
-        });
-    }
-}
-
-fn kill(pid: u32) {
-    #[cfg(unix)]
-    unsafe {
-        libc::kill(pid as i32, libc::SIGKILL)
-    };
-    #[cfg(windows)]
-    let _ = Command::new("taskkill")
-        .args(["/F", "/PID", &pid.to_string()])
-        .output();
-}
-
-fn until(what: &str, mut done: impl FnMut() -> bool) {
-    let end = Instant::now() + READY;
-    while !done() {
-        if Instant::now() > end {
-            // a second panic, while a failed test cleans up, would end all the others
-            assert!(std::thread::panicking(), "{what}");
-            return eprintln!("{what}");
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    }
-}
-
-fn package(script: &str, runs: &str) -> String {
-    serde_json::json!({ "name": "shop", "scripts": { script: runs } }).to_string()
 }
 
 fn recipe(dir: &Path, cmd: &[&str], port: u16, dev: bool) -> Recipe {
@@ -137,23 +52,11 @@ fn recipe(dir: &Path, cmd: &[&str], port: u16, dev: bool) -> Recipe {
     }
 }
 
-fn listens(port: u16) {
-    until("nobody listens", || !holder(port).is_empty());
-}
-
 fn ready(started: Result<Started, Fail>) -> Set {
     let started = started.unwrap_or_else(|fail| panic!("{fail:?}"));
     assert!(started.fail.is_none(), "{:?}", started.fail);
     assert!(matches!(started.up, Up::Ready), "{:?}", started.up);
     started.set
-}
-
-fn get(port: u16) -> String {
-    let mut to = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
-    to.write_all(b"GET / HTTP/1.0\r\n\r\n").unwrap();
-    let mut answer = String::new();
-    to.read_to_string(&mut answer).unwrap();
-    answer.split_once("\r\n\r\n").unwrap().1.into()
 }
 
 #[test]

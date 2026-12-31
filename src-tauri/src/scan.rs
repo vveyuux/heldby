@@ -271,7 +271,7 @@ pub fn holder(port: u16) -> Vec<u32> {
 
 /// Each pid with each port it listens on.
 #[cfg(not(target_os = "linux"))]
-fn held() -> Result<BTreeSet<(u32, u16)>, Fail> {
+pub(crate) fn held() -> Result<BTreeSet<(u32, u16)>, Fail> {
     Ok(listeners::get_all()
         .map_err(unread)?
         .into_iter()
@@ -284,7 +284,7 @@ fn held() -> Result<BTreeSet<(u32, u16)>, Fail> {
 
 /// Each pid with each port it listens on. `listeners` names only one pid for a socket that several share.
 #[cfg(target_os = "linux")]
-fn held() -> Result<BTreeSet<(u32, u16)>, Fail> {
+pub(crate) fn held() -> Result<BTreeSet<(u32, u16)>, Fail> {
     let table = proc_net_text()?;
     let sockets: HashMap<String, u16> = proc_net_rows(&table)
         .map(|(port, inode)| (format!("socket:[{inode}]"), port))
