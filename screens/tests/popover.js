@@ -1,0 +1,591 @@
+const { entry, fail, of, eight, answers } = R,
+  field = $('input'),
+  row = (port) => $$('li[data-id]').find((l) => parseInt($('b', l).textContent) === port && !l.inert),
+  key = (port) => $('[role=switch]', row(port)),
+  lines = () => $$('li[data-id]:not([inert])').map((l) => parseInt($('b', l).textContent)),
+  go = () => $('footer .go'),
+  bar = () => $('footer').innerText.replace(/\s+/g, ' ').trim(),
+  pill = () => $('.pill')?.textContent.trim() ?? '',
+  chosen = () => $$('li.selected').map((l) => parseInt($('b', l).textContent)).join(),
+  tap = (key, o = {}) => {
+    const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...o })
+    document.activeElement.dispatchEvent(e)
+    return e
+  },
+  type = async (text) => {
+    field.focus()
+    field.value = text
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    await z(30)
+  },
+  put = async (rows, at, taken) => {
+    R.show(rows, at, taken)
+    await z(40)
+  },
+  /** Closes the screen and opens it again. */
+  open = async (at = Date.now()) => {
+    R.emit('hidden')
+    await z(20)
+    R.emit('shown', at)
+    await z(20)
+  },
+  /** Rust does as it is told: a stopped row stays, switched off. */
+  off = (ports, rows = eight) => rows.map((e) => (ports.includes(e.ports[0]) ? { ...e, state: 'Stopped', old: false } : e)),
+  /** The next stop ends when `end()` is called, and until then nothing answers. */
+  slow = (cmd = 'stop') => {
+    const it = {}
+    answers[cmd] = () => new Promise((end, no) => Object.assign(it, { end, no }))
+    return it
+  },
+  web = eight[0]
+await z(500)
+{
+  const asked = R.calls.map(([cmd]) => cmd)
+  ok('Rust knows the height before it may open the window', asked.includes('fit') && asked.indexOf('fit') < asked.indexOf('ready'), asked)
+}
+await put(eight)
+
+// As it opens.
+look('open')
+await shot('open')
+ok('the header counts them', $('header').innerText.includes(said('{n} in use', { n: 8 })), $('header').innerText)
+ok('the button is for the old ones', bar().includes(said('Stop both')) && /276 MB/.test(bar()), bar())
+{
+  const box = $('main').getBoundingClientRect()
+  await z(300)
+  ok('the window is as high as the screen in it', last('fit')?.height === Math.ceil(box.height) && box.height < innerHeight, [last('fit'), box.height])
+  ok('eight rows fit without a scrollbar', $('section.list').scrollHeight <= $('section.list').clientHeight)
+}
+{
+  const pen = $('.hero canvas'),
+    data = pen.getContext('2d').getImageData(0, 0, pen.width, pen.height).data
+  await z(600)
+  ok('the memory is drawn', data.some((v, i) => i % 4 === 3 && v > 120))
+
+  // The ticks get out of the way of the pointer, and come back.
+  const box = pen.getBoundingClientRect(),
+    [x, y] = [60, 31],
+    near = () => {
+      const d = pen.width / 344,
+        around = pen.getContext('2d').getImageData((x - 7) * d, (y - 7) * d, 14 * d, 14 * d).data
+      return around.reduce((sum, v, i) => sum + (i % 4 === 3 && v > 80 ? 1 : 0), 0) / d / d
+    }
+  const full = near()
+  dispatchEvent(new PointerEvent('pointermove', { clientX: box.x + x, clientY: box.y + y }))
+  await z(400)
+  const less = near()
+  await shot('dodge')
+  document.documentElement.dispatchEvent(new PointerEvent('pointerleave'))
+  await z(500)
+  ok('the ticks dodge the pointer, and come back', less < full * 0.5 && near() > full * 0.8, [full, less, near()])
+}
+$('header button').click()
+ok('the big window opens', count('open_board') === 1)
+
+// A number.
+await type('3000')
+ok('3000 is chosen', chosen() === '3000' && pill() === said('In use') && go().innerText.includes(said('Stop {name}', { name: 3000 })), [chosen(), pill(), bar()])
+ok('and it says who holds it', $('.hero').innerText.includes('shop-web'), $('.hero').innerText)
+look('3000')
+await z(250)
+await shot('3000')
+await z(100)
+ok('the window follows, nothing lies on what is below it', last('fit').height === Math.ceil($('main').getBoundingClientRect().height) && last('fit').height < 400, last('fit'))
+await type('80')
+tap('Enter')
+ok('80 is not 8080', !chosen() && !go() && !count('stop') && lines().join() === '8080' && !pill(), [chosen(), bar(), lines(), pill()])
+look('80')
+await shot('80')
+await type('3001')
+{
+  // Measured in the field itself, which has a font of its own.
+  const wide = (text) => {
+    field.value = text
+    field.style.width = '10px'
+    const { scrollWidth } = field
+    field.style.width = ''
+    return scrollWidth
+  }
+  ok('all digits are as wide', wide('1111') === wide('0000'), [wide('1111'), wide('0000')])
+  field.value = '3001'
+}
+ok('a free number', pill() === said('Free') && $('.list').innerText.includes('3001') && !go(), [pill(), $('.list').innerText])
+look('free')
+await z(250)
+await shot('free')
+await type('22')
+ok('one that the system holds is not free', pill() === said('In use') && $('.list').innerText.includes('22'), [pill(), $('.list').innerText])
+look('22')
+await type('70000')
+ok('there is no such port', !pill() && $('.list').innerText.includes('65535'), $('.list').innerText)
+look('70000')
+await type('nothing-like-it')
+ok('no such name', $('.list').innerText.includes(said('Nothing by that name.')), $('.list').innerText)
+look('no name')
+await type('-จจจ')
+ok('a Thai keyboard types numbers too', field.value === '3000' && chosen() === '3000', field.value)
+
+// A name.
+await type('landing')
+ok('the only row with this name', chosen() === '5173' && !pill(), [chosen(), pill()])
+await type('shop')
+ok('four rows, none is chosen', lines().length === 4 && !chosen() && !go(), lines())
+ok('what was asked for is lit', $$('li:not([inert]) mark').every((m) => m.textContent === 'shop') && $$('li:not([inert]) mark').length === 4, $$('li mark').map((m) => m.textContent))
+look('shop')
+await z(250)
+await shot('shop')
+tap('Enter')
+ok('Enter without a choice does nothing', !count('stop'))
+tap('ArrowDown')
+tap('ArrowDown')
+await z(20)
+{
+  const at = chosen(),
+    first = lines()[0]
+  ok('the arrows choose', !!at && +at === lines()[1] && go().innerText.includes(at), [at, bar()])
+  tap('ArrowUp')
+  await z(20)
+  ok('and go back', +chosen() === first, chosen())
+}
+
+// A page that is not seen is not watched, so it has to tell its height by itself.
+{
+  await type('3000')
+  await z(300)
+  const small = last('fit').height
+  R.emit('hidden')
+  await z(0)
+  ok('it is high again before it opens', last('fit').height > small + 200, [small, last('fit').height])
+}
+
+// Nothing is said to be free before the ports were read again.
+await open()
+ok('to close clears the field', field.value === '')
+await type('9999')
+ok('not known yet', !pill() && $('.list').innerText.includes(said('Checking {port}', { port: 9999 })), [pill(), $('.list').innerText])
+look('checking')
+await put(eight, Date.now() - 36e5)
+ok('an old look does not count', !pill(), pill())
+await put(eight)
+ok('a new one does', pill() === said('Free'), pill())
+await open()
+await type('9999')
+await put(eight, Date.now() - 36e5)
+await put(eight, Date.now() - 35e5)
+ok('the clock was set back: the second look counts', pill() === said('Free'), pill())
+await put(eight, Date.now() + 36e5)
+await open()
+await type('9999')
+ok('and one from the future does not', !pill(), pill())
+
+// The first look after opening counts as typing, a later one does not.
+const rest5 = eight.slice(1)
+await put(rest5)
+await open()
+await type('3000')
+ok('not there yet', !chosen())
+await put(eight)
+ok('the first look chooses', chosen() === '3000', chosen())
+await put(rest5)
+await open()
+await type('3000')
+tap('Enter')
+await put(eight)
+ok('but not after Enter', !chosen() && !count('stop'), chosen())
+await open()
+await put(rest5)
+await type('3000')
+await put(eight)
+ok('a row that comes later has to be chosen by hand', !chosen() && !go())
+
+// Stopping with Enter.
+{
+  await open()
+  await put(eight)
+  await type('3000')
+  const it = slow()
+  tap('Enter', { repeat: true })
+  ok('Enter that is held does nothing', !count('stop'))
+  tap('Enter')
+  tap('Enter')
+  await z(40)
+  ok('Enter stops it, once', count('stop') === 1 && last('stop').id === web.id && last('stop').yes === 'no', R.calls.filter((c) => c[0] === 'stop'))
+  ok('no button while it waits', !go() && bar() === said('Stopping {name}', { name: 3000 }) && key(3000).getAttribute('aria-checked') === 'false' && field.value === '3000', [bar(), field.value])
+  look('stopping')
+  await shot('stopping')
+  const sounds = R.sounds
+  await put(off([3000]))
+  ok('not free before Rust says so', bar() === said('Stopping {name}', { name: 3000 }) && field.value === '3000', bar())
+  it.end()
+  await z(60)
+  ok('then it is free', bar() === said('{port} is free, {size} back', { port: 3000, size: '412 MB' }) && field.value === '' && !chosen() && !go(), [bar(), field.value, chosen()])
+  ok('it is heard', R.sounds > sounds)
+  const fx = $('canvas.fx')
+  ok('grains fly', fx.width > 1)
+  ok('and are not stretched when the screen grows', Math.abs(fx.width / fx.clientWidth - fx.height / fx.clientHeight) < 0.02, [fx.width, fx.height, fx.clientWidth, fx.clientHeight])
+  await z(240)
+  await shot('flying')
+  await z(300)
+  await shot('flying-2')
+  await z(600)
+  ok('and are gone within 1.2 seconds', fx.width <= 1, fx.width)
+  tap('Enter')
+  ok('one more Enter hits nothing', count('stop') === 1)
+  look('stopped')
+  await shot('stopped')
+  await z(900)
+  ok('the old ones wait 3 seconds', !go(), bar())
+  await z(1100)
+  ok('and come then', !!go() && go().innerText.includes(said('Stop both')), bar())
+  click(go())
+  ok('but take no click at once', !count('stop_many'))
+}
+
+// What is typed meanwhile stays.
+{
+  await put(eight)
+  await type('3000')
+  const it = slow()
+  tap('Enter')
+  await type('51')
+  it.end()
+  await put(off([3000]))
+  ok('new text is not cleared', field.value === '51' && bar().startsWith('3000'), [field.value, bar()])
+}
+
+// A double click.
+{
+  await open()
+  await put(eight)
+  await type('3000')
+  const it = slow(),
+    n = count('stop')
+  await z(1050)
+  click(go(), 1)
+  await z(5)
+  click(go() ?? $('footer'), 2)
+  await z(20)
+  if (go()) click(go(), 2)
+  ok('a double click stops one', count('stop') === n + 1 && !count('stop_many'), R.calls.slice(-3))
+  it.end()
+  await put(off([3000]))
+  ok('and nothing takes the place of the button', !go() && field.value === '', bar())
+}
+
+// All the old ones.
+{
+  await open()
+  await put(eight)
+  await z(1050)
+  answers.stop_many = null
+  click(go())
+  await put(off([4173, 4175]))
+  ok('both at once', last('stop_many')?.ids.join() === [eight[4].id, eight[5].id].join() && bar() === said('{n} stopped, {size} back', { n: 2, size: '276 MB' }), [last('stop_many'), bar()])
+  await open()
+  await put(eight)
+  await z(1050)
+  await put([...eight, entry(4300, 'docs', { ...of('wiki'), old: true })])
+  const n = count('stop_many')
+  ok('one more is another button', go().innerText.includes(said('Stop all {n}', { n: 3 })), bar())
+  click(go())
+  ok('which takes no click at once', count('stop_many') === n)
+  await put([...eight.slice(0, 4), eight[4]])
+  ok('one has its number on the button', go().innerText.includes(4173), bar())
+}
+
+// So many that their numbers do not fit in the bar.
+{
+  await open()
+  await put(R.many)
+  await z(1050)
+  const it = slow('stop_many')
+  click(go())
+  await z(40)
+  ok('many at once are counted', bar() === said('Stopping {n} programs', { n: last('stop_many').ids.length }), bar())
+  look('many at once')
+  it.no(fail('denied'))
+  await z(40)
+  ok('and it says when some still run', bar() === said("Some didn't stop. The reason is in their rows."), bar())
+  answers.stop_many = null
+}
+
+// Another one holds the same number.
+{
+  const twin = entry(3000, 'my-blog', { ...of('blog'), id: 'twin' })
+  answers.stop = null
+  await put([...eight, twin])
+  await type('3000')
+  ok('two rows with one number, none is chosen', !chosen() && lines().length === 2, chosen())
+  tap('ArrowDown')
+  await z(20)
+  tap('Enter')
+  await z(20)
+  await put(off([3000], [web]).concat(eight.slice(1), twin))
+  ok('it says who still has it', bar() === said('{port} is still in use by {name}', { port: 3000, name: 'my-blog' }) && !pill().includes(said('Free')), bar())
+  look('still held')
+  await open()
+  await put(eight)
+  await type('3000')
+  tap('Enter')
+  await z(20)
+  await put(off([3000]), undefined, [22, 3000])
+  ok('or that somebody has', bar() === said('{port} is still in use by {name}', { port: 3000, name: said('another program') }), bar())
+}
+
+// It could not be stopped.
+{
+  await open()
+  await put(eight)
+  await type('3000')
+  let it = slow()
+  tap('Enter')
+  await z(20)
+  ok('the switch goes', key(3000).getAttribute('aria-checked') === 'false')
+  it.no(fail('shared', { detail: 'turbo', ports: [8080], ask: 'warned' }))
+  await z(40)
+  ok('and comes back, with the reason', key(3000).getAttribute('aria-checked') === 'true' && /turbo/.test(row(3000).innerText) && field.value === '3000', row(3000).innerText)
+  ok('the bar says so too', bar() === said("{port} isn't stopped. The reason is in its row.", { port: 3000 }), bar())
+  look('refused')
+  await shot('refused')
+  const n = count('stop')
+  tap('Enter')
+  ok('Enter does not agree to it', count('stop') === n)
+  it = slow()
+  const anyway = $$('.note button', row(3000)).find((b) => b.innerText.includes(said('Stop anyway')))
+  anyway.focus()
+  anyway.click()
+  await z(20)
+  ok('the button does, and gives the field the keys', last('stop').yes === 'warned' && document.activeElement === field, [last('stop'), document.activeElement.outerHTML.slice(0, 80)])
+  it.end()
+  await put(off([3000]))
+  ok('then it is stopped', bar().startsWith('3000') && bar().includes('412 MB'), bar())
+}
+
+// What happened while it was closed is not said later.
+{
+  await open()
+  await put(eight)
+  await type('3000')
+  const it = slow()
+  tap('Enter')
+  await z(20)
+  R.emit('hidden')
+  it.no(fail('denied'))
+  await z(40)
+  await open()
+  ok('no old news when it opens', bar().includes(said('Stop both')), bar())
+}
+
+// The chosen row goes away by itself.
+{
+  answers.stop = null
+  await open()
+  await put(eight)
+  $('.pick', row(3000)).click()
+  await z(20)
+  ok('a click chooses', chosen() === '3000' && go().innerText.includes(3000))
+  await put(rest5)
+  ok('it closed by itself, and no other button comes', bar() === said('{port} closed by itself', { port: 3000 }) && !go(), bar())
+  look('closed by itself')
+  await type('5')
+  await type('')
+  ok('until something is typed', !!go(), bar())
+  await put(eight)
+  $('.pick', row(3000)).click()
+  await put([{ ...web, id: 'again' }, ...rest5])
+  ok('or it is another program now', bar() === said('{port} just changed. Choose it again.', { port: 3000 }) && !go(), bar())
+}
+
+// New data never moves another target under the pointer.
+{
+  await open()
+  await put(eight)
+  await z(1050)
+  const n = count('stop')
+  await put([entry(2999, 'admin', of('admin')), ...eight])
+  click(key(3000))
+  ok('a row that was pushed down takes no click', count('stop') === n)
+  await z(1000)
+  await put([entry(2999, 'admin', of('admin')), ...eight, entry(60000, 'wiki')])
+  click(key(3000))
+  ok('after a second it does, also when a row comes below it', count('stop') === n + 1)
+  await put(eight)
+}
+
+// The rows that come back when the field is cleared are new under the pointer.
+{
+  await open()
+  await put(eight)
+  await z(1050)
+  await type('3000')
+  tap('Enter')
+  await put(off([3000]))
+  const n = count('stop')
+  click(key(5432)) // it was folded in this very place
+  ok('a row that unfolds by itself takes no click', field.value === '' && count('stop') === n, field.value)
+}
+
+// Folded rows.
+{
+  const claude = entry(52100, 'Claude Code', { id: 'claude', ports: Array.from({ length: 18 }, (_, i) => 52100 + i), locked: 'group', kind: 'App', face: { kind: 'App' }, mem: 1512e6, many: Array.from({ length: 18 }, (_, i) => entry(52100 + i, 'Claude Code', { kind: 'App', face: { kind: 'App' }, mem: 84e6 })) }),
+    rows = [...eight.slice(0, 4), claude]
+  await open()
+  await put(rows)
+  const n = count('stop')
+  await type('claude')
+  ok('a folded row is not chosen', !chosen() && row(52100).innerText.includes('×18') && !row(52100).innerText.includes('+17') && lines().length === 1, [chosen(), row(52100).innerText])
+  tap('Enter')
+  tap('ArrowDown')
+  await z(20)
+  ok('the arrow goes there', chosen() === '52100' && !go(), bar())
+  look('folded')
+  await z(200)
+  await shot('folded')
+  tap('Enter')
+  await z(40)
+  ok('Enter opens it and stops nothing', lines().length === 19 && count('stop') === n, lines().length)
+  look('unfolded')
+  const pick = $('.pick', row(52100))
+  click(pick, 1)
+  click(pick, 2)
+  await z(20)
+  ok('a double click folds it once', lines().length === 1, lines().length)
+  pick.click()
+  await z(20)
+  await z(200)
+  await shot('unfolded')
+  await type('52107')
+  ok('the port of a member opens the row and chooses the member', chosen() === '52107' && lines().join() === '52100,52107' && go().innerText.includes(52107), [chosen(), lines()])
+}
+
+// What belongs to the system.
+{
+  const system = [entry(5000, 'ControlCenter', { kind: 'System', locked: 'airplay' }), entry(88, 'port 88', { kind: 'Unknown', locked: 'other_user' })]
+  await open()
+  await put([...eight.slice(0, 3), ...system])
+  ok('the system is folded away', lines().length === 3 && $('.more').innerText.includes(said('{n} more', { n: 2 })), $('.list').innerText)
+  look('more')
+  await z(250)
+  await shot('more')
+  $('.more').click()
+  await z(40)
+  ok('and opens', lines().length === 5)
+  look('more, open')
+  await z(250)
+  await shot('more-open')
+  $('.more').click()
+  await type('5000')
+  ok('it is found all the same', lines().join() === '5000' && !go() && !$('.more') && /AirPlay/.test(row(5000).innerText), $('.list').innerText)
+}
+
+// Starting again.
+{
+  const gone = off([3000])
+  await open()
+  await put(gone)
+  let it = slow('start')
+  key(3000).click()
+  await z(20)
+  ok('it starts at once', key(3000).getAttribute('aria-checked') === 'true' && row(3000).innerText.toLowerCase().includes(said('starting')), row(3000).innerText)
+  it.no(fail('exited', { detail: "Error: Cannot find module './config'" }))
+  await z(40)
+  ok('or says why not, with the command', key(3000).getAttribute('aria-checked') === 'false' && /Cannot find module/.test(row(3000).innerText) && $$('.note button', row(3000)).some((b) => b.innerText.includes(said('Copy command'))), row(3000).innerText)
+  look('did not start')
+  await shot('not-started')
+  answers.start = null
+  await z(1050)
+  key(3000).click()
+  await put(eight)
+  const told = said("{name} runs again. Its log won't show in the old terminal.", { name: 'shop-web' })
+  ok('the first time it tells about the log', bar() === told, bar())
+  look('the log')
+  await shot('log')
+  await open()
+  await put(gone)
+  key(3000).click()
+  await put(eight)
+  ok('and only then', bar() !== told, bar())
+}
+
+// Without the focus.
+{
+  R.asleep = true
+  await open()
+  field.blur()
+  await z(500)
+  ok('the field says where to click', field.placeholder === said('Click here to type'), field.placeholder)
+  look('not focused')
+  await shot('not-focused')
+  R.asleep = false
+  field.focus()
+  field.dispatchEvent(new FocusEvent('focus'))
+  await z(20)
+  ok('and then what to type', field.placeholder === said('Type a port'), field.placeholder)
+}
+
+// Letters typed anywhere go to the field, and a click keeps the keys there.
+{
+  await put(eight)
+  key(8080).focus()
+  tap('4')
+  ok('typing goes to the field', document.activeElement === field)
+  const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+  row(8080).dispatchEvent(down)
+  ok('a click does not take the keys', down.defaultPrevented)
+}
+
+// Less motion.
+{
+  R.still = true
+  answers.stop = null
+  await open()
+  await put(eight)
+  await type('3000')
+  tap('Enter')
+  await z(10)
+  await put(off([3000]))
+  ok('nothing flies, and the field is cleared all the same', $('canvas.fx').width <= 1 && field.value === '', [$('canvas.fx').width, field.value])
+  await z(700)
+  const n = R.frames()
+  await z(300)
+  ok('nothing moves in the bar', R.frames() - n < 3, R.frames() - n)
+  R.still = false
+}
+
+// Many, long names, none.
+await open()
+await put(R.many)
+await z(300)
+ok('eight rows, then it scrolls', $('.list').clientHeight === 322 && $('.list').scrollHeight > 3000 && $('main').getBoundingClientRect().height < innerHeight, [$('.list').clientHeight, $('.list').scrollHeight])
+look('80 rows')
+await shot('many')
+{
+  const name = $$('.name span', row(3103)).at(-1)
+  ok('a long name is cut', name.scrollWidth > name.clientWidth && getComputedStyle(name).textOverflow === 'ellipsis')
+  await type('3103')
+  look('a long name')
+  await z(250)
+  await shot('long')
+}
+await type('')
+for (let i = 0; i < 12; i++) tap('ArrowDown')
+await z(60)
+{
+  const [a, b] = [$('li.selected').getBoundingClientRect(), $('.list').getBoundingClientRect()]
+  ok('the arrows keep the row in sight', a.top >= b.top && a.bottom <= b.bottom, [a, b])
+}
+await open()
+await put([])
+await z(300)
+ok('no port is open', $('.list').innerText.includes(said('No port is open')) && !go(), $('.list').innerText)
+look('none')
+await shot('none')
+
+// Nothing is drawn when it is closed.
+R.emit('hidden')
+await z(800)
+{
+  const n = R.frames()
+  await z(300)
+  ok('a closed screen draws nothing', R.frames() === n, R.frames() - n)
+}

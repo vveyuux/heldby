@@ -22,7 +22,6 @@
   --p3: light-dark(#b0447f, #d67fb4);
   --apps: light-dark(#75766f, #a9aaa3);
   font: 400 13px/1.4 'Geist Variable', 'Anuphan', system-ui, sans-serif;
-  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   color: var(--ink);
 }
@@ -100,6 +99,7 @@
 
 body {
   margin: 0;
+  font-variant-numeric: tabular-nums; /* not beside `font`: the build would put that after it, which undoes it */
   overflow: hidden;
   cursor: default;
   user-select: none;

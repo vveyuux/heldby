@@ -1,3 +1,5 @@
+import { flushSync } from 'svelte'
+
 /** A row or a stop button. The id of a button that stops many has the ids of all of them in it. */
 export type Spot = { id: string; y: number }
 
@@ -19,3 +21,13 @@ export function moved(ids: string[], now: number) {
 /** Every stop button and switch asks this first. `detail` is that of the click: 0 is the keyboard, 2 the second click of a double click. */
 export const ok = (id: string, detail: number, now: number) =>
   detail === 0 || (detail === 1 && now - (last.get(id) ?? -Infinity) >= REST)
+
+const spots = () => [...document.querySelectorAll<HTMLElement>('[data-id]:not([inert])')].map((el) => ({ id: el.dataset.id!, y: el.getBoundingClientRect().top }))
+
+/** Every change that the person did not just ask for goes through here, so that no click lands on what it moved. */
+export function steadily(change: () => void) {
+  const before = spots()
+  change()
+  flushSync()
+  moved(shifted(before, spots()), performance.now())
+}

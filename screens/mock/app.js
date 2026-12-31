@@ -71,7 +71,10 @@
   const functions = {}
   let count = 0
   let entries = { 0: [], 8: eight, 80: many }[location.hash.slice(1)] ?? eight
-  const snapshot = (at = Date.now()) => ({ entries, taken: entries.flatMap((e) => e.ports), docker: 'ready', restartable: entries.filter((e) => e.state === 'Stopped').length, at })
+  /** Ports that no row holds, as those of the system. */
+  let others = [22]
+  const held = () => entries.flatMap((e) => (e.many.length ? e.many : e)).filter((e) => e.state !== 'Stopped')
+  const snapshot = (at = Date.now()) => ({ entries, taken: [...others, ...held().flatMap((e) => e.ports)], docker: 'ready', restartable: entries.filter((e) => e.state === 'Stopped').length, at })
   // On the small screen an event comes first, and then an answer that was read before it.
   const late = location.search.includes('popover')
   const answers = {
@@ -80,6 +83,8 @@
       if (late && event === 'ports') setTimeout(() => emit('ports', structuredClone(snapshot())))
     },
     snapshot: () => (late ? new Promise((done) => setTimeout(done, 300, { ...snapshot(), entries: [entry(9999, 'late')] })) : snapshot()),
+    // The first start opens the small screen as soon as the page listens.
+    ready: () => emit('shown', Date.now()),
     icon: ({ slug }) => icons[slug] ?? null,
     app_icon: () => picture,
     line: ({ id }) => ({ text: 'npm run dev', whole: !entries.find((e) => e.id === id)?.cmd.includes('cut') }),
@@ -96,19 +101,44 @@
   const emit = (event, payload) => heard[event]?.forEach((f) => f({ event, payload }))
   window.__rust = {
     calls,
+    /** A check can put its own answer here, also a promise. */
+    answers,
     entry,
     fail,
     of,
     eight,
     many,
     emit,
+    sounds: 0,
+    asleep: false,
+    still: false,
+    frames: () => frames,
     /** The next look at the ports finds these. */
-    show(next, at) {
+    show(next, at, taken = [22]) {
       entries = next
+      others = taken
       emit('ports', structuredClone(snapshot(at)))
     },
   }
 
+  // Nothing is heard, only counted.
+  const part = () => ({ connect: (to) => to, start: () => __rust.sounds++, stop() {}, frequency: ramp, gain: ramp })
+  const ramp = { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} }
+  window.AudioContext = class {
+    currentTime = 0
+    createOscillator = part
+    createGain = part
+    resume = async () => {}
+    suspend = async () => {}
+  }
+  // This window never has the focus, and the computer may move or not.
+  document.hasFocus = () => !__rust.asleep
+  const match = window.matchMedia.bind(window)
+  const still = Object.defineProperty(new EventTarget(), 'matches', { get: () => __rust.still })
+  window.matchMedia = (query) => (query.includes('reduced-motion') ? still : match(query))
+  let frames = 0
+  const frame = window.requestAnimationFrame.bind(window)
+  window.requestAnimationFrame = (f) => (frames++, frame(f))
   Object.defineProperty(navigator, 'language', { value: __language })
   Object.defineProperty(navigator, 'clipboard', {
     value: {

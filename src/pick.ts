@@ -1,0 +1,82 @@
+import type { Entry } from './api.ts'
+import { find, spot } from './find.ts'
+
+/** Only digits: then it is a port and nothing else. */
+export const isPort = (q: string) => /^\d+$/.test(q)
+
+/** The programs themselves, those of a folded row instead of the row. */
+export const flat = (entries: Entry[]) => entries.flatMap((e) => (e.many.length ? e.many : e))
+
+/** Can one press stop this row? */
+export const stoppable = (e: Entry) => e.state === 'Running' && !e.locked && !e.many.length
+
+/** Every row that holds this port now. */
+export const holders = (entries: Entry[], port: number) => flat(entries).filter((e) => e.state !== 'Stopped' && e.ports.includes(port))
+
+/** What a row is called: its name, its project, and the folder of that. */
+const names = ({ name, project, group }: Entry) => (group === 'apps' ? name : `${name} ${project} ${group.split(/[\\/:]/).at(-1)}`).toLowerCase()
+
+/** What the question finds, which port is free, and which row Enter may stop: only when there is no doubt. `taken` is null until it is known. */
+export function pick(entries: Entry[], taken: number[] | null, q: string): { hits: Entry[]; free: number | null; pick: string | null } {
+  if (!q) return { hits: entries, free: null, pick: null }
+  const sure = (rows: Entry[]) => (rows.length === 1 && stoppable(rows[0]) ? rows[0].id : null)
+  if (isPort(q)) {
+    const port = +q
+    const exact = holders(entries, port)
+    const ports = (e: Entry) => [e, ...e.many].flatMap((one) => one.ports)
+    const hits = entries
+      .filter((e) => ports(e).some((p) => `${p}`.startsWith(q)))
+      .sort((a, b) => +ports(b).includes(port) - +ports(a).includes(port))
+    const real = `${port}` === q && port > 0 && port < 65536
+    // A short number that others begin with is most likely not finished.
+    const free = real && taken && !taken.includes(port) && !exact.length && (q.length > 3 || !hits.length)
+    return { hits, free: free ? port : null, pick: real ? sure(exact) : null }
+  }
+  const all = entries.map((e) => ({
+    e,
+    label: e.name,
+    also: [e.ports, e.many.map((one) => one.ports), e.project, e.group, e.dir, e.cmd, e.face.kind === 'Set' ? e.face.is : ''].flat(2).join(' '),
+  }))
+  const hits = find(all, q).map(({ e }) => e)
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean)
+  return { hits, free: null, pick: hits.length && words.every((word) => spot(names(hits[0]), word) < 2) ? sure(hits) : null }
+}
+
+/** The row that is chosen after a change. Only typing chooses one by itself. */
+export function next(q: string, before: string | null, entries: Entry[], typed: boolean): string | null {
+  if (typed) return pick(entries, null, q).pick
+  return entries.some((e) => e.id === before || e.many.some((one) => one.id === before)) ? before : null
+}
+
+/** What the bar shows. The button for the old ones only comes when nothing else was just there. Both times are in milliseconds. */
+export function bar(o: { q: string; pick: string | null; lost: boolean; busy: boolean; saidAt: number; old: number; now: number }): 'stop' | 'said' | 'old' {
+  if (o.pick) return 'stop'
+  return o.q || o.lost || o.busy || !o.old || (o.saidAt && o.now - o.saidAt < 3000) ? 'said' : 'old'
+}
+
+/** The keys of 1 to 9 and 0 when the keyboard is Thai. */
+const THAI = '0ๅ/-ภถุึคต'
+
+/** What was meant by a number typed on a Thai keyboard. `known`: a row was found with the text as it is. */
+export function digits(q: string, known: boolean): string {
+  const all = [...q.replaceAll('จ', '0')].map((c) => (/\d/.test(c) ? c : THAI.indexOf(c)))
+  return known || all.includes(-1) ? q : all.join('')
+}
+
+/** Did the look at the ports that began `at` begin after `since`? `later` is how many came after that moment.
+ * When the clock was set back, a look seems to come from the future, or all of them seem old: then the second one is new. */
+export const fresh = (at: number, since: number, later: number, now: number) => later > 1 || (at >= since && at <= now)
+
+/** One column of the memory bar, 8 ticks high. */
+export const COLUMN = 3.62
+export const columns = (mem: number, mb: number) => Math.max(1, Math.round(mem / mb / 8))
+
+/** How many MB one tick is, so that all rows fit, and the gap between two rows. Rows for which there is no column left are not drawn. */
+export function scale(mems: number[], width: number): { mb: number; gap: number } {
+  const gap = mems.length > 12 ? 0 : 5
+  const shown = mems.slice(0, Math.floor(width / COLUMN))
+  const wide = (mb: number) => shown.reduce((sum, mem) => sum + columns(mem, mb) * COLUMN + gap, -gap)
+  let steps = 40
+  while (shown.length && wide(steps / 20) > width) steps++
+  return { mb: steps / 20, gap }
+}

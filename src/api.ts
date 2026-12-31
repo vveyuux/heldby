@@ -52,8 +52,13 @@ export const line = (id: string) => invoke<{ text: string; whole: boolean }>('li
 export const icon = (slug: string) => invoke<Icon | null>('icon', { slug })
 export const appIcon = (id: string) => invoke<string | null>('app_icon', { id })
 export const credits = () => invoke<Credit[]>('credits')
+/** Makes the small window as high as what is in it. */
+export const fit = (height: number) => invoke<void>('fit', { height })
 export const hide = () => invoke<void>('hide')
 export const openBoard = (show?: 'help' | 'changes' | 'settings' | 'quit') => invoke<void>('open_board', { show })
 export const quit = () => invoke<void>('quit')
 export const onPorts = (f: (s: Snapshot) => void) => getCurrentWindow().listen<Snapshot>('ports', (e) => f(e.payload))
 export const onShown = (f: (at: number) => void) => getCurrentWindow().listen<number>('shown', (e) => f(e.payload))
+export const onHidden = (f: () => void) => getCurrentWindow().listen('hidden', f)
+/** Only after the page listens. The first start then opens the small screen. */
+export const ready = () => invoke<void>('ready')

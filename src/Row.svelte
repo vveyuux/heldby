@@ -3,8 +3,10 @@
   import { tick } from 'svelte'
   import Cartridge from './Cartridge.svelte'
   import { colours } from './colours.svelte.ts'
+  import { pieces } from './find.ts'
   import { age, list, shade, size } from './format.ts'
   import { language, t } from './i18n.svelte.ts'
+  import { isPort } from './pick.ts'
   import { moved, ok } from './steady.ts'
   import type { Art } from './tones.ts'
   import { others, reasons, why, words } from './why.ts'
@@ -19,6 +21,10 @@
     selected?: boolean
     /** It is one of those that were searched for. */
     hit?: boolean
+    /** What was searched for lights up. */
+    q?: string
+    /** A folded row can be opened, and is it now? */
+    open?: boolean
     onpick: () => void
     /** Stop it when it runs, else start it. */
     ontoggle: () => void
@@ -29,12 +35,14 @@
     /** Copies the text, or without one what `line()` says. Rejects when there is no command to read. */
     oncopy: (text?: string) => Promise<Copy>
   }
-  let { entry, all, art, selected = false, hit = true, onpick, ontoggle, onyes, onkeeper, oncancel, oncopy }: Props = $props()
+  let { entry, all, art, selected = false, hit = true, q = '', open, onpick, ontoggle, onyes, onkeeper, oncancel, oncopy }: Props = $props()
 
-  const label = $derived(`${entry.ports[0]} ${entry.name}`)
+  const port = $derived(`${entry.ports[0]}`)
+  const label = $derived(`${port} ${entry.name}`)
   const running = $derived(entry.state === 'Running')
   const waits = $derived(entry.state === 'Starting' || entry.state === 'Stopping')
   const when = $derived.by(() => {
+    if (entry.many.length) return '' // each of them has its own
     if (entry.state === 'Starting') return t('starting')
     if (entry.state === 'Stopping') return t('stopping')
     return running ? age(Date.now() / 1000 - entry.started, language.now) : t('stopped')
@@ -105,21 +113,30 @@
 >
   <div class="all">
     <div class="line">
-      <button class="pick" aria-current={selected} bind:this={pick} onclick={onpick}>
+      <button class={{ pick: true, folds: open !== undefined }} aria-current={selected} aria-expanded={open} bind:this={pick} onclick={(e) => e.detail < 2 && onpick()}>
         <b>
-          {entry.ports[0]}
-          {#if entry.ports.length > 1}<small class="m">+{entry.ports.length - 1}</small>{/if}
+          {#if isPort(q) && port.startsWith(q)}<mark>{q}</mark>{port.slice(q.length)}{:else}{port}{/if}
+          {#if entry.ports.length > 1 && !entry.many.length}<small class="m">+{entry.ports.length - 1}</small>{/if}
         </b>
-        <span class="name"><Cartridge {art} dim={entry.state === 'Stopped'} /><span>{entry.name}</span></span>
+        <span class="name">
+          <Cartridge {art} dim={entry.state === 'Stopped'} />
+          <span>
+            {#each pieces(entry.name, isPort(q) ? '' : q) as { part, hit }, i (i)}{#if hit}<mark>{part}</mark>{:else}{part}{/if}{/each}
+          </span>
+          {#if entry.many.length}<small class="m">×{entry.many.length}</small>{/if}
+        </span>
         <span class={{ m: true, old: entry.old && running }}>{when}</span>
         {#if !entry.cancel}
           <span class="m mem">{running && entry.mem !== null ? size(entry.mem).join(' ') : ''}</span>
         {/if}
+        {#if open !== undefined}<svg viewBox="0 0 16 16" aria-hidden="true"><path d={open ? 'M4 6.5l4 4 4-4' : 'M6.5 4l4 4-4 4'} /></svg>{/if}
       </button>
       {#if entry.cancel}
         <button class="gh cancel" aria-label="{t('Cancel')} {label}" {...press(oncancel)}>{t('Cancel')}</button>
       {/if}
-      {#if entry.locked}
+      {#if open !== undefined}
+        <!-- the whole row opens it -->
+      {:else if entry.locked}
         <i class="none"></i>
       {:else if entry.state !== 'Stopped' || entry.again === 'Switch'}
         <button
@@ -163,7 +180,7 @@
         </div>
       {/if}
     {/key}
-    {#if entry.locked && (entry.locked !== 'group' || selected)}
+    {#if entry.locked && (entry.locked !== 'group' || (selected && !open))}
       <div class="note"><p>{why[`locked_${entry.locked}`]?.[language.now]}</p></div>
     {/if}
     {#if rest?.gone.length || rest?.still.length}
@@ -266,6 +283,15 @@
     grid-template-columns: 44px minmax(0, 1fr) auto;
   }
 
+  .pick.folds {
+    grid-template-columns: 44px minmax(0, 1fr) auto 58px 37px;
+  }
+
+  .folds svg {
+    justify-self: center;
+    color: var(--mid);
+  }
+
   .pick:focus-visible {
     outline-offset: -2px;
   }
@@ -276,9 +302,19 @@
     line-height: 1.2;
   }
 
-  small {
+  b small {
     display: block;
     line-height: 1;
+  }
+
+  mark {
+    background: none;
+    color: var(--ink);
+  }
+
+  /* Next to what was searched for, the rest is less bright. */
+  :is(b, .name span):has(mark) {
+    color: var(--mid);
   }
 
   .name {

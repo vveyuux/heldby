@@ -1,8 +1,10 @@
 const { entry, fail, of } = R,
-  row = (port) => $$('li').find((l) => $('b', l).firstChild.data.trim() === `${port}`),
+  row = (port) => $$('li').find((l) => parseInt($('b', l).textContent) === port),
+  box = $('ul').parentElement,
   key = (port) => $('[role=switch]', row(port)),
   button = (port, text) => $$('.note button', row(port)).find((b) => b.innerText.includes(text)),
   put = async (rows, ms = 60) => {
+    await z(5) // the small screen waits for a look that is later than the press
     R.show(rows)
     await z(ms)
   },
@@ -175,25 +177,22 @@ for (const [name, at] of [
   ['the switch', () => key(4972)],
   ['stop anyway', anyway],
 ]) {
-  let taken = 0
-  for (let i = 1; i <= 4; i++) {
-    await put([{ ...web, mem: 412e6 + i * 9e6, started: web.started - i * 60, fail: structuredClone(shared) }, { ...api, mem: 96e6 + i * 5e6, started: api.started - i * 60 }], 20)
-    const n = count('stop')
-    click(at())
-    taken += count('stop') - n
-  }
-  ok(`${name} takes a click right after new numbers`, taken === 4, taken)
+  await put([{ ...web, fail: shared }, api])
+  await rest()
+  for (let i = 1; i <= 4; i++) await put([{ ...web, mem: 412e6 + i * 9e6, started: web.started - i * 60, fail: structuredClone(shared) }, { ...api, mem: 96e6 + i * 5e6, started: api.started - i * 60 }], 20)
+  const n = count('stop')
+  click(at())
+  ok(`${name} takes a click right after new numbers`, count('stop') === n + 1, count('stop') - n)
 }
 
 // The focus that goes to the row does not scroll the list.
 {
-  const list = $('section')
   await put([{ ...web, fail: { ...shared, also: Array.from({ length: 90 }, (_, i) => `worker-with-a-name-${i}`) } }, ...R.many])
   anyway().focus({ preventScroll: true })
-  list.scrollTop = 60
+  box.scrollTop = 60
   await put([{ ...web, fail: slow }, ...R.many])
-  ok('the list stays where it is', document.activeElement === $('.pick', row(3000)) && list.scrollTop === 60, list.scrollTop)
-  list.scrollTop = 0
+  ok('the list stays where it is', document.activeElement === $('.pick', row(3000)) && box.scrollTop === 60, box.scrollTop)
+  box.scrollTop = 0
 }
 
 // The clock of the computer was set back.
@@ -255,13 +254,13 @@ const others = [
   entry(3008, 'radio', { fail: fail('came_back', { detail: long }), keeper: long }),
   entry(3009, 'wiki', { fail: fail('moved', { detail: '5174' }) }),
 ]
-const locks = ['docker', 'group', 'system', 'airplay', 'other_user', 'wsl', 'windows'].map((locked, i) => entry(5000 + i, `locked-${i}`, { locked, kind: 'System' }))
+const locks = ['docker', 'group', 'system', 'airplay', 'other_user', 'wsl', 'windows'].map((locked, i) => entry(5000 + i, `locked-${i}`, { locked }))
 for (const [name, rows] of Object.entries({ warnings: states, states: others, locked: locks })) {
   await put(rows)
-  $('section').scrollTop = 0
+  box.scrollTop = 0
   look(name)
   await shot(name)
-  $('section').scrollTop = 1e6
+  box.scrollTop = 1e6
   await shot(`${name}-end`)
 }
 for (const code of 'scan gone_folder no_program no_start taken docker_failed changed locked denied still_there busy not_saved shortcut_taken icon update'.split(' ')) {
@@ -279,10 +278,10 @@ for (const port of [5432, 4173]) {
 await shot('chosen')
 
 await put(R.many, 300)
-$('section').scrollTop = 0
+box.scrollTop = 0
 look('80 rows')
 await shot('80')
-ok('the list scrolls, the page does not', $$('li').length === 80 && $('section').scrollHeight > $('section').clientHeight && document.documentElement.scrollHeight <= innerHeight)
+ok('the list scrolls, the page does not', $$('li').length === 80 && box.scrollHeight > box.clientHeight && document.documentElement.scrollHeight <= innerHeight)
 if (screen === 'popover') {
   const field = $('input')
   field.value = '3101'
