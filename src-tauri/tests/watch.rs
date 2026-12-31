@@ -2,13 +2,13 @@
 
 mod common;
 
-use common::{free_port, get, listens, package, until, Project};
+use common::{free_port, get, listens, package, until, Project, READY};
 use heldby_lib::owner::{Entry, State};
 use heldby_lib::scan::{taken, Yes};
 use heldby_lib::watch::{Snapshot, View, Watch};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Holds its port while there is a file `hold`. Without it: hears no SIGTERM, opens job.mjs when there is a file `more`, and a helper when there is a file `end`, and ends 5 seconds later.
 const JOB: &str = r#"
@@ -98,6 +98,23 @@ impl Screen {
         Some(self.row(port)?.fail?.code)
     }
 
+    /// Until the row is in this state for this reason. Says what it was instead, as nobody can look at the computer of the CI.
+    fn waits(&self, shop: &Project, port: u16, state: State, code: &str) {
+        let end = Instant::now() + READY;
+        loop {
+            let row = self.row(port).map(|e| (e.state, e.cancel, e.fail));
+            if matches!(&row, Some((is, _, Some(fail))) if *is == state && fail.code == code) {
+                return;
+            }
+            if Instant::now() > end {
+                let log = shop.dir.join(format!("logs/rerun-{port}.log"));
+                let (log, runs) = (std::fs::read_to_string(log), shop.runs());
+                panic!("never {state:?} with {code}: {row:?}, runs: {runs:?}, log: {log:?}");
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
     fn stop(&self, port: u16) {
         self.watch.stop(&[self.id(port)], Yes::No).unwrap();
         // the event was there before the answer
@@ -181,9 +198,15 @@ fn a_start_that_ends_later_is_cleaned_up() {
     std::fs::write(shop.dir.join("end"), "").unwrap();
     screen.show(View::Open);
     screen.watch.opened();
-    until("it never says why", || {
-        screen.is(port, State::Stopped) && screen.code(port) == Some("exited")
-    });
+    if cfg!(windows) {
+        // Windows cannot ask, and job.mjs is no sign of a dev server: its helper is not forced before someone says so
+        screen.waits(&shop, port, State::Starting, "exited");
+        assert_eq!(screen.row(port).unwrap().fail.unwrap().ask, Yes::Force);
+        let helper = "node node_modules/.bin/tailwindcss --watch";
+        assert_eq!(shop.runs(), [helper]);
+        screen.watch.cancel(&id, Yes::Force).unwrap();
+    }
+    screen.waits(&shop, port, State::Stopped, "exited");
     let fail = screen.row(port).unwrap().fail.unwrap();
     assert_eq!((&*fail.detail, fail.ask), ("Error: boom", Yes::No));
     assert_eq!(shop.runs(), Vec::<String>::new());
