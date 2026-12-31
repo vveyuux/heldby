@@ -54,7 +54,7 @@
   ]
 </script>
 
-{#snippet about(at: keyof typeof chosen | 'help' | 'changes', title: string, text = '')}
+{#snippet about(at: keyof typeof chosen | NonNullable<typeof reads>, title: string, text = '')}
   <div>
     <span id="set-{at}">{title}</span>
     {#if trouble.now?.at === at}<Why fail={trouble.now.fail} />{:else if text}<small aria-live="polite">{text}</small>{/if}
