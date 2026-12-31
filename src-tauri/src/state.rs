@@ -41,6 +41,8 @@ pub struct Snapshot {
     pub restartable: usize,
     /// When the look at the ports began, in ms since 1970.
     pub at: u64,
+    /// Why there is no later look, when the last ones failed.
+    pub fail: Option<Fail>,
 }
 
 #[derive(Clone)]
@@ -95,6 +97,8 @@ pub struct State {
     look: Option<Look>,
     /// When a look last found other ports than the one before.
     moved: Option<Instant>,
+    /// How many looks in a row failed since then, and why the last one did.
+    failed: (u32, Option<Fail>),
     /// Counts what rows are made from.
     turn: u64,
     /// The one that `rows` were made from: its programs, each by itself.
@@ -197,6 +201,7 @@ impl State {
             file,
             look: None,
             moved: None,
+            failed: (0, None),
             turn: 0,
             shown: None,
             rows: vec![],
@@ -240,10 +245,16 @@ impl State {
             if self.look.as_ref().map(|look| ports(&look.scan)) != Some(ports(&scan)) {
                 self.moved = Some(began);
             }
+            self.failed = (0, None);
             let scan = Arc::new(scan);
             self.look = Some(Look { scan, began, at });
             self.turn += 1;
         }
+    }
+
+    /// A look at the ports failed.
+    pub fn unread(&mut self, fail: Fail) {
+        self.failed = (self.failed.0 + 1, Some(fail));
     }
 
     /// Takes an answer of Docker, unless there is one that was asked for later.
@@ -530,6 +541,8 @@ impl State {
             },
             restartable: self.restartable(),
             at: look.at,
+            // one alone is over before anyone has read about it
+            fail: self.failed.1.clone().filter(|_| self.failed.0 > 1),
         })
     }
 
@@ -1132,6 +1145,21 @@ mod tests {
     }
 
     const SYSTEM: (u16, Is, &str) = (22, Is::Running, "");
+
+    #[test]
+    fn a_list_that_is_not_read_any_more_says_so() {
+        let mut w = World::new();
+        let why = |w: &mut World| w.snapshot(9.0).fail.map(|fail| fail.code);
+        w.look(0.0, vec![(w.node(1), &[3000])]);
+        w.s.unread(Fail::new("scan", "netstat"));
+        assert_eq!(why(&mut w), None);
+        w.s.unread(Fail::new("scan", "netstat"));
+        assert_eq!(why(&mut w), Some("scan"));
+        w.look(6.0, vec![(w.node(1), &[3000])]);
+        assert_eq!(why(&mut w), None);
+        w.s.unread(Fail::new("scan", "netstat"));
+        assert_eq!(why(&mut w), None);
+    }
 
     #[test]
     fn an_unused_window_rests_only_when_nothing_moves() {

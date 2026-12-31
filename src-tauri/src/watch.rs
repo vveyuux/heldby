@@ -126,7 +126,7 @@ impl Watch {
             }
             Err(fail) => {
                 // what was pressed has changed all the same
-                self.tell(|_, _| ());
+                self.tell(|s, _| s.unread(fail.clone()));
                 Err(fail)
             }
         }

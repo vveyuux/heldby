@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick, type ComponentProps } from 'svelte'
   import { prefersReducedMotion, Tween } from 'svelte/motion'
-  import { fit, hide, onHidden, onShown, openBoard, ready, type Entry, type Snapshot, type Yes } from './api.ts'
+  import { fit, hide, onHidden, onShown, openBoard, ready, type Entry, type Fail, type Snapshot, type Yes } from './api.ts'
   import { Desk, type Job } from './desk.svelte.ts'
   import { art } from './faces.svelte.ts'
   import { field } from './field.ts'
@@ -15,9 +15,11 @@
   import { moved, ok, steadily } from './steady.ts'
   import Update from './Update.svelte'
   import { told, updates } from './update.svelte.ts'
+  import Why from './Why.svelte'
+  import { words } from './why.ts'
 
-  type Props = { now: Snapshot | null; copy: (id: string, text?: string) => ReturnType<ComponentProps<typeof Row>['oncopy']> }
-  let { now, copy }: Props = $props()
+  type Props = { now: Snapshot | null; fail: Fail | null; copy: (id: string, text?: string) => ReturnType<ComponentProps<typeof Row>['oncopy']> }
+  let { now, fail, copy }: Props = $props()
 
   const desk = new Desk(() => now, freed)
   /** The ports were read since the screen opened. Until then nothing is free. */
@@ -65,7 +67,7 @@
   const by = $derived(port === null ? [] : holders(all, port))
   const used = $derived(by.length > 0 || (port !== null && known && now!.taken.includes(port)))
   const blank = $derived.by(() => {
-    if (!now) return t('Looking at the ports')
+    if (!now) return fail ? words(fail, 0, [], language.now) : t('Looking at the ports')
     if (seen.length || (!q && hidden.length)) return ''
     if (!q) return t('No port is open')
     if (!isPort(q)) return t('Nothing by that name.')
@@ -417,6 +419,9 @@
       {/if}
     {/key}
   </footer>
+  {#if now && fail}
+    <section class="card new stale" {@attach below}><Why {fail} /></section>
+  {/if}
   {#if told()}
     <section class="card new" {@attach below}><Update stopped={now?.restartable ?? 0} open={desk.open} later /></section>
   {/if}
@@ -439,6 +444,10 @@
   footer,
   .new {
     flex: none;
+  }
+
+  .stale {
+    padding: 10px 16px;
   }
 
   .ic {

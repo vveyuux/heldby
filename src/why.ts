@@ -41,8 +41,8 @@ export const why: Record<string, Record<Language, string>> = {
 
   // Stopping
   changed: {
-    en: 'This row changed just before the stop, so nothing was stopped. Look first, then try again.',
-    th: 'โปรแกรมในแถวนี้เพิ่งเปลี่ยนไป เลยยังไม่ได้หยุดอะไร ดูอีกทีแล้วค่อยกดใหม่',
+    en: 'This row just changed, so nothing was done. Look first, then try again.',
+    th: 'แถวนี้เพิ่งเปลี่ยนไป เลยยังไม่ได้ทำอะไร ดูอีกทีแล้วค่อยกดใหม่',
   },
   locked: {
     en: "HeldBy can't stop this one. Close it in the program that opened it.",

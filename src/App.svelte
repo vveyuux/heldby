@@ -1,6 +1,6 @@
 <script lang="ts">
   import { getCurrentWindow } from '@tauri-apps/api/window'
-  import { line, onPorts, snapshot, type Snapshot } from './api.ts'
+  import { line, onPorts, snapshot, type Fail, type Snapshot } from './api.ts'
   import Board from './Board.svelte'
   import { see } from './colours.svelte.ts'
   import './look.svelte.ts'
@@ -15,6 +15,9 @@
   if (screen !== 'popover') mend()
 
   let now = $state.raw<Snapshot | null>(null)
+  /** Why nothing was read yet. Whatever broke, it is tried again every 2 seconds. */
+  let first = $state.raw<Fail | null>(null)
+  const fail = $derived(now ? now.fail : first)
   let shown = $state<Popover | Board>()
 
   function take(next: Snapshot) {
@@ -27,8 +30,8 @@
   }
   void onPorts(take)
   follow().catch(() => {})
-  // Events come in order, only this answer can be older than one of them. When it fails there is nothing to show yet.
-  snapshot().then((first) => now || take(first), () => {})
+  // Events come in order, only this answer can be older than one of them.
+  snapshot().then((next) => now || take(next), (why) => (first = { ...why, code: 'scan' }))
 
   async function copy(id: string, text?: string) {
     const said = text === undefined ? line(id) : Promise.resolve({ text, whole: true })
@@ -54,7 +57,7 @@
 <svelte:window onmousedown={hold} onkeydowncapture={() => delete document.documentElement.dataset.hand} />
 
 {#if screen === 'popover'}
-  <Popover bind:this={shown} {now} {copy} />
+  <Popover bind:this={shown} {now} {fail} {copy} />
 {:else}
-  <Board bind:this={shown} {now} {copy} />
+  <Board bind:this={shown} {now} {fail} {copy} />
 {/if}

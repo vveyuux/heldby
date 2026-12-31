@@ -3,7 +3,7 @@
   import type { Attachment } from 'svelte/attachments'
   import { prefersReducedMotion, Tween } from 'svelte/motion'
   import { version } from '../package.json'
-  import { onHidden, onShow, onShown, openBoard, quit, ready, rename, type Entry, type Snapshot } from './api.ts'
+  import { onHidden, onShow, onShown, openBoard, quit, ready, rename, type Entry, type Fail, type Snapshot } from './api.ts'
   import Appearance from './Appearance.svelte'
   import Changes from './Changes.svelte'
   import { colours } from './colours.svelte.ts'
@@ -13,7 +13,7 @@
   import { flow, layout, ROW, type Over } from './flow.ts'
   import { hue, shade, size, sum, weight } from './format.ts'
   import Help from './Help.svelte'
-  import { t } from './i18n.svelte.ts'
+  import { language, t } from './i18n.svelte.ts'
   import { isDark, look } from './look.svelte.ts'
   import { changed, versions } from './news.svelte.ts'
   import Older from './Older.svelte'
@@ -27,9 +27,11 @@
   import Update from './Update.svelte'
   import { told, updates } from './update.svelte.ts'
   import type { Pane } from './ways.ts'
+  import Why from './Why.svelte'
+  import { words } from './why.ts'
 
-  type Props = { now: Snapshot | null; copy: (id: string, text?: string) => ReturnType<ComponentProps<typeof Row>['oncopy']> }
-  let { now, copy }: Props = $props()
+  type Props = { now: Snapshot | null; fail: Fail | null; copy: (id: string, text?: string) => ReturnType<ComponentProps<typeof Row>['oncopy']> }
+  let { now, fail, copy }: Props = $props()
 
   const desk = new Desk(() => now, () => {
     thud()
@@ -55,6 +57,7 @@
     help: () => (pane = 'help'),
     changes: () => (pane = 'changes'),
     ...(updates.able && { update: () => (pane = 'update') }),
+    quit: () => (then = () => ask(true)),
   })
 
   const all = $derived(desk.all)
@@ -328,6 +331,10 @@
       <div class="card new" tabindex="-1"><Update {stopped} open={desk.open} later /></div>
     {/if}
 
+    {#if now && fail}
+      <div class="card new stale"><Why {fail} /></div>
+    {/if}
+
     <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
     <section
       class="card map"
@@ -398,7 +405,7 @@
         <span class="m">{t('This computer')}</span>
         <b>{size(total.current)[0]} <small>{size(total.current)[1]}</small></b>
       </div>
-      {#if !all.length}<p>{t(now ? 'No port is open' : 'Looking at the ports')}</p>{/if}
+      {#if !all.length}<p>{!now && fail ? words(fail, 0, [], language.now) : t(now ? 'No port is open' : 'Looking at the ports')}</p>{/if}
     </section>
 
     <div class="low">
@@ -488,6 +495,10 @@
     align-items: center;
     height: 41px;
     padding: 0 10px 0 12px;
+  }
+
+  .stale {
+    padding: 10px 17px;
   }
 
   .lights {

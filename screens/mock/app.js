@@ -82,19 +82,21 @@
   /** Ports that no row holds, as those of the system. */
   let others = [22]
   const held = () => entries.flatMap((e) => (e.many.length ? e.many : e)).filter((e) => e.state !== 'Stopped')
-  const snapshot = (at = Date.now()) => ({ entries, taken: [...others, ...held().flatMap((e) => e.ports)], docker: 'ready', restartable: entries.filter((e) => e.state === 'Stopped').length, at })
+  const snapshot = (at = Date.now()) => ({ entries, taken: [...others, ...held().flatMap((e) => e.ports)], docker: 'ready', restartable: entries.filter((e) => e.state === 'Stopped').length, at, fail: __rust.unread })
   let settings = { language: null, shortcut: 'Ctrl+Alt+P', autostart: false, sound: true, theme: null, tint: 'Ember', logo: 'Loose night', icon: location.search.includes('check=settings') ? 'Lift night Rose' : 'Loose night Ember' }
   if (location.search.includes('check=palette')) localStorage.setItem('version', '0.0.9')
   if (location.search.includes('check=hand')) Storage.prototype.getItem = () => { throw Error('not allowed') }
   let update = { able: true, ready: '', installed: '', later: false, busy: false, fail: null, more: false }
   // On the small screen an event comes first, and then an answer that was read before it.
   const late = location.search.includes('popover')
+  /** The first look at the ports failed. */
+  const unread = location.search.includes('check=unread')
   const answers = {
     'plugin:event|listen': ({ event, handler }) => {
       ;(heard[event] ??= []).push(functions[handler])
-      if (late && event === 'ports') setTimeout(() => emit('ports', structuredClone(snapshot())))
+      if (late && !unread && event === 'ports') setTimeout(() => emit('ports', structuredClone(snapshot())))
     },
-    snapshot: () => (late ? new Promise((done) => setTimeout(done, 300, { ...snapshot(), entries: [entry(9999, 'late')] })) : snapshot()),
+    snapshot: () => (unread ? Promise.reject(fail('scan', { detail: 'netstat did not answer' })) : late ? new Promise((done) => setTimeout(done, 300, { ...snapshot(), entries: [entry(9999, 'late')] })) : snapshot()),
     settings: () => settings,
     set_settings: ({ change }) => ((settings = { ...settings, ...change }), emit('settings', structuredClone(settings)), settings),
     set_icon: ({ shows }) => answers.set_settings({ change: { icon: shows } }),
@@ -131,6 +133,8 @@
     eight,
     many,
     emit,
+    /** Why the last looks failed. */
+    unread: null,
     sounds: 0,
     asleep: false,
     still: false,
