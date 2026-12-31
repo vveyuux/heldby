@@ -372,7 +372,10 @@ export function scene(
       gl.deleteShader(shader)
     }
     gl.linkProgram(program)
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return false
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      console.warn(gl.getProgramInfoLog(program))
+      return false
+    }
     gl.useProgram(program)
     for (const name of NAMES) at[name] = gl.getUniformLocation(program, name)
     texture = gl.createTexture()
@@ -398,6 +401,7 @@ export function scene(
   /** What is on the screen; nothing is drawn before the first `show` or after `destroy`. */
   let shown: { pixels: ImageData; picture: boolean; body: number[]; glow: number[]; dusk: number[] } | null = null
   let asked = 0
+  let gone = false
 
   let on = true
   let seated = false
@@ -502,6 +506,8 @@ export function scene(
     turn = on ? 0 : TURNED
     power = on ? 1 : 0
     speed = flash = 0
+    // Past the flicker, or it would play when the focus comes back.
+    since = 2
     draw()
   }
 
@@ -528,6 +534,7 @@ export function scene(
   return {
     /** Puts another program in the port. */
     async show(art: Art) {
+      if (gone) return
       const mine = ++asked
       const found =
         'icon' in art ? await ticks(art.icon, GRID)
@@ -560,6 +567,7 @@ export function scene(
       draw()
     },
     destroy() {
+      gone = true
       asked++
       shown = null
       cancelAnimationFrame(request)

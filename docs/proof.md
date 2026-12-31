@@ -2,6 +2,28 @@
 
 What was tried before building on it. "Not tried yet" means nobody has seen it work.
 
+## 1. Reading ports and processes
+
+2026-12-31, HeldBy 0.1.0.
+
+All tests passed on macOS, Windows and Ubuntu 22.04 in the CI run of commit 94ae7d6. The ones in `src-tauri/tests/scan.rs` start small Node.js servers and look for them:
+
+| Seen | macOS | Windows | Ubuntu 22.04 |
+| --- | --- | --- | --- |
+| A server on IPv4 and IPv6 with two ports is one row | yes | yes | yes |
+| Folder, command and environment can be read without admin rights, also with spaces and Thai in the folder | yes | yes | yes |
+| An empty argument does not let the environment into the command | yes | yes | yes |
+| Two processes that share a port are one row | yes | yes, only the one that opened the port is named | yes |
+| Threads are not taken for processes | yes | yes | yes |
+| A program that is only connected to a port does not hold it | yes | yes | yes |
+| A port is taken while a server listens and free after it | yes | yes | yes |
+| A program that wrote a new name over its command shows no environment | yes | not tested | yes |
+| A finished process that its parent did not collect is not there | yes | not tested | yes |
+| A server is still found after its folder was deleted | yes | not tested | yes |
+
+- One look takes about 15 ms on a Mac with about 690 processes, in a release build.
+- On a Mac, ports held by programs of other users are seen as taken, but without a name.
+
 ## 2. Small screen
 
 2026-12-31, HeldBy 0.1.0.
@@ -42,7 +64,7 @@ Start with the app not running. Typed digits show under the field, and after clo
 | Control + click on the icon shows only the menu | not tried yet | - | - | - |
 | Cmd+H, then open it again | not tried yet | - | - | - |
 
-On Linux and Windows only this was run: the unit tests on Ubuntu 22.04, and a compile check of the Windows code.
+On Windows and Ubuntu 22.04 the unit tests passed and the installers were built, in the CI run of commit 94ae7d6. Nobody has opened the screen there yet.
 
 ## 3. Start again
 
@@ -76,7 +98,7 @@ Seen on macOS 26.5 with throwaway projects. A test program outside of HeldBy ope
 
 Not tried yet: a restart from HeldBy itself. macOS may then ask whether HeldBy can use Documents or the local network. The test program ran from a terminal, so this says nothing about those questions.
 
-On Ubuntu 22.04 the same start was only tried by the tests, with small Node.js servers, directly and through npm. On Windows nobody has seen it run: only a compile check.
+On Windows and Ubuntu 22.04 the same start was only tried by the tests, with small Node.js servers, directly and through npm. They passed in the CI run of commit 94ae7d6: 17 on Ubuntu and on macOS, 13 on Windows. The other 4 do not run on Windows: three about closing or cleaning up after a start, one about a command that stays whole the second time.
 
 ## 4. Cartridge scene
 
@@ -95,9 +117,9 @@ Seen on macOS 26.5 with an Apple M5, in the window of a release build with extra
 
 Not tried yet in the app: the dark theme at 1306×392, and the CPU while the window is still in sight but another one has the focus.
 
-Seen in headless browsers, Chromium and WebKit, with a clock set by hand:
+Seen in headless browsers, Chromium and WebKit. The clock was set by hand and the focus was simulated: the page was only told that it had lost it or got it back.
 
-- Without the focus nothing is drawn, also when the page is in sight. A program that stops or starts then is drawn once, in its new state.
+- Without the focus nothing is drawn, also when the page is in sight. A program that stops or starts then is drawn once, in its new state, and does not flicker when the focus comes back.
 - With reduced motion every change is drawn once, in its last state.
 - A lost graphics context comes back with the same picture.
 - Without WebGL2, or when the shader does not compile, there is no scene and nothing is left in the card.
