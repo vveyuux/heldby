@@ -97,7 +97,22 @@ pub fn entries(
     names: &BTreeMap<String, String>,
     now: u64,
 ) -> Vec<Entry> {
+    arranged(flat(scan, docker, names, now))
+}
+
+/// The same without order, and each program by itself.
+pub fn flat(
+    scan: &Scan,
+    docker: &Docker,
+    names: &BTreeMap<String, String>,
+    now: u64,
+) -> Vec<Entry> {
     rows(roots(), scan, docker, names, now)
+}
+
+/// In the order of the screens, and the running programs of one app as one row.
+pub fn arranged(rows: Vec<Entry>) -> Vec<Entry> {
+    sorted(folded(sorted(rows)))
 }
 
 /// The folder of the project that a program in `cwd` belongs to. dotnet = see `dotnet()`.
@@ -295,7 +310,7 @@ fn rows(
     let hidden = scan.taken.difference(&known);
     rows.extend(hidden.map(|port| nobody(format!("port:{port}"), vec![*port], String::new())));
 
-    sorted(folded(sorted(rows)))
+    rows
 }
 
 /// It passes on the ports of something else, so it is never stopped: "docker" or "wsl".
@@ -385,20 +400,20 @@ fn contained(
         let dir = c.dir.as_deref();
         row.kind = Kind::Project;
         row.dir = dir.map_or("".into(), |dir| dir.to_string_lossy().into());
-        (row.group, row.project) = match dir.and_then(|dir| roots.compose(dir)) {
-            Some(place) => (place.root.to_string_lossy().into(), last(&place.root)),
-            None => (format!("compose:{project}"), project.clone()),
+        row.group = match dir.and_then(|dir| roots.compose(dir)) {
+            Some(place) => place.root.to_string_lossy().into(),
+            None => format!("compose:{project}"),
         };
         named(&mut row, names);
     }
     row
 }
 
-/// The user can give a project another name.
-fn named(row: &mut Entry, names: &BTreeMap<String, String>) {
-    if let Some(name) = names.get(&row.group) {
-        row.project = name.clone();
-    }
+/// A project has the name of its folder, or the one that the user gave it.
+pub(crate) fn named(row: &mut Entry, names: &BTreeMap<String, String>) {
+    let compose = row.group.strip_prefix("compose:").map(String::from);
+    let own = || compose.unwrap_or_else(|| last(Path::new(&row.group)));
+    row.project = names.get(&row.group).cloned().unwrap_or_else(own);
 }
 
 /// What the row is, why it cannot be stopped, and whether it is a dev server. by = see `relay()`, stops = see `chain::signals()`
@@ -489,7 +504,7 @@ fn running(
         ..nobody(format!("{}:{}", p.pid, p.started), ports, name)
     };
     if let (Kind::Project, Some(root)) = (kind, root) {
-        (row.group, row.project) = (root.to_string_lossy().into(), last(root));
+        row.group = root.to_string_lossy().into();
         named(&mut row, names);
     }
     row
@@ -533,9 +548,11 @@ fn called(p: &Proc, root: Option<&Path>) -> String {
 
 /// The programs of one app as one row, which has no switch. What cannot be stopped keeps its own row, with its reason.
 fn folded(rows: Vec<Entry>) -> Vec<Entry> {
+    let on = |e: &Entry| [State::Running, State::Stopping].contains(&e.state);
+    let app = |e: &Entry| e.kind == Kind::App && e.locked.is_none() && on(e);
     let (apps, mut rows): (Vec<Entry>, Vec<Entry>) = rows
         .into_iter()
-        .partition(|e| e.kind == Kind::App && e.locked.is_none() && !e.id.starts_with("docker:"));
+        .partition(|e| app(e) && !e.id.starts_with("docker:"));
     let mut same: BTreeMap<String, Vec<Entry>> = BTreeMap::new();
     for app in apps {
         same.entry(app.name.clone()).or_default().push(app);
@@ -585,6 +602,17 @@ mod tests {
     const DAY: u64 = 86_400;
     const NODE: &str = "/usr/bin/node";
     const DESKTOP: &str = "unix:///Users/x/.docker/run/docker.sock";
+
+    /// As the screens get them.
+    fn rows(
+        roots: &Roots,
+        scan: &Scan,
+        docker: &Docker,
+        names: &BTreeMap<String, String>,
+        now: u64,
+    ) -> Vec<Entry> {
+        arranged(super::rows(roots, scan, docker, names, now))
+    }
 
     /// A home folder on this disk.
     struct World {

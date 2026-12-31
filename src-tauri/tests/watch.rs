@@ -1,0 +1,264 @@
+//! The whole of `Watch` with real programs. Every one is opened by its own test, and ended by pid and start time when that test is over.
+
+mod common;
+
+use common::{free_port, get, listens, package, until, Project};
+use heldby_lib::owner::{Entry, State};
+use heldby_lib::scan::{taken, Yes};
+use heldby_lib::watch::{Snapshot, Watch};
+use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+/// Holds its port while there is a file `hold`. Without it: hears no SIGTERM, opens job.mjs when there is a file `more`, and a helper when there is a file `end`, and ends 5 seconds later.
+const JOB: &str = r#"
+import fs from "node:fs";
+import http from "node:http";
+import { spawn } from "node:child_process";
+if (fs.existsSync("hold")) http.createServer((_, answer) => answer.end("ok")).listen(+process.argv[2]);
+else {
+  process.on("SIGTERM", () => {});
+  const open = (...args) => spawn("node", args, { stdio: "ignore", detached: true, windowsHide: true });
+  if (process.argv[2]) setInterval(() => {
+    if (fs.existsSync("more")) { fs.rmSync("more"); open("job.mjs"); }
+    if (fs.existsSync("end")) {
+      fs.rmSync("end");
+      open("node_modules/.bin/tailwindcss", "--watch");
+      setTimeout(() => { console.error("Error: boom"); process.exit(1); }, 5000);
+    }
+  }, 50);
+  else setInterval(() => {}, 1000);
+}
+"#;
+
+/// Opens its argument with node, and again when it ends.
+const KEEPS: &str = r#"
+const { spawn } = require("child_process");
+const run = () => spawn("node", process.argv.slice(2), { stdio: "ignore" }).on("exit", () => setTimeout(run, 50));
+run();
+"#;
+
+const SERVER: &str = r#"
+require("http").createServer((_, answer) => answer.end("ok")).listen(+process.argv[2]);
+"#;
+
+struct Screen {
+    watch: Arc<Watch>,
+    open: Arc<AtomicBool>,
+    got: Arc<Mutex<Vec<Snapshot>>>,
+}
+
+impl Screen {
+    fn new(shop: &Project) -> Screen {
+        let (open, got) = (Arc::new(AtomicBool::new(false)), Arc::default());
+        let (seen, to): (_, Arc<Mutex<Vec<Snapshot>>>) = (open.clone(), Arc::clone(&got));
+        let names = shop.dir.join("names.json");
+        let watch = Watch::new(
+            names,
+            &shop.dir.join("logs"),
+            move || seen.load(SeqCst),
+            move |snapshot| to.lock().unwrap().push(snapshot),
+        );
+        let screen = Screen { watch, open, got };
+        until("no first look", || screen.count() > 0);
+        screen
+    }
+
+    fn count(&self) -> usize {
+        self.got.lock().unwrap().len()
+    }
+
+    /// The row with this port in the last event.
+    fn row(&self, port: u16) -> Option<Entry> {
+        let got = self.got.lock().unwrap();
+        let rows = got.last()?.entries.iter();
+        let mut rows = rows.flat_map(|e| {
+            if e.many.is_empty() {
+                std::slice::from_ref(e)
+            } else {
+                &e.many
+            }
+        });
+        rows.find(|e| e.ports.contains(&port)).cloned()
+    }
+
+    fn id(&self, port: u16) -> String {
+        self.row(port).expect("no row").id
+    }
+
+    fn is(&self, port: u16, state: State) -> bool {
+        self.row(port).is_some_and(|e| e.state == state)
+    }
+
+    fn code(&self, port: u16) -> Option<&'static str> {
+        Some(self.row(port)?.fail?.code)
+    }
+
+    fn stop(&self, port: u16) {
+        self.watch.stop(&[self.id(port)], Yes::No).unwrap();
+        // the event was there before the answer
+        assert!(self.is(port, State::Stopped));
+        assert!(!self
+            .got
+            .lock()
+            .unwrap()
+            .last()
+            .unwrap()
+            .taken
+            .contains(&port));
+    }
+}
+
+fn free(port: u16) -> bool {
+    !taken().unwrap().contains(&port)
+}
+
+#[cfg(unix)]
+#[test]
+fn a_start_that_does_not_come_up_can_be_cancelled() {
+    let shop = Project::new(&[("package.json", "{}"), ("job.mjs", JOB), ("hold", "")]);
+    let port = free_port();
+    shop.open(Command::new("node").args(["job.mjs", &port.to_string()]));
+    listens(port);
+    let screen = Screen::new(&shop);
+    let e = screen.row(port).unwrap();
+    assert!(!e.dev);
+    screen.stop(port);
+    std::fs::remove_file(shop.dir.join("hold")).unwrap();
+    screen.watch.start(&e.id).unwrap();
+    let e = screen.row(port).unwrap();
+    assert!(e.state == State::Starting && e.cancel);
+    // opened after the start came back
+    std::fs::write(shop.dir.join("more"), "").unwrap();
+    let more = shop.dir.join("more");
+    until("nobody reads the file", || !more.exists());
+    let fail = screen.watch.cancel(&e.id, Yes::No).unwrap_err();
+    assert_eq!((fail.code, fail.ask), ("slow", Yes::Force));
+    assert!(screen.is(port, State::Starting));
+    assert_eq!(screen.code(port), Some("slow"));
+    assert_eq!(shop.runs().len(), 2);
+    screen.watch.cancel(&e.id, Yes::Force).unwrap();
+    assert!(screen.is(port, State::Stopped));
+    assert_eq!(shop.runs(), Vec::<String>::new());
+    std::fs::write(shop.dir.join("hold"), "").unwrap();
+    screen.watch.start(&e.id).unwrap();
+    assert!(screen.is(port, State::Running));
+    assert_eq!(get(port), "ok");
+    screen.stop(port);
+}
+
+#[test]
+fn a_start_that_ends_later_is_cleaned_up() {
+    let css = "setInterval(() => {}, 1000);";
+    let shop = Project::new(&[
+        ("package.json", "{}"),
+        ("job.mjs", JOB),
+        ("hold", ""),
+        ("node_modules/.bin/tailwindcss", css),
+    ]);
+    let port = free_port();
+    shop.open(Command::new("node").args(["job.mjs", &port.to_string()]));
+    listens(port);
+    let screen = Screen::new(&shop);
+    let id = screen.id(port);
+    if cfg!(windows) {
+        let _ = screen.watch.stop(std::slice::from_ref(&id), Yes::No);
+        screen
+            .watch
+            .stop(std::slice::from_ref(&id), Yes::Force)
+            .unwrap();
+    } else {
+        screen.stop(port);
+    }
+    std::fs::remove_file(shop.dir.join("hold")).unwrap();
+    screen.watch.start(&id).unwrap();
+    assert!(screen.is(port, State::Starting));
+    std::fs::write(shop.dir.join("end"), "").unwrap();
+    screen.open.store(true, SeqCst);
+    screen.watch.opened();
+    until("it never says why", || {
+        screen.is(port, State::Stopped) && screen.code(port) == Some("exited")
+    });
+    let fail = screen.row(port).unwrap().fail.unwrap();
+    assert_eq!((&*fail.detail, fail.ask), ("Error: boom", Yes::No));
+    assert_eq!(shop.runs(), Vec::<String>::new());
+}
+
+#[test]
+fn stopped_and_started_and_opened_by_someone_else() {
+    let package = package("dev", "node server.js");
+    let shop = Project::new(&[
+        ("package.json", &package),
+        ("server.js", SERVER),
+        ("keeps.js", KEEPS),
+    ]);
+    let (web, kept) = (free_port(), free_port());
+    shop.open(Command::new("node").args(["server.js", &web.to_string()]));
+    shop.open(Command::new("node").args(["keeps.js", "server.js", &kept.to_string()]));
+    [web, kept].into_iter().for_each(listens);
+    let screen = Screen::new(&shop);
+
+    let id = screen.id(web);
+    screen.stop(web);
+    assert_eq!(
+        screen.watch.line(&id).unwrap(),
+        (format!("node server.js {web}"), true)
+    );
+    assert_eq!(screen.watch.restartable(), 1);
+    screen.watch.start(&id).unwrap();
+    assert!(screen.is(web, State::Running) && screen.id(web) != id);
+    assert_eq!((screen.code(web), get(web)), (None, "ok".into()));
+    let logs = shop.dir.join("logs");
+    assert!(logs.join(format!("rerun-{web}.log")).exists());
+    let pids = std::fs::read_to_string(logs.join("rerun.json")).unwrap();
+    assert!(pids.contains(&screen.id(web).replace(':', ",")), "{pids}");
+    // another one is on its port, and has a name
+    screen.stop(web);
+    let old = screen.id(web);
+    let other = Project::new(&[("package.json", "{}"), ("server.js", SERVER)]);
+    other.open(Command::new("node").args(["server.js", &web.to_string()]));
+    listens(web);
+    let fail = screen.watch.start(&old).unwrap_err();
+    let name = other.dir.file_name().unwrap().to_string_lossy();
+    assert_eq!((fail.code, &*fail.detail), ("taken", &*name));
+
+    let id = screen.id(kept);
+    screen
+        .watch
+        .stop(std::slice::from_ref(&id), Yes::No)
+        .unwrap();
+    until("nobody says who opened it", || {
+        screen.code(kept) == Some("came_back")
+    });
+    let e = screen.row(kept).unwrap();
+    assert_ne!(e.id, id);
+    assert_eq!(e.keeper.as_deref(), Some("keeps"));
+    screen.watch.stop_keeper(&e.id).unwrap();
+    assert!(screen.is(kept, State::Stopped) && free(kept));
+    assert!(!shop.runs().iter().any(|line| line.contains("keeps")));
+}
+
+#[test]
+fn reads_only_while_someone_looks() {
+    let shop = Project::new(&[("package.json", "{}")]);
+    let screen = Screen::new(&shop);
+    let last = || screen.got.lock().unwrap().last().unwrap().at;
+    let first = last();
+    // Docker may answer, but the ports are not read again
+    std::thread::sleep(Duration::from_secs(5));
+    assert_eq!(last(), first);
+    screen.open.store(true, SeqCst);
+    screen.watch.opened();
+    let after = |ms: u64| std::thread::sleep(Duration::from_millis(ms));
+    after(5000);
+    let mut looks: Vec<u64> = screen.got.lock().unwrap().iter().map(|s| s.at).collect();
+    assert!(looks.is_sorted());
+    looks.dedup();
+    assert!((3..=5).contains(&looks.len()), "{looks:?}");
+    screen.open.store(false, SeqCst);
+    after(2500);
+    let end = last();
+    after(4500);
+    assert_eq!(last(), end);
+}

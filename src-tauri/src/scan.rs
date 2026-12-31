@@ -683,55 +683,60 @@ fn app_check() -> impl Fn(u32, &Path) -> bool {
 /// Programs that a .desktop file opens, by name or by the folder they live in.
 #[cfg(target_os = "linux")]
 fn app_check() -> impl Fn(u32, &Path) -> bool {
-    let list = |key: &str, or: &str| {
-        std::env::split_paths(
-            &std::env::var_os(key)
-                .filter(|v| !v.is_empty())
-                .unwrap_or(or.into()),
-        )
-        .collect::<Vec<_>>()
-    };
-    let home = std::env::var("HOME").unwrap_or_default();
-    let bins = list("PATH", "/usr/bin:/bin");
-    let (mut names, mut folders) = (HashSet::new(), HashSet::new());
-    for data in [
-        list("XDG_DATA_HOME", &format!("{home}/.local/share")),
-        list("XDG_DATA_DIRS", "/usr/local/share:/usr/share"),
-    ]
-    .concat()
-    {
-        for file in std::fs::read_dir(data.join("applications"))
-            .into_iter()
-            .flatten()
-            .flatten()
-        {
-            if file.path().extension().is_none_or(|e| e != "desktop") {
-                continue;
-            }
-            let text = std::fs::read_to_string(file.path()).unwrap_or_default();
-            let Some(program) = launches(&text) else {
-                continue;
-            };
-            names.insert(stem(program));
-            // a start script often sits next to the real program: google-chrome and chrome
-            let real = bins
-                .iter()
-                .find_map(|bin| bin.join(program).canonicalize().ok());
-            folders.extend(
-                real.and_then(|r| r.parent().map(Path::to_path_buf))
-                    .filter(|f| !f.ends_with("bin") && !f.ends_with("games")),
-            );
-        }
+    let bins = folders("PATH", "/usr/bin:/bin");
+    let (mut names, mut near) = (HashSet::new(), HashSet::new());
+    for text in desktops(&data()) {
+        let Some(program) = launches(&text) else {
+            continue;
+        };
+        names.insert(stem(program));
+        // a start script often sits next to the real program: google-chrome and chrome
+        near.extend(beside(program, &bins));
     }
     move |_, exe| {
         names.contains(&stem(&exe.to_string_lossy()))
-            || exe.parent().is_some_and(|f| folders.contains(f))
+            || exe.parent().is_some_and(|f| near.contains(f))
     }
+}
+
+/// The folders in this variable.
+#[cfg(target_os = "linux")]
+pub(crate) fn folders(key: &str, or: &str) -> Vec<PathBuf> {
+    let set = std::env::var_os(key).filter(|v| !v.is_empty());
+    std::env::split_paths(&set.unwrap_or(or.into())).collect()
+}
+
+/// Where the desktop has its .desktop files and icons, those of the user first.
+#[cfg(target_os = "linux")]
+pub(crate) fn data() -> Vec<PathBuf> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    [
+        folders("XDG_DATA_HOME", &format!("{home}/.local/share")),
+        folders("XDG_DATA_DIRS", "/usr/local/share:/usr/share"),
+    ]
+    .concat()
+}
+
+/// What is in each .desktop file.
+#[cfg(target_os = "linux")]
+pub(crate) fn desktops(data: &[PathBuf]) -> impl Iterator<Item = String> + '_ {
+    let files = data.iter().map(|data| data.join("applications").read_dir());
+    let files = files.flatten().flatten().flatten().map(|file| file.path());
+    let files = files.filter(|file| file.extension().is_some_and(|e| e == "desktop"));
+    files.filter_map(|file| std::fs::read_to_string(file).ok())
+}
+
+/// The folder where this program really is, when only its own programs are in it.
+#[cfg(target_os = "linux")]
+pub(crate) fn beside(program: &str, bins: &[PathBuf]) -> Option<PathBuf> {
+    let mut real = bins.iter().map(|bin| bin.join(program).canonicalize());
+    let folder = real.find_map(Result::ok)?.parent()?.to_path_buf();
+    Some(folder).filter(|f| !f.ends_with("bin") && !f.ends_with("games"))
 }
 
 /// The program that a .desktop file runs in a window of its own.
 #[cfg(any(test, target_os = "linux"))]
-fn launches(text: &str) -> Option<&str> {
+pub(crate) fn launches(text: &str) -> Option<&str> {
     let main = text.split("\n[").next()?;
     if main.lines().any(|l| l == "Terminal=true") {
         return None;

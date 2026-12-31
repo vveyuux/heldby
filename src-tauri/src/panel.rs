@@ -1,8 +1,9 @@
-use crate::scan;
+use crate::watch::clock;
+use crate::{scan, WATCH};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Mutex};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{
@@ -80,16 +81,22 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         _ => {}
     });
     let board = window(app, "board")?;
-    board.clone().on_window_event(move |event| {
-        if let WindowEvent::CloseRequested { api, .. } = event {
+    board.clone().on_window_event(move |event| match event {
+        WindowEvent::CloseRequested { api, .. } => {
             api.prevent_close();
             let _ = board.hide();
+            let _ = board.emit_to("board", "hidden", ());
             #[cfg(target_os = "macos")]
             let _ = board
                 .app_handle()
                 .set_activation_policy(tauri::ActivationPolicy::Accessory);
         }
+        // it can come back by itself: from the Dock, or after Cmd+H
+        WindowEvent::Focused(true) => opened(),
+        _ => {}
     });
+    #[cfg(target_os = "macos")]
+    menu(app)?;
 
     // Another app may own these keys, and Wayland gives none: HeldBy works without them.
     let _ = app
@@ -131,7 +138,8 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "open" => show(app, None),
-            "quit" => app.exit(0),
+            // also of the menu bar of a Mac
+            "quit" => ask_quit(app),
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
@@ -162,6 +170,46 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
         })
         .build(app)?;
     Ok(())
+}
+
+/// The menu of a Mac with a Quit of our own, as nothing can hold back the one of the system. The rest stays: without Edit no text could be pasted.
+#[cfg(target_os = "macos")]
+fn menu(app: &AppHandle) -> tauri::Result<()> {
+    let menu = Menu::default(app)?;
+    if let Some(first) = menu.items()?.first().and_then(|item| item.as_submenu()) {
+        // the last one is Quit
+        first.remove_at(first.items()?.len() - 1)?;
+        let title = format!("Quit {}", app.package_info().name);
+        first.append(&MenuItem::with_id(app, "quit", title, true, Some("Cmd+Q"))?)?;
+    }
+    app.set_menu(menu)?;
+    Ok(())
+}
+
+/// Quits, or asks first when that would lose stopped programs that can start again.
+fn ask_quit(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        if WATCH.get().is_some_and(|watch| watch.restartable() > 0) {
+            open_board(&app, Some("quit"));
+        } else {
+            quit(&app);
+        }
+    });
+}
+
+/// Quits without a question. The windows go at once, a stop that is not over gets its time.
+pub fn quit(app: &AppHandle) {
+    for label in ["popover", "board"] {
+        let _ = window(app, label).and_then(|w| w.hide());
+    }
+    if let Some(tray) = app.tray_by_id("heldby") {
+        let _ = tray.set_visible(false);
+    }
+    if let Some(watch) = WATCH.get() {
+        watch.finish();
+    }
+    app.exit(0);
 }
 
 /// Linux makes a tray icon without an error even when the desktop has no place for it.
@@ -216,10 +264,7 @@ pub fn show(app: &AppHandle, anchor: Option<Rect>) {
 }
 
 fn reveal(app: &AppHandle, anchor: Option<Rect>) -> tauri::Result<()> {
-    let began = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64;
+    let began = clock();
     let popover = window(app, "popover")?;
     let place = spot(app, &popover, anchor)?;
     *PLACE.lock().unwrap() = place;
@@ -228,7 +273,16 @@ fn reveal(app: &AppHandle, anchor: Option<Rect>) -> tauri::Result<()> {
     }
     focus(&popover)?;
     OPEN.store(true, Ordering::Relaxed);
-    app.emit_to("popover", "shown", began)
+    app.emit_to("popover", "shown", began)?;
+    opened();
+    Ok(())
+}
+
+/// A screen is there to be seen, so the ports are read.
+fn opened() {
+    if let Some(watch) = WATCH.get() {
+        watch.opened();
+    }
 }
 
 /// Makes the small screen as high as its page. While it is open the top edge stays, so nothing moves under the eyes.
@@ -247,6 +301,7 @@ pub fn fit(app: &AppHandle, height: f64) {
 
 fn refit(app: &AppHandle) -> tauri::Result<()> {
     let popover = window(app, "popover")?;
+    // shortcut: `PLACE` is stale when its monitor is unplugged while the screen is open, look at the monitors again here when someone sees it leave the screen
     // Not asked of the window: right after it opened X11 still tells where it was the last time.
     let open = seen(app, "popover");
     let place = *PLACE.lock().unwrap();
@@ -394,13 +449,22 @@ fn closed(app: &AppHandle) {
     }
 }
 
-/// Opens the big window. Only then is HeldBy in the Dock.
-pub fn board(app: &AppHandle) -> tauri::Result<()> {
-    #[cfg(target_os = "macos")]
-    app.set_activation_policy(tauri::ActivationPolicy::Regular)?;
-    let board = window(app, "board")?;
-    board.show()?;
-    board.set_focus()
+/// Opens the big window, and tells its page what to show in it. Only then is HeldBy in the Dock.
+pub fn open_board(app: &AppHandle, show: Option<&str>) {
+    let open = || {
+        let began = clock();
+        #[cfg(target_os = "macos")]
+        app.set_activation_policy(tauri::ActivationPolicy::Regular)?;
+        let board = window(app, "board")?;
+        board.show()?;
+        board.set_focus()?;
+        app.emit_to("board", "shown", began)?;
+        opened();
+        show.map_or(Ok(()), |show| app.emit_to("board", "show", show))
+    };
+    if let Err(e) = open() {
+        eprintln!("board: {e}");
+    }
 }
 
 /// Is any screen open?
