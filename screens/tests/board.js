@@ -532,10 +532,31 @@ ok('nothing pops up on hover', !$$('[title]').length)
     const [a, b] = [[...pen.getImageData(0, 0, 1, 1).data], color(getComputedStyle(detail).backgroundColor).map((v) => v * 255)]
     ok(`the scene by ${theme}`, a.slice(0, 3).every((v, i) => Math.abs(v - b[i]) < 4), [a, b])
   }
+  R.still = false
+
+  // While it runs, nobody has to tell it.
+  await open()
+  await put(eight)
+  await z(1200)
+  page.dataset.tint = 'Ocean'
+  await z(60)
+  await shot('tint')
+  // The graphics card takes everything away, and the theme changes before it comes back.
+  const lost = $('canvas', detail).getContext('webgl2').getExtension('WEBGL_lose_context')
+  lost.loseContext()
+  await z(60)
+  delete page.dataset.tint
+  R.night = false
+  page.style.colorScheme = 'light'
+  night.dispatchEvent(new Event('change'))
+  await z(30)
+  lost.restoreContext()
+  await z(200)
+  ok('the context is back', !$('canvas', detail).getContext('webgl2').isContextLost())
+  await shot('restored')
   R.night = undefined
   page.style.colorScheme = ''
   night.dispatchEvent(new Event('change'))
-  R.still = false
 }
 
 // Letters and pictures on the big cartridge.

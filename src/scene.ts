@@ -333,12 +333,19 @@ function whole(image: HTMLImageElement | HTMLCanvasElement): ImageData {
   return to.getImageData(0, 0, WIDE, HIGH)
 }
 
-/** The first solid colour behind an element, as linear light. */
+/** The first solid colour behind an element, as CSS. */
 function behind(element: HTMLElement) {
-  while (element.parentElement && /, 0\)$|transparent/.test(getComputedStyle(element).backgroundColor))
-    element = element.parentElement
+  for (let at: HTMLElement | null = element; at; at = at.parentElement) {
+    const color = getComputedStyle(at).backgroundColor
+    if (!/, 0\)$|transparent/.test(color)) return color
+  }
+  return 'Canvas'
+}
+
+/** Any CSS colour as linear light. */
+function light(color: string) {
   const one = context(1, 1)
-  one.fillStyle = getComputedStyle(element).backgroundColor
+  one.fillStyle = color
   one.fillRect(0, 0, 1, 1)
   return [...one.getImageData(0, 0, 1, 1).data].slice(0, 3).map(linear)
 }
@@ -400,7 +407,8 @@ export function scene(
   host.append(canvas)
 
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-  let card = behind(host)
+  /** The floor has the colour of the card. Every picture looks it up, so it cannot be an old one. */
+  let [ground, card] = ['', [0, 0, 0]]
   /** What is on the screen; nothing is drawn before the first `show` or after `destroy`. */
   let shown: { pixels: ImageData; picture: boolean; body: number[]; glow: number[]; dusk: number[] } | null = null
   let asked = 0
@@ -441,6 +449,8 @@ export function scene(
 
   const draw = () => {
     if (!shown) return
+    const now = behind(host)
+    if (now !== ground) card = light((ground = now))
     const { width, height } = canvas
     const { body, glow, dusk } = shown
     const floats = { zoom: height * zoom, time, lift, turn, power, flash, wave, day: card[1] > 0.4 ? 1 : 0, picture: shown.picture ? 1 : 0 }
@@ -575,11 +585,8 @@ export function scene(
       speed = on ? 3.4 : 4.6
       change()
     },
-    /** Reads the colour of the card again, after another theme or colour. */
-    ground() {
-      card = behind(host)
-      draw()
-    },
+    /** After another theme or colour, for a scene that stands still. */
+    ground: draw,
     destroy() {
       gone = true
       asked++

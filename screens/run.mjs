@@ -22,7 +22,9 @@ rmSync(out, { recursive: true, force: true })
 mkdirSync(out, { recursive: true })
 execFileSync('swiftc', ['-O', join(here, 'window.swift'), '-o', join(out, 'window')], { stdio: 'inherit' })
 await build({ logLevel: 'error', build: { outDir: join(out, 'dist') } })
-const server = await preview({ logLevel: 'error', build: { outDir: join(out, 'dist') }, preview: { port: 0, open: false } })
+// WebKit can run the page before its styles are there. Here they always come later, so what cannot wait for them fails every time.
+const late = { name: 'late', configurePreviewServer: ({ middlewares }) => void middlewares.use((ask, _, next) => setTimeout(next, ask.url.endsWith('.css') ? 100 : 0)) }
+const server = await preview({ logLevel: 'error', build: { outDir: join(out, 'dist') }, preview: { port: 0, open: false }, plugins: [late] })
 const url = server.resolvedUrls.local[0]
 
 for (const language of ['en', 'th']) {

@@ -7,20 +7,27 @@ let given = CommandLine.arguments
 let size = NSRect(x: 0, y: 0, width: Double(given[2])!, height: Double(given[3])!)
 let text = { (path: String) in try! String(contentsOfFile: path, encoding: .utf8) }
 
-@MainActor func picture(_ name: String) async {
-  guard let shot = try? await view.takeSnapshot(configuration: nil) else { return }
-  try? NSBitmapImageRep(data: shot.tiffRepresentation!)!.representation(using: .png, properties: [:])!
-    .write(to: URL(fileURLWithPath: "\(given[6])\(name).png"))
+/// Gives back the colours at these points of the page, from 0 to 255.
+@MainActor func picture(_ name: String, at points: [[Double]] = []) async -> [[Double]] {
+  guard let shot = try? await view.takeSnapshot(configuration: nil) else { return [] }
+  let map = NSBitmapImageRep(data: shot.tiffRepresentation!)!
+  try? map.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "\(given[6])\(name).png"))
+  let sharp = Double(map.pixelsWide) / view.frame.width
+  return points.map { point in
+    guard let color = map.colorAt(x: Int(point[0] * sharp), y: Int(point[1] * sharp)) else { return [] }
+    return [color.redComponent, color.greenComponent, color.blueComponent].map { $0 * 255 }
+  }
 }
 
-/// `await shot('name')` in a check, and `size`, which gives the window another height, or `[width, height]`.
+/// `shot` with a name and points for a check, and `size`, which gives the window another height, or `[width, height]`.
 class Asked: NSObject, WKScriptMessageHandlerWithReply {
   func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) async -> (Any?, String?) {
     if message.name == "size" {
       let wanted = message.body as? [Double] ?? [size.width, message.body as! Double]
       window.setContentSize(NSSize(width: wanted[0], height: wanted[1]))
     } else {
-      await picture("-\(message.body)")
+      let wanted = message.body as! [Any]
+      return (await picture("-\(wanted[0])", at: wanted[1] as! [[Double]]), nil)
     }
     return (true, nil)
   }
@@ -57,7 +64,7 @@ window.orderBack(nil)
   var said = ""
   do { said = try await view.callAsyncJavaScript(text(given[7]), contentWorld: .page) as? String ?? "" } catch { said = "THROW \(error)" }
   print(said)
-  if said.contains("FAIL ") || said.contains("THROW ") { await picture("") }
+  if said.contains("FAIL ") || said.contains("THROW ") { _ = await picture("") }
   exit(0)
 }
 Task { await run() }

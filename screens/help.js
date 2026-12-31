@@ -7,7 +7,13 @@ const z = (ms) => new Promise((r) => setTimeout(r, ms)),
   R = __rust,
   TINTS = ['Ember', 'Ocean', 'Forest', 'Grape', 'Rose', 'Mono'],
   screen = new URLSearchParams(location.search).get('screen'),
-  shot = (name) => webkit.messageHandlers.shot.postMessage(name),
+  /** Takes a picture. In every one of them the floor of the scene has the colour of the cards. */
+  shot = async (name) => {
+    const [scene, map] = ['.detail', '.map'].map((s) => $(s)?.getBoundingClientRect()),
+      points = scene ? [[scene.left + 6, scene.top + 24], [map.left + 8, map.top + 60]] : [],
+      [floor, card] = await webkit.messageHandlers.shot.postMessage([name, points.filter(([x, y]) => x < innerWidth && y < innerHeight)])
+    if (card) ok(`${name}: the floor is the card`, floor.every((v, i) => Math.abs(v - card[i]) < 4), [floor, card])
+  },
   last = (cmd) => R.calls.filter((c) => c[0] === cmd).at(-1)?.[1],
   count = (cmd) => R.calls.filter((c) => c[0] === cmd).length
 /** A click of the mouse, the nth in a row. `e.click()` is one of the keyboard. */
