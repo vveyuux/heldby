@@ -1,30 +1,13 @@
+use crate::chain::{self, LANGS, SHELLS};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ffi::OsString;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::mpsc;
+use std::sync::{mpsc, OnceLock};
 use std::time::{Duration, Instant};
 use sysinfo::{Pid, Process, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
-
-const SHELLS: [&str; 12] = [
-    "sh",
-    "bash",
-    "zsh",
-    "fish",
-    "dash",
-    "ksh",
-    "tcsh",
-    "csh",
-    "nu",
-    "pwsh",
-    "powershell",
-    "cmd",
-];
-const LANGS: [&str; 9] = [
-    "node", "bun", "deno", "python", "ruby", "php", "java", "dotnet", "perl",
-];
 
 // No Debug and no Serialize: env must not reach a log or the screen.
 #[derive(Clone)]
@@ -45,6 +28,8 @@ pub struct Proc {
     pub session: Option<u32>,
     pub boxed: bool,
     pub app: bool,
+    /// What `chain` found out from the fields above, so they must not change afterwards. A clone starts empty.
+    pub memo: chain::Memo,
 }
 
 /// One row: a parent and its children that hold the same port, the top one in `proc` and first in `pids`.
@@ -65,27 +50,127 @@ pub struct Scan {
     pub cut: HashSet<u32>,
     /// What HeldBy started again, and whether it was a dev server.
     pub mine: HashMap<u32, bool>,
+    pub tree: Tree,
+}
+
+/// Who started whom, worked out at the first question, so `procs` and `ports` must not change afterwards.
+#[derive(Default)]
+pub struct Tree(OnceLock<Links>);
+
+struct Links {
+    up: HashMap<u32, u32>,
+    kids: HashMap<u32, Vec<u32>>,
+    /// Every process, each one followed by all that is under it.
+    order: Vec<u32>,
+    /// Where a process and all that is under it start and end in `order`.
+    span: HashMap<u32, (usize, usize)>,
+    /// Where in `order` the ones with a port are.
+    holders: Vec<usize>,
+}
+
+impl Links {
+    fn of(procs: &HashMap<u32, Proc>, ports: &HashMap<u32, Vec<u16>>) -> Links {
+        // Windows gives the pid of a dead parent to a new process, even to a child of `p` in the same second.
+        let older = |m: &&Proc, p: &Proc| {
+            // 0 = Windows did not let us open it, so its age is unknown
+            m.started <= p.started && (!cfg!(windows) || m.started != 0)
+        };
+        let mut up: HashMap<u32, u32> = procs
+            .values()
+            .filter_map(|p| {
+                let parent = procs.get(&p.parent?).filter(|m| older(m, p))?;
+                Some((p.pid, parent.pid))
+            })
+            .collect();
+        // Processes of one second that are each other's parent: nobody knows who came first, so none of them has one.
+        let mut seen = HashSet::new();
+        for pid in procs.keys() {
+            let (mut path, mut at) = (vec![], *pid);
+            while seen.insert(at) {
+                path.push(at);
+                match up.get(&at) {
+                    Some(parent) => at = *parent,
+                    None => break,
+                }
+            }
+            for pid in path.iter().skip_while(|pid| **pid != at) {
+                up.remove(pid);
+            }
+        }
+        let mut kids: HashMap<u32, Vec<u32>> = HashMap::new();
+        for (kid, parent) in &up {
+            kids.entry(*parent).or_default().push(*kid);
+        }
+        kids.values_mut().for_each(|k| k.sort_unstable());
+        let mut todo: Vec<u32> = procs
+            .keys()
+            .filter(|p| !up.contains_key(p))
+            .copied()
+            .collect();
+        let mut order = Vec::with_capacity(procs.len());
+        while let Some(pid) = todo.pop() {
+            order.push(pid);
+            todo.extend(kids.get(&pid).into_iter().flatten().rev());
+        }
+        let mut span: HashMap<u32, (usize, usize)> = HashMap::new();
+        for (at, pid) in order.iter().enumerate().rev() {
+            let last = kids.get(pid).and_then(|k| k.last());
+            span.insert(*pid, (at, last.map_or(at + 1, |k| span[k].1)));
+        }
+        let held = |pid: &u32| ports.get(pid).is_some_and(|ports| !ports.is_empty());
+        let holders = (0..order.len()).filter(|at| held(&order[*at])).collect();
+        Links {
+            up,
+            kids,
+            order,
+            span,
+            holders,
+        }
+    }
 }
 
 impl Scan {
-    pub fn parent(&self, p: &Proc) -> Option<&Proc> {
-        // Windows gives the pid of a dead parent to a new process, even to a child of `p` in the same second.
-        self.procs
-            .get(&p.parent?)
-            .filter(|m| m.started < p.started || m.started == p.started && m.parent != Some(p.pid))
-            // 0 = Windows did not let us open it, so its age is unknown
-            .filter(|m| !cfg!(windows) || m.started != 0)
+    fn links(&self) -> &Links {
+        self.tree
+            .0
+            .get_or_init(|| Links::of(&self.procs, &self.ports))
     }
 
-    pub fn kids(&self, pid: u32) -> Vec<u32> {
-        let mut kids: Vec<u32> = self
-            .procs
-            .values()
-            .filter(|p| self.parent(p).is_some_and(|m| m.pid == pid))
-            .map(|p| p.pid)
-            .collect();
-        kids.sort_unstable();
-        kids
+    pub fn parent(&self, p: &Proc) -> Option<&Proc> {
+        self.procs.get(self.links().up.get(&p.pid)?)
+    }
+
+    pub fn kids(&self, pid: u32) -> &[u32] {
+        self.links().kids.get(&pid).map_or(&[], |kids| kids)
+    }
+
+    /// The process itself and everything below it, each one before its children.
+    pub fn under(&self, pid: u32) -> &[u32] {
+        let links = self.links();
+        links
+            .span
+            .get(&pid)
+            .map_or(&[], |(from, to)| &links.order[*from..*to])
+    }
+
+    /// The ones in `under(pid)` that hold a port.
+    pub fn holders(&self, pid: u32) -> impl Iterator<Item = u32> + '_ {
+        let links = self.links();
+        let (from, to) = links.span.get(&pid).copied().unwrap_or_default();
+        let first = links.holders.partition_point(|at| *at < from);
+        let all = links.holders[first..]
+            .iter()
+            .take_while(move |at| **at < to);
+        all.map(|at| links.order[*at])
+    }
+
+    /// Is `pid` in `under(top)`?
+    pub fn is_under(&self, pid: u32, top: u32) -> bool {
+        let span = &self.links().span;
+        let (Some((at, _)), Some((from, to))) = (span.get(&pid), span.get(&top)) else {
+            return false;
+        };
+        from <= at && at < to
     }
 }
 
@@ -139,47 +224,16 @@ pub fn scan() -> Result<Scan, Fail> {
             ports.entry(pid).or_default().push(port);
         }
     }
-    let mut scan = Scan {
+    let scan = Scan {
         raws: vec![],
         procs,
         ports,
         taken,
         cut: HashSet::new(),
         mine: HashMap::new(),
+        tree: Tree::default(),
     };
-
-    let mut rows: BTreeMap<u32, BTreeSet<u32>> = BTreeMap::new();
-    for (pid, own) in &scan.ports {
-        let (mut top, mut own) = (&scan.procs[pid], own);
-        while let Some(up) = scan.parent(top) {
-            let Some(theirs) = scan
-                .ports
-                .get(&up.pid)
-                .filter(|theirs| theirs.iter().any(|p| own.contains(p)))
-            else {
-                break;
-            };
-            (top, own) = (up, theirs);
-        }
-        rows.entry(top.pid).or_default().insert(*pid);
-    }
-    scan.raws = rows
-        .into_iter()
-        .map(|(top, all)| Raw {
-            proc: scan.procs[&top].clone(),
-            ports: all
-                .iter()
-                .flat_map(|pid| &scan.ports[pid])
-                .copied()
-                .collect::<BTreeSet<_>>()
-                .into_iter()
-                .collect(),
-            pids: std::iter::once(top)
-                .chain(all.into_iter().filter(|pid| *pid != top))
-                .collect(),
-        })
-        .collect();
-    Ok(scan)
+    Ok(chain::join(chain::raws(scan)))
 }
 
 pub fn listening(pid: u32) -> Result<Vec<u16>, Fail> {
@@ -311,7 +365,7 @@ fn with_system<T>(read: impl FnOnce(&mut System) -> T) -> Result<T, Fail> {
     return Ok(read(&mut System::new().map_err(unread)?));
     #[cfg(unix)]
     {
-        use std::sync::{Mutex, OnceLock, PoisonError};
+        use std::sync::{Mutex, PoisonError};
         static KEPT: OnceLock<Mutex<System>> = OnceLock::new();
         if KEPT.get().is_none() {
             let _ = KEPT.set(Mutex::new(System::new().map_err(unread)?));
@@ -438,6 +492,7 @@ fn proc(p: &Process, same_user: bool, is_app: &impl Fn(u32, &Path) -> bool) -> P
         },
         boxed: cfg!(target_os = "linux")
             && std::fs::read_to_string(format!("/proc/{pid}/cgroup")).is_ok_and(|c| boxed(&c)),
+        memo: Default::default(),
     }
 }
 
@@ -959,6 +1014,7 @@ Aktive Verbindungen
             session: None,
             boxed: false,
             app: false,
+            memo: Default::default(),
         };
         let scan = |procs: Vec<Proc>| Scan {
             raws: vec![],
@@ -967,6 +1023,7 @@ Aktive Verbindungen
             taken: BTreeSet::new(),
             cut: HashSet::new(),
             mine: HashMap::new(),
+            tree: Tree::default(),
         };
         let s = scan(vec![
             proc(1, None, 5),

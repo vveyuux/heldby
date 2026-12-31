@@ -1,3 +1,4 @@
+pub mod chain;
 pub mod panel;
 pub mod scan;
 
