@@ -13,6 +13,9 @@ export const stoppable = (e: Entry) => e.state === 'Running' && !e.locked && !e.
 /** What belongs to the system, or to nobody known, is folded away under "more". */
 export const tucked = (e: Entry) => e.kind === 'System' || e.kind === 'Unknown'
 
+/** An app that only happens to hold a port. Containers, databases and dev servers outside of a project are work, so they are none. */
+export const aside = (e: Entry) => e.kind === 'App' && !e.id.startsWith('docker:') && !e.dev && !e.db
+
 /** Every row that holds this port now. */
 export const holders = (entries: Entry[], port: number) => flat(entries).filter((e) => e.state !== 'Stopped' && e.ports.includes(port))
 

@@ -80,7 +80,7 @@ You can also type the name of a project. If more than one program fits, Enter st
 
 ### See what your ports are for
 
-The button at the top right of the small screen opens the big window. It has every program that waits at a port, under the project it belongs to. What belongs to no project is under **Apps**, and parts of the system are folded away at the end. The thicker the band, the more memory the program takes.
+The button at the top right of the small screen opens the big window. It has every program that waits at a port, under the project it belongs to. What belongs to no project is under **Apps**, where one click folds the apps into one row, and parts of the system are folded away at the end. The thicker the band, the more memory the program takes.
 
 <div align="center">
 

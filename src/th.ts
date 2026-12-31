@@ -21,6 +21,7 @@ export const th = {
   'Ports go from 1 to 65535.': 'เลข port มีตั้งแต่ 1 ถึง 65535',
   'Nothing by that name.': 'ไม่เจอชื่อนี้',
   '{n} more': 'อีก {n} ตัว',
+  '{n} apps': '{n} แอป',
 
   // The bar below it
   'Stop both': 'หยุดทั้งคู่',

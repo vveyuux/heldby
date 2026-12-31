@@ -15,11 +15,11 @@
   import Help from './Help.svelte'
   import { language, t } from './i18n.svelte.ts'
   import { isDark, look } from './look.svelte.ts'
-  import { changed, meet, met, versions } from './news.svelte.ts'
+  import { changed, fold, folds, meet, met, versions } from './news.svelte.ts'
   import Older from './Older.svelte'
   import Opening from './Opening.svelte'
   import Palette from './Palette.svelte'
-  import { flat, fresh, stoppable, tucked } from './pick.ts'
+  import { aside, flat, fresh, stoppable, tucked } from './pick.ts'
   import Rename from './Rename.svelte'
   import Row from './Row.svelte'
   import Settings from './Settings.svelte'
@@ -43,6 +43,7 @@
   /** The chosen row as it was last. When it goes away by itself this is what is left of it. */
   let kept = $state.raw<Entry | null>(null)
   let more = $state(false)
+  let folded = $state(folds())
   /** Folded rows that are open. */
   let opened = $state.raw<Record<string, boolean>>({})
   let over = $state.raw<Over>(null)
@@ -115,22 +116,31 @@
   // The map.
   /** The row that opens the hidden ones, and the group they are in. No row or project of Rust is called that. */
   const [MORE, OTHERS] = ['more', 'others']
+  /** The same for the apps, which are the last ones of their group. */
+  const [FOLD, APPS] = ['fold', 'apps']
   const unfold = (entries: Entry[], group?: string) =>
     entries.flatMap((e) => [e, ...(opened[e.id] ? e.many : [])]).map((entry) => ({ entry, group: group ?? entry.group }))
-  const rows = $derived(unfold(main))
+  const apps = $derived.by(() => {
+    const all = main.filter(aside)
+    return all.length > 1 ? all : [] // one alone is not worth a row above it
+  })
+  /** What was pressed, or has something to say, is seen also when the others are folded. */
+  const away = $derived(folded ? apps.filter((e) => e.state === 'Running' && !e.fail) : [])
+  const rows = $derived(unfold(main.filter((e) => !apps.includes(e))))
+  const inside = $derived(unfold(apps.filter((e) => !away.includes(e))))
   const others = $derived(more ? unfold(hidden, OTHERS) : [])
   const sums = (entries: Entry[]) => sum(entries.filter((e) => e.state !== 'Stopped'))
   const projects = $derived([
     ...[...new Set(main.map((e) => e.group))].map((group) => {
       const its = main.filter((e) => e.group === group)
-      const apps = group === 'apps'
-      const stop = apps ? [] : its.filter(stoppable)
-      const stopping = apps ? 0 : its.filter((e) => e.state === 'Stopping').length
+      const none = group === APPS
+      const stop = none ? [] : its.filter(stoppable)
+      const stopping = none ? 0 : its.filter((e) => e.state === 'Stopping').length
       return {
         group,
-        name: apps ? t('Apps') : its[0].project,
-        own: apps ? null : its[0],
-        mem: sums(its),
+        name: none ? t('Apps') : its[0].project,
+        own: none ? null : its[0],
+        mem: sums(its.filter((e) => !away.includes(e))),
         off: its.every((e) => e.state === 'Stopped'),
         stop,
         stopping,
@@ -173,11 +183,13 @@
   // An open row leaves its memory to those in it.
   const streams = $derived([
     ...rows,
-    ...(hidden.length ? [{ group: OTHERS, entry: null }] : []),
+    ...(apps.length ? [{ group: APPS, entry: null, id: FOLD }] : []),
+    ...inside,
+    ...(hidden.length ? [{ group: OTHERS, entry: null, id: MORE }] : []),
     ...others,
-  ].map(({ entry, group }) => entry
-    ? { id: entry.id, group, state: entry.state, mem: opened[entry.id] ? null : entry.mem, color: shade(entry, all, colours()) }
-    : { id: MORE, group, state: 'Stopped' as const, mem: null, color: 'var(--apps)' }))
+  ].map((line) => line.entry
+    ? { id: line.entry.id, group: line.group, state: line.entry.state, mem: opened[line.entry.id] ? null : line.entry.mem, color: shade(line.entry, all, colours()) }
+    : { id: line.id, group: line.group, state: 'Stopped' as const, mem: null, color: 'var(--apps)' }))
   const plan = $derived(layout(streams, height, notes))
   function color(group: string) {
     const at = group === OTHERS ? -1 : hue(group, colours())
@@ -226,7 +238,7 @@
   function point(e: MouseEvent): Over {
     const at = (e.target as Element).closest<HTMLElement>('li, .project')?.dataset
     if (!at) return map?.at(e.clientX, e.clientY) ?? null
-    return { group: at.group ?? [...rows, ...others].find(({ entry }) => entry.id === at.id)!.group, id: at.id }
+    return { group: at.group ?? [...rows, ...inside, ...others].find(({ entry }) => entry.id === at.id)!.group, id: at.id }
   }
   /** What is under the pointer can go away, and the pointer hears nothing of it. */
   const lit = $derived(streams.some(({ id, group }) => (over?.id ? id === over.id : group === over?.group)) ? over : null)
@@ -241,6 +253,7 @@
     const outer = all.find((e) => e.id === id || e.many.some((one) => one.id === id))
     if (!outer) return
     if (tucked(outer)) more = true
+    if (away.includes(outer)) folded = false // only for now: the next start has them as they were left
     if (outer.id !== id) opened = { ...opened, [outer.id]: true }
     choose(id)
     void tick().then(() => desk.reveal(id))
@@ -275,7 +288,7 @@
 
   // What had the focus may be gone after a change. Then the part it was in has it.
   $effect.pre(() => {
-    void [all, more, opened, picked, asking, told(), updates.ready]
+    void [all, more, folded, opened, picked, asking, told(), updates.ready]
     const at = document.activeElement
     const home = at?.closest<HTMLElement>('[tabindex="-1"]')
     if (home) void tick().then(() => document.activeElement === document.body && !at!.isConnected && (home.isConnected ? home : box)?.focus({ preventScroll: true }))
@@ -438,6 +451,16 @@
               {/each}
               <ul bind:this={list}>
                 {@render lines(rows)}
+                {#if apps.length}
+                  <li class={{ dim: dim(APPS, FOLD) }} data-group={APPS} {@attach place(FOLD)}>
+                    <button class="more apps" aria-expanded={!folded} onclick={(e) => e.detail < 2 && fold((folded = !folded))}>
+                      {t('{n} apps', { n: apps.length })}
+                      <span class="m">{away.length ? weight(sums(away)) : ''}</span>
+                      <svg viewBox="0 0 16 16" aria-hidden="true"><path d={folded ? 'M6.5 4l4 4-4 4' : 'M4 6.5l4 4 4-4'} /></svg>
+                    </button>
+                  </li>
+                {/if}
+                {@render lines(inside)}
                 {#if hidden.length}
                   <li class={{ dim: dim(OTHERS, MORE) }} data-group={OTHERS} {@attach place(MORE)}>
                     <button class="more" aria-expanded={more} onclick={(e) => e.detail < 2 && (more = !more)}>
@@ -777,6 +800,10 @@
 
   .more:hover {
     color: var(--ink);
+  }
+
+  .more .m {
+    margin: 0 14px 0 auto;
   }
 
   .more:focus-visible {

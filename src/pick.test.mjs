@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { bar, digits, fresh, next, pick, scale } from './pick.ts'
+import { aside, bar, digits, fresh, next, pick, scale } from './pick.ts'
 
 const entry = (ports, name, o = {}) => ({
   id: `${ports}`,
@@ -26,6 +26,12 @@ const ask = (q, entries = four, known = taken) => {
   const { hits, free, pick: id } = pick(entries, known, q)
   return { hits: ids(hits), free, pick: id }
 }
+
+test('only apps are folded away, and no work', () => {
+  const app = { kind: 'App', dev: false, db: false }
+  assert.ok(aside(entry(44950, 'Figma', app)))
+  for (const o of [{ id: 'docker:mail' }, { dev: true }, { db: true }, { kind: 'Project' }, { kind: 'System' }]) assert.ok(!aside(entry(1025, 'mailpit', { ...app, ...o })), JSON.stringify(o))
+})
 
 test('a number picks only the one row that holds exactly this port', () => {
   assert.deepEqual(ask('3000'), { hits: ['3000', '30001'], free: null, pick: '3000' })

@@ -23,6 +23,10 @@ export function changed() {
 export const met = () => !!kept(undefined, 'met')
 export const meet = () => void kept('yes', 'met')
 
+/** Are the apps folded into one row? */
+export const folds = () => kept(undefined, 'apps') === 'folded'
+export const fold = (on: boolean) => void kept(on ? 'folded' : 'open', 'apps')
+
 export function read() {
   versions.unread = false
   kept(version)

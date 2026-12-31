@@ -34,7 +34,7 @@ export const help: Record<Language, Topic[]> = {
       text: [
         'The thicker the band in the big window, the more memory the program takes. A stopped one has no band.',
         'The number in a row counts the program and what HeldBy stops together with it. So it is about what you get back.',
-        '[Memory of this list] is the sum of the programs you see, not all the memory in use. The rows under [3 more] only count once you open them.',
+        '[Memory of this list] is the sum of the programs you see, not all the memory in use. The rows under [3 more] and folded apps only count once you open them.',
         '`+1` below a port means that the same program holds one more. Click the row to see which.',
       ],
     },
@@ -45,6 +45,7 @@ export const help: Record<Language, Topic[]> = {
         'A project has the name of its folder. Click the name in the big window to give it another one.',
         'Only HeldBy shows that name, and nothing in the project changes. [Use the folder name] brings the old one back.',
         'To find the project, HeldBy goes up from the folder that the program runs in. It takes the folder with `.git` in it, or else the nearest one with a file such as `package.json`. What belongs to no project is under [Apps].',
+        'A click on [5 apps] folds them into one row, and HeldBy keeps it so. Containers, databases and dev servers stay in sight, and a search finds the folded ones too.',
       ],
     },
     {
@@ -220,7 +221,7 @@ export const help: Record<Language, Topic[]> = {
       text: [
         'แถบในหน้าต่างใหญ่ยิ่งหนา โปรแกรมนั้นยิ่งกิน RAM มาก ตัวที่หยุดแล้วจะไม่มีแถบ',
         'เลขในแต่ละแถวนับโปรแกรมนั้นรวมกับตัวที่ HeldBy จะหยุดไปพร้อมกัน เลยพอบอกได้ว่าหยุดแล้วจะได้ RAM คืนเท่าไร',
-        '[RAM รวมของรายการนี้] คือผลรวมของโปรแกรมที่เห็นอยู่ ไม่ใช่ RAM ทั้งหมดที่เครื่องใช้ ส่วนแถวใน [อีก 3 ตัว] จะนับก็ต่อเมื่อกางออกมาแล้ว',
+        '[RAM รวมของรายการนี้] คือผลรวมของโปรแกรมที่เห็นอยู่ ไม่ใช่ RAM ทั้งหมดที่เครื่องใช้ ส่วนแถวใน [อีก 3 ตัว] กับแอปที่พับไว้จะนับก็ต่อเมื่อกางออกมาแล้ว',
         '`+1` ใต้เลข port แปลว่าโปรแกรมเดียวกันใช้ port อื่นอยู่อีกหนึ่ง port กดที่แถวเพื่อดูว่าเป็นเลขอะไร',
       ],
     },
@@ -231,6 +232,7 @@ export const help: Record<Language, Topic[]> = {
         'โปรเจกต์ใช้ชื่อเดียวกับ folder ถ้าอยากเปลี่ยน คลิกที่ชื่อในหน้าต่างใหญ่ได้เลย',
         'ชื่อใหม่เห็นแค่ใน HeldBy ไม่แตะอะไรในโปรเจกต์ กด [ใช้ชื่อ folder] เมื่ออยากได้ชื่อเดิมคืน',
         'HeldBy หาโปรเจกต์โดยไล่ขึ้นไปจาก folder ที่โปรแกรมรันอยู่ เจอ folder ที่มี `.git` ก็ใช้อันนั้น ถ้าไม่มีก็ใช้อันที่ใกล้ที่สุดที่มีไฟล์อย่าง `package.json` ส่วนตัวที่ไม่ได้อยู่ในโปรเจกต์ไหนจะอยู่ใต้ [แอป]',
+        'กดที่ [5 แอป] แล้วแอปทั้งหมดจะพับเหลือแถวเดียว ครั้งหน้าก็ยังพับอยู่ ส่วน container, database และ dev server ยังเห็นตามเดิม และตัวที่พับไว้ก็ยังค้นเจอ',
       ],
     },
     {
