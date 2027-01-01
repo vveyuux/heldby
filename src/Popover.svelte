@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick, type ComponentProps } from 'svelte'
   import { prefersReducedMotion, Tween } from 'svelte/motion'
-  import { fit, hide, onHidden, onShown, openBoard, ready, type Entry, type Fail, type Snapshot, type Yes } from './api.ts'
+  import { fit, hide, onHidden, onShown, openBoard, type Entry, type Fail, type Snapshot, type Yes } from './api.ts'
   import Acts from './Acts.svelte'
   import { Desk, type Job } from './desk.svelte.ts'
   import { art } from './faces.svelte.ts'
@@ -331,7 +331,6 @@
       })
     })
     measure()
-    void ready()
   }
 
   const quiet = () => {}

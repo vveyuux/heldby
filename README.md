@@ -69,7 +69,7 @@ HeldBy tells you when there is a new version, and installs it when you press **U
 
 ## Use it
 
-1. **Open the small screen.** Click the icon of HeldBy in the menu bar of a Mac, or in the tray on Windows and Linux. `Ctrl+Alt+P` opens it from any app, which is `⌃⌥P` on a Mac. It also opens whenever you start HeldBy yourself, which is the way when your Linux has no tray. Only the first time, the big window opens instead.
+1. **Open the small screen.** Click the icon of HeldBy in the menu bar of a Mac, or in the tray on Windows and Linux. `Ctrl+Alt+P` opens it from any app, which is `⌃⌥P` on a Mac. When you start HeldBy yourself, the big window opens instead, which is the way when your Linux has no tray.
 2. **Type a port**, such as `3000`. You see which program holds it, or **Free**.
 3. **Press Enter** to stop that program.
 4. **Need it again?** It stays there, but pale. Its switch starts it again, until you quit HeldBy.

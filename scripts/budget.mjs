@@ -80,8 +80,8 @@ async function quit() {
   clearTimeout(late)
 }
 
-/** Starts HeldBy once more, which opens the small screen or closes it. */
-const again = () => spawn(program, [], { env, cwd: folder, stdio: 'ignore' })
+/** Starts HeldBy once more, which opens the small screen or closes it with `--small`. */
+const again = () => spawn(program, ['--small'], { env, cwd: folder, stdio: 'ignore' })
 async function open() {
   const [asked, drawn, began] = [hear('toggle'), hear('popover'), Date.now()]
   again()

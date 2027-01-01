@@ -86,5 +86,5 @@ export const onSettings = (f: (s: Settings) => void) => getCurrentWindow().liste
 /** What the big window should show, from `openBoard`. */
 export const onShow = (f: (what: Show) => void) => getCurrentWindow().listen<Show>('show', (e) => f(e.payload))
 export const onUpdate = (f: (u: Updates) => void) => getCurrentWindow().listen<Updates>('update', (e) => f(e.payload))
-/** Only after the page listens. Once both pages do, a start by hand opens the small screen, unless the big window is open. */
+/** Only the big window, and only after it listens. A start by hand opens it then, unless it is open. */
 export const ready = () => invoke<void>('ready')

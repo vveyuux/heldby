@@ -17,6 +17,8 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 /// Autostart adds this: start in the tray and open nothing.
 pub const HIDDEN: &str = "--hidden";
+/// The way to the small screen for a system that gives no keys to an app.
+pub const SMALL_SCREEN: &str = "--small";
 const GAP: f64 = 8.0;
 /// How wide and high the pictures of `set_icon` are: for the Dock or the windows, and for the tray.
 const BIG: u32 = 512;
@@ -30,7 +32,7 @@ static PLACE: Mutex<Option<Place>> = Mutex::new(None);
 static LEFT: Mutex<Option<Instant>> = Mutex::new(None);
 static START: Mutex<Start> = Mutex::new(Start {
     by_hand: false,
-    ready: [false; 2],
+    ready: false,
 });
 /// `watch` runs.
 static WATCHING: AtomicBool = AtomicBool::new(false);
@@ -166,18 +168,18 @@ mod grow {
     }
 }
 
-/// Someone who starts HeldBy sees the small screen. Only the start with the computer opens nothing.
+/// Someone who starts HeldBy sees the big window. Only the start with the computer opens nothing.
 struct Start {
-    /// The small screen still has to open.
+    /// The big window still has to open.
     by_hand: bool,
-    /// The pages that listen: the small screen, for `shown`, and the big window. That one opens by itself after an update, and then the small one stays away.
-    ready: [bool; 2],
+    /// Its page listens, so the first `shown` is not lost. The first time and after an update it has opened itself by then.
+    ready: bool,
 }
 
 impl Start {
-    /// Is it time to open the small screen? Yes only once. Windows can run the pages while it still makes the windows, so this is asked after every step.
+    /// Is it time to open it? Yes only once. Windows can run the page while it still makes the windows, so this is asked after every step.
     fn opens(&mut self) -> bool {
-        self.ready == [true; 2] && std::mem::take(&mut self.by_hand)
+        self.ready && std::mem::take(&mut self.by_hand)
     }
 }
 
@@ -275,26 +277,34 @@ pub fn init(app: &AppHandle, store: &mut Store) -> tauri::Result<()> {
         // then it shows the one it was made with
         None => store.now.icon = Settings::default().face(),
     }
-    if !hidden(std::env::args()) {
+    if opens(std::env::args()) != Opens::Nothing {
         begin(app, |start| start.by_hand = true);
-        // a big window that never says it is ready must not keep the small one away
-        let app = app.clone();
-        std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_secs(3));
-            ready(&app, "board");
-        });
     }
     Ok(())
 }
 
-/// Is this the start with the computer?
-pub fn hidden(args: impl IntoIterator<Item = String>) -> bool {
-    args.into_iter().any(|arg| arg == HIDDEN)
+#[derive(Debug, PartialEq)]
+pub enum Opens {
+    Nothing,
+    /// Only when HeldBy runs already: the first start opens the big window then too.
+    Small,
+    Big,
 }
 
-/// A page calls this once it listens, so the first `shown` is not lost, and the big window after it has opened itself.
-pub fn ready(app: &AppHandle, page: &str) {
-    begin(app, |start| start.ready[(page == "board") as usize] = true);
+/// What a start with these arguments asks for.
+pub fn opens(args: impl IntoIterator<Item = String>) -> Opens {
+    args.into_iter()
+        .find_map(|arg| match arg.as_str() {
+            HIDDEN => Some(Opens::Nothing),
+            SMALL_SCREEN => Some(Opens::Small),
+            _ => None,
+        })
+        .unwrap_or(Opens::Big)
+}
+
+/// The page of the big window calls this once it listens.
+pub fn ready(app: &AppHandle) {
+    begin(app, |start| start.ready = true);
 }
 
 fn begin(app: &AppHandle, step: impl FnOnce(&mut Start)) {
@@ -303,7 +313,7 @@ fn begin(app: &AppHandle, step: impl FnOnce(&mut Start)) {
     let opens = start.opens();
     drop(start);
     if opens {
-        show(app, None);
+        board_soon(app, None);
     }
 }
 
@@ -501,10 +511,7 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "open" => show(app, None),
-            "update" => {
-                let app = app.clone();
-                std::thread::spawn(move || open_board(&app, Some("update")));
-            }
+            "update" => board_soon(app, Some("update")),
             // also of the menu bar of a Mac
             "quit" => ask_quit(app),
             _ => {}
@@ -899,9 +906,15 @@ fn close_board(app: &AppHandle) {
     let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 }
 
+/// For the main thread, which must not wait for the Dock.
+pub fn board_soon(app: &AppHandle, show: Option<&'static str>) {
+    let app = app.clone();
+    std::thread::spawn(move || open_board(&app, show));
+}
+
 /// Opens the big window, and tells its page what to show in it. Only then is HeldBy in the Dock.
 pub fn open_board(app: &AppHandle, show: Option<&str>) {
-    START.lock().unwrap().by_hand = false; // one of the two is enough
+    START.lock().unwrap().by_hand = false; // once is enough
     #[cfg(target_os = "macos")]
     LEAVES.lock().unwrap().take();
     let open = || {
@@ -914,6 +927,7 @@ pub fn open_board(app: &AppHandle, show: Option<&str>) {
         USED.store(true, Ordering::Relaxed);
         CLOSED.store(false, Ordering::Relaxed);
         board.show()?;
+        board.unminimize()?; // one that is minimized gets no focus
         board.set_focus()?;
         app.emit_to("board", "shown", began)?;
         opened();
@@ -1169,18 +1183,23 @@ mod tests {
     }
 
     #[test]
-    fn every_start_by_hand_opens_the_small_screen() {
-        let args = |all: &[&str]| all.iter().map(|a| a.to_string()).collect::<Vec<_>>();
-        assert!(!hidden(args(&["heldby"])) && hidden(args(&["heldby", "--hidden"])));
+    fn what_a_start_opens() {
+        let of = |all: &[&str]| opens(all.iter().map(|a| a.to_string()));
+        assert_eq!(of(&["heldby"]), Opens::Big);
+        assert_eq!(of(&["heldby", "--small"]), Opens::Small);
+        assert_eq!(of(&["heldby", "--hidden"]), Opens::Nothing);
+    }
+
+    #[test]
+    fn every_start_by_hand_opens_the_big_window() {
         type Step = fn(&mut Start);
-        let small: Step = |start| start.ready[0] = true;
-        let big: Step = |start| start.ready[1] = true;
         let made: Step = |start| start.by_hand = true;
+        let listens: Step = |start| start.ready = true;
         // when it opens
         let opens = |steps: &[Step]| {
             let mut start = Start {
                 by_hand: false,
-                ready: [false; 2],
+                ready: false,
             };
             let step = |step: &Step| {
                 step(&mut start);
@@ -1188,18 +1207,15 @@ mod tests {
             };
             steps.iter().map(step).collect::<Vec<_>>()
         };
-        assert_eq!(opens(&[made, small, big]), [false, false, true]);
-        assert_eq!(opens(&[big, small, made]), [false, false, true]);
-        // once, also when a page is loaded again
-        assert_eq!(
-            opens(&[made, big, small, small]),
-            [false, false, true, false]
-        );
+        assert_eq!(opens(&[made, listens]), [false, true]);
+        assert_eq!(opens(&[listens, made]), [false, true]);
+        // once, also when the page is loaded again
+        assert_eq!(opens(&[made, listens, listens]), [false, true, false]);
         // with the computer
-        assert_eq!(opens(&[small, big]), [false; 2]);
-        // after an update the big window has opened itself
+        assert_eq!(opens(&[listens]), [false]);
+        // the first time and after an update it has opened itself
         let itself: Step = |start| start.by_hand = false;
-        assert_eq!(opens(&[made, small, itself, big]), [false; 4]);
+        assert_eq!(opens(&[made, itself, listens]), [false; 3]);
     }
 
     #[test]

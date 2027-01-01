@@ -44,8 +44,7 @@ const { entry, nobody, fail, of, eight, answers } = R,
   web = eight[0]
 await z(500)
 {
-  const asked = R.calls.map(([cmd]) => cmd)
-  ok('Rust knows the height before it may open the window', asked.includes('fit') && asked.indexOf('fit') < asked.indexOf('ready'), asked)
+  ok('Rust knows the height', count('fit') > 0)
 }
 await put(eight)
 

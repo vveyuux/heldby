@@ -311,7 +311,7 @@ if (screen === 'popover') {
   await z(60)
   ok('to close clears it', field.value === '' && document.activeElement === field)
   document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-  ok('Escape hides', count('hide') === 1 && count('ready') === 1)
+  ok('Escape hides', count('hide') === 1)
 }
 
 await put([])

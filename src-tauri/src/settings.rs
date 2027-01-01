@@ -106,7 +106,7 @@ impl Settings {
     }
 }
 
-/// What opens HeldBy again, and so its small screen, for a system that gives no keys to an app. None = this one does.
+/// What opens the small screen, for a system that gives no keys to an app. None = this one does.
 #[cfg(target_os = "linux")]
 pub fn command() -> Option<String> {
     std::env::var_os("WAYLAND_DISPLAY")?;
@@ -115,7 +115,11 @@ pub fn command() -> Option<String> {
 
 #[cfg(target_os = "linux")]
 fn opens(image: Option<String>) -> String {
-    crate::rerun::quoted(&image.unwrap_or("heldby".into()))
+    format!(
+        "{} {}",
+        crate::rerun::quoted(&image.unwrap_or("heldby".into())),
+        crate::panel::SMALL_SCREEN
+    )
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -314,9 +318,9 @@ mod tests {
     #[test]
     #[cfg(target_os = "linux")]
     fn the_command_for_wayland_can_be_pasted() {
-        assert_eq!(opens(None), "heldby");
+        assert_eq!(opens(None), "heldby --small");
         let image = "/home/ann/My apps/HeldBy.AppImage";
-        assert_eq!(opens(Some(image.into())), format!("'{image}'"));
+        assert_eq!(opens(Some(image.into())), format!("'{image}' --small"));
     }
 
     fn one(key: &str, value: impl Into<Value>) -> Map<String, Value> {

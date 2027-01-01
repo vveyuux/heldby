@@ -27,7 +27,7 @@ The measured app is a release build with one more part, `src-tauri/src/budget.rs
 
 - **CPU** is the share of one core, over 20 seconds, of HeldBy, its web pages and the commands it runs, such as `docker`. The work inside of Docker is not in it. Without the focus it is a whole minute.
 - **Memory** is what the Activity Monitor shows, for HeldBy and its web pages together.
-- **The small screen** opens because HeldBy is started once more. The time from the click is without that second start, as a click on the icon or the shortcut has none.
+- **The small screen** opens because HeldBy is started once more with `--small`. The time from the click is without that second start, as a click on the icon or the shortcut has none.
 - The slowest of ten has to keep the limit, not only the middle one.
 - The map and the bar draw the programs that run on the computer. With more memory in use there is more to draw, so only runs right after each other can be compared.
 

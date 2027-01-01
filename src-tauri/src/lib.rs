@@ -238,8 +238,8 @@ fn hide(app: AppHandle) {
 }
 
 #[tauri::command]
-fn ready(window: tauri::WebviewWindow) {
-    panel::ready(window.app_handle(), window.label());
+fn ready(app: AppHandle) {
+    panel::ready(&app);
 }
 
 #[tauri::command]
@@ -250,11 +250,13 @@ fn fit(app: AppHandle, height: f64) {
 pub fn run() {
     let builder = tauri::Builder::default()
         // The first plugin, so a second start ends before it makes anything.
-        .plugin(tauri_plugin_single_instance::init(|app, args, _| {
-            if !panel::hidden(args) {
-                panel::toggle(app, None);
-            }
-        }));
+        .plugin(tauri_plugin_single_instance::init(
+            |app, args, _| match panel::opens(args) {
+                panel::Opens::Nothing => {}
+                panel::Opens::Small => panel::toggle(app, None),
+                panel::Opens::Big => panel::board_soon(app, None),
+            },
+        ));
     #[cfg(target_os = "macos")]
     let builder = builder
         .activate_ignoring_other_apps(false)
@@ -321,7 +323,7 @@ pub fn run() {
         tauri::RunEvent::Reopen {
             has_visible_windows: false,
             ..
-        } => panel::show(app, None),
+        } => panel::board_soon(app, None),
         // Also after a Quit in the Dock, or when the system ends the app: Windows gives 5 seconds then.
         tauri::RunEvent::Exit => {
             panel::leave(app);

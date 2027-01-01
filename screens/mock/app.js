@@ -96,15 +96,15 @@
     'plugin:event|listen': ({ event, handler }) => {
       ;(heard[event] ??= []).push(functions[handler])
       if (late && !unread && event === 'ports') setTimeout(() => emit('ports', structuredClone(snapshot())))
+      // The last one that the small screen listens to. Then it opens.
+      if (late && event === 'hidden') setTimeout(() => emit('shown', Date.now()))
     },
     snapshot: () => (unread ? Promise.reject(fail('scan', { detail: 'netstat did not answer' })) : late ? new Promise((done) => setTimeout(done, 300, { ...snapshot(), entries: [entry(9999, 'late')] })) : snapshot()),
     settings: () => settings,
     set_settings: ({ change }) => ((settings = { ...settings, ...change }), emit('settings', structuredClone(settings)), settings),
     set_icon: ({ shows }) => answers.set_settings({ change: { icon: shows } }),
     keys: () => ({ works: true, command: null }),
-    // A start by hand opens the small screen as soon as the pages listen.
     fit: ({ height }) => ((wish = height), resize()),
-    ready: () => late && emit('shown', Date.now()),
     icon: ({ slug }) => icons[slug] ?? __icons[slug] ?? null,
     app_icon: () => picture,
     credits: () => window.__credits,

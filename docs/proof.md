@@ -30,8 +30,9 @@ All tests passed on macOS, Windows and Ubuntu 22.04 in the CI run of commit 94ae
 
 Seen on macOS, by starting the built app and reading its windows:
 
-- The first start opened the small screen and kept running. Since 2027-01-01 it opens the big window with the opening screen instead: seen in the page of a release build with extra logging, not yet by hand. A later start opened nothing then. Since 2027-01-01 every start by hand opens the small screen: not tried yet.
-- Starting the app again closes the small screen when it is open and opens it when it is closed.
+- Every start by hand opens the big window, once: the first one ever, a later one, starting it again while it runs, and opening the app again as a double click does. Seen on 2027-01-01 in the lines that the silent build of [speed.md](speed.md) prints, not yet by hand.
+- `--small` opens the small screen of a HeldBy that runs, and closes it when it is open. This is the command for Wayland: not tried there.
+- Starting it again while the big window is minimized: not tried yet.
 - `--hidden` opens nothing, also on a first start.
 
 Seen on macOS, in a build with extra logging:
