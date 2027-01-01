@@ -7,7 +7,7 @@ await z(1300)
   pick(5173).click()
   await z(20)
   await put(eight.filter((e) => e !== landing))
-  ok('it closed by itself, and nothing else is chosen', detail.innerText.includes(said('{port} closed by itself', { port: 5173 })) && !$$('button', detail).filter(shown).length && !$('li.selected'), detail.innerText)
+  ok('it closed by itself, and nothing else is chosen', detail.innerText.includes(said('{port} closed by itself', { port: 5173 })) && !acts() && !$('li.selected'), detail.innerText)
   look('closed by itself')
   await shot('gone')
   await put(eight)
@@ -39,6 +39,7 @@ await z(1300)
   ok('all of it can be read in the smallest window', text.scrollWidth <= text.clientWidth && text.scrollHeight <= text.clientHeight + 1, [text.scrollWidth, text.clientWidth, text.scrollHeight, text.clientHeight])
   look('changed')
   await shot('changed')
+  await z(1050)
   const still = slow()
   click(key(5432))
   await z(20)
@@ -95,7 +96,7 @@ await z(1300)
     await z(120)
     hit([x, box.top + 10], 2)
     await z(200)
-    ok('Stop all does not open Rename', count('stop_many') === n + 1 && !$('dialog'), [count('stop_many') - n, !!$('dialog')])
+    ok('the switch of a project does not open Rename', count('stop_many') === n + 1 && !$('dialog'), [count('stop_many') - n, !!$('dialog')])
   }
   await put(off([3000, 5432, 6379, 8080], rows))
   it.end()
@@ -112,14 +113,14 @@ await z(1300)
   await put([{ ...web, state: 'Starting', mem: null }, ...eight.slice(1)])
   pick(3000).click()
   await z(20)
-  ok('no way to stop it at first', !find(detail, said('Cancel')) && !stopIt(3000), detail.innerText)
+  ok('no way to stop it at first', !find(acts(), said('Cancel')) && !stopIt(3000), acts().innerText)
   look('starting')
   await put([{ ...web, state: 'Starting', mem: null, cancel: true }, ...eight.slice(1)])
   const n = count('cancel')
-  click(find(detail, said('Cancel')))
+  click(find(acts(), said('Cancel')))
   ok('Cancel waits when it comes', count('cancel') === n)
   await z(1050)
-  click(find(detail, said('Cancel')))
+  click(find(acts(), said('Cancel')))
   ok('and then cancels', count('cancel') === n + 1 && last('cancel').id === web.id)
   look('can be cancelled')
 }
@@ -130,11 +131,14 @@ await z(1300)
     group = { ...claude, id: 'group:claude', ports: many.map((e) => e.ports[0]), locked: 'group', mem: 1512e6, many }
   await open()
   await put([...eight.slice(0, 7), group])
-  ok('a folded row has no switch', lines().length === 8 && row(52100).innerText.includes('×18') && !key(52100), row(52100).innerText)
+  ok('a folded row of apps is one cartridge', lines().length === 7 && $$('.tray button').length === 1 && !row(52100))
+  app(52100).click()
+  await z(20)
+  ok('chosen it is a row without a switch', lines().length === 8 && row(52100).innerText.includes('×18') && !key(52100) && !app(52100), row(52100)?.innerText)
   await z(1100)
   click(pick(52100))
   await z(900)
-  ok('a click opens it', lines().length === 26 && !!key(52117) && $('.scroll').scrollHeight > $('.scroll').clientHeight, lines().length)
+  ok('a click opens it', lines().length === 25 + 1 && !!key(52117) && $('.scroll').scrollHeight > $('.scroll').clientHeight, lines().length)
   ok('and the card says what it is', detail.innerText.includes('×18') && !stopIt(52100), detail.innerText)
   look('unfolded')
   await shot('unfolded')
@@ -171,19 +175,19 @@ await z(1300)
   ok('no click lands on what the shorter map brought under the pointer', !wrong.length, wrong)
 
   // An update does the same, when the text below a row goes away.
-  const warned = { ...claude, fail: fail('shared', { detail: 'turbo', also: Array.from({ length: 24 }, (_, i) => `worker-${i}`), ask: 'warned' }) }
+  const warned = { ...landing, fail: fail('shared', { detail: 'turbo', also: Array.from({ length: 45 }, (_, i) => `worker-${i}`), ask: 'warned' }) }
   let others = 0
   const sees = box.getBoundingClientRect(),
     n = count('stop')
-  for (const { ports: [port], id } of eight) {
-    await put([...eight.slice(0, 7), warned])
+  for (const { ports: [port], id } of work) {
+    await put([...work.slice(0, 6), warned])
     await z(300)
     box.scrollTop = 1e6
     await z(40)
     const [at, was] = [spot(key(port)), box.scrollTop]
     if (at[1] < sees.top + 10 || at[1] > sees.bottom - 10) continue
     await z(1100)
-    await put(eight)
+    await put(work)
     await z(100)
     const under = document.elementFromPoint(...at).closest('li')?.dataset.id
     if (under && under !== id && box.scrollTop < was - 12) others++
@@ -194,13 +198,13 @@ await z(1300)
   // Of two sessions one is stopped, and there is no group any more.
   const two = { ...group, many: many.slice(0, 2), ports: [52100, 52101] }
   await put([...eight.slice(0, 7), two])
-  if (lines().length === 8) pick(52100).click()
-  pick(52100).click()
-  pick(52100).click()
+  app(52100)?.click()
+  await z(20)
+  if (!$$('li[data-id]').some((l) => l.dataset.id === 'one-0')) pick(52100).click()
   await z(20)
   $$('[role=switch]', $('ul')).find((s) => s.closest('li').dataset.id === 'one-0').click()
   await put([...eight.slice(0, 7), { ...many[0], state: 'Stopped' }, many[1]])
-  ok('the one that is left is chosen', $('li.selected')?.dataset.id === 'one-1' && !detail.innerText.includes(said('{port} closed by itself', { port: 52100 })), detail.innerText)
+  ok('the one that is left is chosen', $('.tray [aria-pressed=true]')?.dataset.id === 'one-1' && !detail.innerText.includes(said('{port} closed by itself', { port: 52100 })), detail.innerText)
 }
 
 // A container that goes away when it is stopped.
@@ -214,7 +218,7 @@ await z(1300)
   await put(eight.filter((e) => e !== cache))
   it.end()
   await z(30)
-  ok('what was stopped here did not close by itself', !detail.innerText.includes(said('{port} closed by itself', { port: 6379 })) && !$$('button', detail).some(shown), detail.innerText)
+  ok('what was stopped here did not close by itself', !detail.innerText.includes(said('{port} closed by itself', { port: 6379 })) && !acts(), detail.innerText)
   answers.stop = null
 }
 
@@ -228,6 +232,6 @@ await z(1300)
   await put(off([8080]))
   await put([...eight.filter((e) => e !== api), { ...api, id: '8080:terminal' }])
   const says = detail.innerText.toLowerCase()
-  ok('one that was started again elsewhere is not called stopped', says.includes(said('{port} just changed. Choose it again.', { port: 8080 }).toLowerCase()) && !says.includes(said('stopped')) && !says.includes('0 mb'), detail.innerText)
+  ok('one that was started again elsewhere is not called stopped', says.includes(said('{port} just changed. Choose it again.', { port: 8080 }).toLowerCase()) && !says.includes(said('stopped')) && !says.includes('0 mb') && !acts(), detail.innerText)
   look('started elsewhere')
 }

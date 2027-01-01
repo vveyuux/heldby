@@ -1,12 +1,13 @@
 <script lang="ts">
   import { prefersReducedMotion } from 'svelte/motion'
+  import { awake } from './awake.ts'
   import { chance, solve } from './grains.ts'
   import { look } from './look.svelte.ts'
   import { ROWS, spell, WIDE } from './spell.ts'
 
   /** A number in ticks. They glide to the next number, and more than half of them go dark when what it stands for does not run. */
-  type Props = { text: string; /** How high one row of ticks is. */ step: number; off?: boolean; color?: string }
-  let { text, step, off = false, color = 'var(--ink)' }: Props = $props()
+  type Props = { text: string; /** How high one row of ticks is. */ step: number; off?: boolean; color?: string; /** Nobody sees it: it is there at once. */ still?: boolean }
+  let { text, step, off = false, color = 'var(--ink)', still = false }: Props = $props()
 
   type Tick = { x: number; y: number; light: number; from: { x: number; y: number; light: number }; to: { x: number; y: number; light: number }; late: number }
   const LONG = 340
@@ -49,7 +50,7 @@
       pen.clearRect(0, 0, wide, height)
       let more = false
       for (const tick of ticks) {
-        const part = prefersReducedMotion.current ? 1 : Math.min(1, Math.max(0, (now - began - tick.late) / LONG))
+        const part = still || prefersReducedMotion.current || !awake() ? 1 : Math.min(1, Math.max(0, (now - began - tick.late) / LONG))
         const way = 1 - (1 - part) ** 3
         more ||= part < 1
         for (const key of ['x', 'y', 'light'] as const) tick[key] = tick.from[key] + (tick.to[key] - tick.from[key]) * way

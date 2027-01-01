@@ -94,6 +94,7 @@
   })
 
   const all = $derived(desk.all)
+  const ports = $derived(flat(all).filter((e) => e.state !== 'Stopped').length)
   const main = $derived(all.filter((e) => !tucked(e)))
   /** Any row by its id, also one in a folded row. */
   const find = (id: string | null) => all.flatMap((e) => [e, ...e.many]).find((e) => e.id === id) ?? null
@@ -133,7 +134,7 @@
       return {
         group,
         own,
-        name: own ? own.project : t(group === APPS ? 'Apps' : 'Others'),
+        name: own ? own.project : t(group === APPS ? 'No project' : 'Others'),
         mem: sums(its),
         off: its.every((e) => e.state === 'Stopped'),
         on: stop.length > 0 || its.some((e) => e.state === 'Starting'),
@@ -216,7 +217,8 @@
     void requestAnimationFrame(() =>
       setTimeout(() => {
         const at = plan.rows[id]
-        if (!at || !box) return
+        if (!at) return document.querySelector(`.tray [data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' })
+        if (!box) return
         const top = at.y + (at.h - ROW) / 2
         const to = Math.max(0, Math.min(top - 12, Math.max(box.scrollTop, top + ROW + (notes[id] ?? 0) + 12 - box.clientHeight)))
         if (Math.abs(to - box.scrollTop) < 1) return
@@ -348,7 +350,7 @@
 <div class="window">
   <main class={{ shell: true, waits: opening === 'on' }} inert={opening === 'on'}>
     <header class={{ lights: /Mac/.test(navigator.userAgent) }} data-tauri-drag-region="deep">
-      <h1><b>{flat(all).filter((e) => e.state !== 'Stopped').length}</b>{t('{n} ports in use', { n: '' })}</h1>
+      <h1><b>{ports}</b>{t(ports === 1 ? '{n} port in use' : '{n} ports in use', { n: '' })}</h1>
       <span class="says" role="status">{says}</span>
       <button class="find" aria-label={t('Find')} aria-keyshortcuts="Meta+K Control+K" onclick={(e) => e.detail < 2 && free() && (finding = true)}>
         <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.2" /><path d="M10.2 10.2L13.5 13.5" /></svg>
@@ -453,7 +455,7 @@
       </div>
       <div class="total">
         <p>{t('Your work uses')}</p>
-        <div><Num text={total[0]} step={3.2} /><span>{total[1]}</span></div>
+        <div><Num text={total[0]} step={total[0].length > 4 ? 2.7 : 3.2} still={!lives} /><span>{total[1]}</span></div>
       </div>
       {#if !rows.length}<p class="none">{all.length ? t('None of your projects holds a port') : !now && fail ? words(fail, 0, [], language.now) : t(now ? 'No port is open' : 'Looking at the ports')}</p>{/if}
     </section>
@@ -634,11 +636,14 @@
 
   .says {
     flex: 1;
+    display: -webkit-box;
     overflow: hidden;
     font-size: 12px;
+    line-height: 1.35;
     text-align: right;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
   }
 
   .ask {
@@ -718,14 +723,16 @@
   /* These stand on the screen. The three lines are where across() in flow.ts has them. */
   canvas,
   .total,
-  .label {
+  .label,
+  .none {
     --card: var(--screen);
     color-scheme: dark;
     color: var(--ink);
   }
 
   .total,
-  .label {
+  .label,
+  .none {
     background: var(--card);
   }
 
@@ -807,11 +814,10 @@
 
   .none {
     position: absolute;
-    inset: 50% 272px auto 0;
+    top: 50%;
+    left: calc(50% - 136px);
     margin: 0;
-    translate: 0 -50%;
-    text-align: center;
-    color-scheme: dark;
+    translate: -50% -50%;
     color: var(--mid);
     pointer-events: none;
   }
@@ -827,5 +833,10 @@
     flex-direction: column;
     gap: 8px;
     min-height: 0;
+  }
+
+  /* As high as what is beside it. A long list in it scrolls, and takes nothing from the map. */
+  .low > :last-child {
+    contain: size;
   }
 </style>

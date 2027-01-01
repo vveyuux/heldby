@@ -15,7 +15,7 @@ await z(1300)
     const canvas = $('.map canvas'),
       box = canvas.getBoundingClientRect(),
       d = canvas.width / box.width
-    return canvas.getContext('2d').getImageData((row(port).getBoundingClientRect().x - 12 - box.x) * d, (middle(row(port)) - box.y) * d, 1, 1).data[3]
+    return canvas.getContext('2d').getImageData((row(port).getBoundingClientRect().x - 24 - box.x) * d, (middle(row(port)) - box.y) * d, 1, 1).data[3]
   }
   ok('also the bars beside them', bright(4173) > 200 && [3000, 5432, 4175, 5173].every((p) => bright(p) < 90), [4173, 3000, 5432, 4175, 5173].map(bright))
   // On the way over the rows nothing blinks: not between two of them, and not when the pointer only comes by.
@@ -89,7 +89,7 @@ await z(1300)
   n = R.frames()
   await put(eight)
   await z(300)
-  ok('a closed window draws nothing', R.frames() - n < 2 && !$('canvas'), [R.frames() - n, $$('canvas').length])
+  ok('a closed window draws nothing', R.frames() - n < 2 && !$('.map canvas[aria-hidden]') && !$('.stage canvas'), [R.frames() - n, $$('canvas').length])
   R.emit('shown', Date.now())
   await z(20)
 
@@ -101,7 +101,7 @@ await z(1300)
   await z(300)
   ok('nothing moves for who wants less motion', R.frames() - n < 3, R.frames() - n)
   await put(off([3000]))
-  ok('it is all the way there at once', band(3000) < 0.02 && /1\.0(4|5)\s*GB/.test($('.total').innerText), [band(3000), $('.total').innerText])
+  ok('it is all the way there at once', band(3000) < 0.02 && total() === '962 MB', [band(3000), total()])
   R.still = false
 }
 
@@ -116,21 +116,21 @@ await z(1300)
   pick(3000).click()
   await z(60)
   const box = () => $('.stage > i', detail)?.getBoundingClientRect()
-  ok('without WebGL2 there is the small one, big', box()?.width === 105 && !$('canvas', detail) && !!stopIt(3000), box())
+  ok('without WebGL2 there is the small one, big', box()?.width === 105 && !$('.stage canvas') && !!stopIt(3000), box())
   look('no scene')
   await shot('no-scene')
   HTMLCanvasElement.prototype.getContext = getContext
   R.pace = 150
   await open()
   await z(2600)
-  ok('nor does a slow one crawl', !!box() && !$('canvas', detail), detail.innerHTML.slice(0, 200))
+  ok('nor does a slow one crawl', !!box() && !$('.stage canvas'), detail.innerHTML.slice(0, 200))
   R.pace = 0
   await open()
   await z(100)
-  ok('the next time it tries again', !box() && !!$('canvas', detail))
+  ok('the next time it tries again', !box() && !!$('.stage canvas'))
 }
 
-// The floor of the scene is the card, by day and by night.
+// The floor of the scene is the screen, by day and by night: shot() compares them.
 {
   R.still = true
   await open()
@@ -142,10 +142,8 @@ await z(1300)
     R.night = theme === 'dark'
     page.style.colorScheme = theme
     night.dispatchEvent(new Event('change'))
-    for (let i = 0; i < 20; i++) await null
-    pen.drawImage($('canvas', detail), 0, 0, 1, 1, 0, 0, 1, 1)
-    const [a, b] = [[...pen.getImageData(0, 0, 1, 1).data], color(getComputedStyle(detail).backgroundColor).map((v) => v * 255)]
-    ok(`the scene by ${theme}`, a.slice(0, 3).every((v, i) => Math.abs(v - b[i]) < 4), [a, b])
+    await z(60)
+    await shot(`scene-${theme}`)
   }
   R.still = false
 
@@ -157,7 +155,7 @@ await z(1300)
   await z(60)
   await shot('tint')
   // The graphics card takes everything away, and the theme changes before it comes back.
-  const lost = $('canvas', detail).getContext('webgl2').getExtension('WEBGL_lose_context')
+  const lost = $('.stage canvas').getContext('webgl2').getExtension('WEBGL_lose_context')
   lost.loseContext()
   await z(60)
   delete page.dataset.tint
@@ -167,7 +165,7 @@ await z(1300)
   await z(30)
   lost.restoreContext()
   await z(200)
-  ok('the context is back', !$('canvas', detail).getContext('webgl2').isContextLost())
+  ok('the context is back', !$('.stage canvas').getContext('webgl2').isContextLost())
   await shot('restored')
   R.night = undefined
   page.style.colorScheme = ''
@@ -193,14 +191,14 @@ await z(1300)
   await open()
   await put([])
   await z(700)
-  ok('no port is open', $('.map').innerText.includes(said('No port is open')) && /0\s*MB/.test($('.total').innerText) && !detail.innerText.includes('undefined'), $('main').innerText)
+  ok('no port is open', $('.map').innerText.includes(said('No port is open')) && total() === '0 MB' && !detail.innerText.includes('undefined'), $('main').innerText)
   look('none')
   await z(700)
   await shot('none')
   await put(R.many.slice(0, 60))
   await z(1000)
   const box = $('.scroll')
-  ok('sixty rows scroll', lines().length === 60 && box.scrollHeight > 60 * 30 && row(3101).offsetHeight === 30 && document.documentElement.scrollHeight <= innerHeight, [lines().length, box.scrollHeight])
+  ok('sixty rows scroll', lines().length === 60 && box.scrollHeight > 60 * 26 && row(3101).offsetHeight === 26 && document.documentElement.scrollHeight <= innerHeight, [lines().length, box.scrollHeight])
   const at = lines().map((p) => row(p).getBoundingClientRect())
   ok('and none lies on another', at.every(({ top }, i) => !i || top >= at[i - 1].bottom - 0.5), at.map((r) => r.top))
   look('sixty')
@@ -224,7 +222,7 @@ await z(1300)
     await z(1100)
     const it = slow('stop_many'),
       asks = R.many[45]
-    find(older, said('Stop all {n}', { n: $$('li', older).length })).click()
+    stopOld().click()
     await z(20)
     it.no(fail('shared'))
     await z(30)
@@ -236,7 +234,7 @@ await z(1300)
     // An old one does not scroll the list later: not after the window was closed, nor after another press.
     const some = R.many.slice(0, 60),
       reason = some.map((e) => (e === asks ? { ...e, state: 'Running', fail: fail('shared', { detail: 'turbo', ask: 'warned' }) } : e)),
-      all = () => find(older, said('Stop all {n}', { n: $$('li', older).length })).click()
+      all = () => stopOld().click()
     for (const name of ['closed', 'another press']) {
       answers.stop_many = null
       await put(some)
@@ -271,10 +269,10 @@ await z(1300)
   await z(900)
   answers.stop = null
   ok('what a row says is in sight', !!note(3131, said('Stop anyway')) && note(3131, said('Stop anyway')).getBoundingClientRect().bottom < box.getBoundingClientRect().bottom, [row(3131).getBoundingClientRect(), box.getBoundingClientRect()])
-  box.scrollTop = 900
+  box.scrollTop = 400
   await z(150)
   // Its bar, as a thin band can have a gap anywhere.
-  const drawn = (l) => ink(l.getBoundingClientRect().x - 14, middle(l) - 2, 4, 4) > 0.3,
+  const drawn = (l) => ink(l.getBoundingClientRect().x - 26, middle(l) - 2, 4, 4) > 0.3,
     seen = lines().map(row).filter((l) => l.getBoundingClientRect().top > $('.map').getBoundingClientRect().top + 20 && l.getBoundingClientRect().bottom < $('.map').getBoundingClientRect().bottom - 20 && !l.matches('.off') && /[MG]B/.test(l.innerText))
   ok('the bands go with the rows', seen.length > 3 && seen.every(drawn), seen.map(drawn))
   await shot('sixty-below')
@@ -290,18 +288,26 @@ await z(1300)
   await z(700)
   look('a long name')
   await shot('long')
-  const cut = (e) => (e.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })), e.title)
-  ok('resting the pointer on what is cut off shows all of it', cut($('.name span', row(3000))) === long && cut($$('dd', detail).at(-1)) === `npm run ${long}` && !cut($('.name span', row(5173))), [cut($('.name span', row(3000))), cut($$('dd', detail).at(-1)), cut($('.name span', row(5173)))])
-  const [folder, command] = [$('.info p', detail), $$('dd', detail).at(-1)]
-  ok('a long folder and command have two lines, and can be selected', [folder, command].every((e) => getComputedStyle(e).webkitUserSelect === 'text' && e.clientHeight > 30 && e.clientHeight < 40), [folder, command].map((e) => [getComputedStyle(e).webkitUserSelect, e.clientHeight]))
+  const [name, folder, command] = [$('.name span', row(3000)), $('.info p', detail), $$('dd', detail).at(-1)]
+  ok('what is cut off shows all of it at once', tip(name) === long && tip(command) === `npm run ${long}` && tip(folder) === rows[0].dir && !tip($('.name span', row(5173))), [name, command, folder].map(tip))
+  tip($('header h1'))
+  ok('a long folder and command can be selected', [folder, command].every((e) => getComputedStyle(e).webkitUserSelect === 'text'))
   for (const [width, height] of [[880, 480], [1500, 940], [560, 360]]) {
     await size(width, height)
     await z(900)
-    const parts = [$('.map'), detail, older].map((e) => e.getBoundingClientRect())
-    ok(`the parts fit at ${width} by ${height}`, parts.every((r) => r.height > 100 && r.width > 200) && parts[0].bottom <= parts[1].top && parts[1].right <= parts[2].left && $('.window').scrollWidth <= Math.max(width, 880), parts)
+    const parts = [$('.map'), detail, older, acts()].map((e) => e.getBoundingClientRect())
+    ok(`the parts fit at ${width} by ${height}`, parts.every((r) => r.height > 50 && r.width > 200) && parts[0].height > 120 && parts[0].bottom <= parts[1].top && parts[1].right <= parts[2].left && parts[2].bottom <= parts[3].top && parts[3].bottom <= parts[1].bottom + 1 && $('.window').scrollWidth <= Math.max(width, 880), parts)
     if (width > 700) look(`${width} wide`)
     ok(`and the bands still end at the rows at ${width}`, band(3000) > 0.05, band(3000))
     await shot(`${width}`)
   }
   await size(1000, 655)
+}
+
+// Opened with a row that is stopped already, and no second look at the ports: the bands beside it are there.
+{
+  await put(off([5173]))
+  await open()
+  await z(1200)
+  ok('the bands are there after one look', [3000, 5432, 8080].every((p) => band(p) > 0.05) && band(5173) < 0.02, [3000, 5432, 8080, 5173].map(band))
 }

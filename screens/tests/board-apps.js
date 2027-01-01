@@ -1,38 +1,115 @@
-// The apps can be folded into one row. What is work stays, and all of them can be found.
-const app = (port, name, o = {}) => entry(port, name, { kind: 'App', dev: false, mem: 300e6, ...o }),
-  some = [web, app(1025, 'mailpit', { id: 'docker:mail', mem: 20e6 }), app(5434, 'postgres', { db: true, mem: 30e6 }), app(7265, 'Raycast'), app(44950, 'Figma'), app(52154, 'Claude Code')],
-  bar = () => $('.more.apps'),
-  gb = () => $('.total b').innerText.replace(/\s+/g, ' ')
+// What is no work stands in a tray, as cartridges. All of it can still be found, chosen and stopped.
+const some = [
+    web,
+    entry(1025, 'mailpit', { kind: 'App', dev: false, id: 'docker:mail', mem: 20e6 }),
+    entry(5434, 'postgres', { kind: 'App', dev: false, db: true, mem: 30e6 }),
+    ...[[7265, 'Raycast'], [44950, 'Figma'], [52154, 'Claude Code']].map(([port, name]) => entry(port, name, { kind: 'App', dev: false, mem: 300e6 })),
+  ],
+  figma = some[4],
+  tray = () => $('.tray'),
+  as = (o, rows = some) => rows.map((e) => (e.id === figma.id ? { ...e, ...o } : e)),
+  inside = (e, box) => {
+    const [a, b] = [e, box].map((one) => one.getBoundingClientRect())
+    return a.top >= b.top - 1 && a.bottom <= b.bottom + 1
+  }
 await z(1300)
-ok('one app alone has no row above it', !bar() && lines().length === 8)
 await put(some)
 await z(1200)
-ok('several have one, and are open at first', bar().innerText.trim() === said('{n} apps', { n: 3 }) && bar().ariaExpanded === 'true' && lines().join() === '3000,1025,5434,7265,44950,52154', [bar().innerText, lines()])
-ok('all of them count', gb() === '1.36 GB', gb())
-look('open apps')
-await shot('open')
-await hand(bar())
-await z(1200)
-ok('a click folds them, but no container and no database', bar().ariaExpanded === 'false' && lines().join() === '3000,1025,5434', lines())
-ok('the row says how much they take, and the sum leaves it out', bar().innerText.includes('900 MB') && gb() === '462 MB', [bar().innerText, gb()])
-ok('the row that was pressed keeps the focus', document.activeElement === bar())
-look('folded apps')
-await shot('folded')
-await put(some.map((e) => (e.name === 'Figma' ? { ...e, state: 'Stopped' } : e)))
-await z(100)
-ok('one that was stopped can be started again', lines().join() === '3000,1025,5434,44950' && !!key(44950), lines())
+ok('a container and a database are work, apps are not', lines().join() === '3000,1025,5434' && $$('button', tray()).length === 3, lines())
+ok('the tray says how many, and how much they take', $('p', tray()).innerText.replace(/\s+/g, ' ').trim() === `${said('Apps')} 3 900 MB` && total() === '462 MB', [tray().innerText, total()])
+look('a tray')
+
+// Chosen, stopped and started from there.
+await hand(app(44950))
+ok('a click chooses it, and it stays there', app(44950).ariaPressed === 'true' && !row(44950) && !$('li.selected') && detail.innerText.includes('Figma') && !!stopIt(44950) && document.activeElement === app(44950), detail.innerText)
+await z(1100)
+await shot('chosen')
+{
+  const it = slow()
+  click(stopIt(44950))
+  await z(20)
+  ok('it stops', last('stop').id === figma.id && app(44950).ariaLabel.includes(said('stopping')) && !row(44950), app(44950).ariaLabel)
+  await put(as({ state: 'Stopped' }))
+  it.end()
+  await z(40)
+  ok('stopped, it is grey and stays', !row(44950) && !!$('.dim', app(44950)) && tip(app(44950)) === `44950 Figma (${said('stopped')})` && $$('.tray .dim').length === 1, app(44950).outerHTML)
+  ok('and can be started again', !!find(acts(), said('Start {name} again', { name: 44950 })), acts().innerText)
+  look('a stopped app')
+  await shot('stopped')
+  answers.stop = null
+}
+
+// One that has something to say comes out of the tray, and into sight.
+for (const [name, code, o] of [
+  ['asks', 'shared', { detail: 'turbo', ask: 'warned' }],
+  ['did not stop', 'slow', { ask: 'force' }],
+  ['is refused', 'denied', {}],
+]) {
+  const long = [...R.many.slice(0, 40).map((e) => ({ ...e, old: false })), ...some.slice(1)]
+  await put(long)
+  $('.scroll').scrollTop = 0
+  app(44950).click()
+  await z(1100)
+  const it = slow()
+  click(stopIt(44950))
+  await z(20)
+  it.no(fail(code, o))
+  await z(900)
+  ok(`one that ${name} is a row in sight`, !app(44950) && !!row(44950) && inside(row(44950), $('.scroll')) && !!$('[role=alert]', row(44950)), [!!app(44950), row(44950)?.getBoundingClientRect().top])
+  await put(as({ fail: fail(code, o) }, long))
+  ok('and stays one while it says so', !!$('[role=alert]', row(44950)))
+  if (name === 'asks') look('an app that asks'), await shot('asks')
+  await put(long)
+  ok('until there is nothing to say', !row(44950) && !!app(44950))
+  answers.stop = null
+}
+await put(as({ state: 'Stopped', again: 'Copy' }))
+ok('one with only a command to copy is a row', !app(44950) && !!$('.copy', row(44950)), lines())
+await put(as({ state: 'Stopped', rest: { gone: [], still: ['helper'], line: '', whole: true, dir: '' } }))
+ok('and so is one that left something behind', !app(44950) && row(44950).innerText.includes('helper'), lines())
+
+// Cmd+K finds all of them.
 await put(some)
 await open()
-await z(300)
-ok('it stays so in the next window, and the next start', lines().length === 3 && localStorage.getItem('apps') === 'folded')
 tap('k', { metaKey: true })
 await z(200)
-const field = $('dialog input')
-field.value = '7265'
-field.dispatchEvent(new Event('input', { bubbles: true }))
-await z(150)
-ok('Cmd+K finds a folded one', !!$('dialog [role=option]') && $('dialog').innerText.includes('Raycast'), $('dialog').innerText.slice(0, 80))
-field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
-await z(900)
-ok('and shows it', !$('dialog') && row(7265)?.matches('.selected') && bar().ariaExpanded === 'true', lines())
-ok('without a word to the next start', localStorage.getItem('apps') === 'folded')
+{
+  const field = $('dialog input')
+  field.value = '7265'
+  field.dispatchEvent(new Event('input', { bubbles: true }))
+  await z(150)
+  ok('Cmd+K finds one', !!$('dialog [role=option]') && $('dialog').innerText.includes('Raycast'), $('dialog').innerText.slice(0, 80))
+  field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+  await z(900)
+  ok('and chooses it', !$('dialog') && app(7265).ariaPressed === 'true' && detail.innerText.includes('Raycast'), detail.innerText)
+}
+
+// Forty apps, in the smallest window too.
+{
+  const forty = [...work, ...Array.from({ length: 60 }, (_, i) => entry(45000 + i, `App ${i}`, { kind: 'App', dev: false, mem: 20e6 }))]
+  await put(forty)
+  for (const [width, height] of [[1000, 655], [880, 480]]) {
+    await size(width, height)
+    await z(900)
+    const list = $('div', tray()),
+      parts = [$('.map'), tray(), detail].map((e) => e.getBoundingClientRect())
+    ok(`two rows of them, and the others scroll, at ${width}`, list.clientHeight === 52 && list.scrollHeight > 60, [list.clientHeight, list.scrollHeight])
+    ok('nothing lies on another', parts[0].height > 120 && parts.every((r, i) => !i || r.top >= parts[i - 1].bottom) && parts[2].bottom <= height, parts)
+    look(`sixty apps at ${width}`)
+    await shot(`sixty-${width}`)
+  }
+  await size(1000, 655)
+  tap('k', { metaKey: true })
+  await z(200)
+  const field = $('dialog input')
+  field.value = '45059'
+  field.dispatchEvent(new Event('input', { bubbles: true }))
+  await z(150)
+  field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+  await z(900)
+  ok('the chosen one comes into sight in the tray', inside(app(45059), $('div', tray())), app(45059).getBoundingClientRect())
+}
+await put([web])
+ok('no apps, no tray', !tray() && lines().length === 1)
+look('no tray')
+await shot('none')

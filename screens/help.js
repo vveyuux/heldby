@@ -12,9 +12,9 @@ const z = (ms) => new Promise((r) => setTimeout(r, ms)),
     for (let i = 0; i < 40 && !so(); i++) await z(50)
     return so()
   },
-  /** Takes a picture. In every one of them the floor of the scene has the colour of the cards. */
+  /** Takes a picture. In every one of them the floor of the scene has the colour of the other screen. */
   shot = async (name) => {
-    const [scene, map] = ['.detail', '.map'].map((s) => $(s)?.getBoundingClientRect()),
+    const [scene, map] = ['.detail', '.glass'].map((s) => $(s)?.getBoundingClientRect()),
       points = scene ? [[scene.left + 6, scene.top + 24], [map.left + 8, map.top + 60]] : [],
       [floor, card] = await webkit.messageHandlers.shot.postMessage([name, points.filter(([x, y]) => x < innerWidth && y < innerHeight)])
     if (card) ok(`${name}: the floor is the card`, floor.every((v, i) => Math.abs(v - card[i]) < 4), [floor, card])

@@ -1,6 +1,6 @@
 const { entry, fail, of } = R,
   rows = () => $$('li', $('ul')),
-  high = screen === 'board' ? 30 : 39, // on the map a row is slim
+  high = screen === 'board' ? 26 : 39, // on the map a row is slim
   row = (port) => rows().find((l) => parseInt($('b', l).textContent) === port),
   box = $('ul').closest('.scroll, section'),
   key = (port) => $('[role=switch]', row(port)),
@@ -15,12 +15,13 @@ await z(500)
 
 look('8 rows')
 await shot('8')
-ok('8 rows, and an answer that came late is left out', rows().length === 8 && !row(9999), rows().length)
+ok('8 rows, and an answer that came late is left out', rows().length === (screen === 'board' ? 7 : 8) && // the app is in the tray
+   !row(9999), rows().length)
 {
   const line = row(3000).getBoundingClientRect(),
     place = key(3000).getBoundingClientRect()
   ok('the place to press', place.width === 46 && place.height === high && line.height === high && place.top === line.top && place.right <= line.right, place)
-  ok('a row says how many ports it has', /8080\s*\+1/.test(row(8080).innerText), row(8080).innerText)
+  ok('a row says how many ports it has', /8080[^]*shop-api\s*\+1/.test(row(8080).innerText), row(8080).innerText)
   ok('a switch has a name', key(3000).getAttribute('aria-label') === '3000 shop-web' && key(3000).getAttribute('aria-checked') === 'true')
 }
 

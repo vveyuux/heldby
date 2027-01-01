@@ -6,14 +6,24 @@ const { entry, nobody, fail, of, eight, answers } = R,
   key = (port) => $('[role=switch]', row(port)),
   pick = (port) => $('.pick', row(port)),
   project = (name) => $$('.project').find((p) => p.innerText.trim().startsWith(name)),
-  /** The button that stops a whole project. */
-  whole = (name) => $('button.gh', project(name)),
+  /** The switch of a whole project, and what its label says. */
+  whole = (name) => $('[role=switch]', project(name)),
+  stops = (name) => whole(name)?.dataset.tip,
+  /** The seven that are work. The app stands in the tray. */
+  work = eight.slice(0, 7),
+  app = (port) => $$('.tray button').find((b) => b.ariaLabel.startsWith(`${port} `)),
+  /** What the label says while the pointer is on this. */
+  tip = (e) => (e.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })), $('.tip').matches(':popover-open') ? $('.tip').textContent : ''),
   note = (port, text) => $$('.note button', row(port)).find((b) => b.innerText.includes(text)),
   detail = $('.detail'),
+  /** The buttons for the chosen one. */
+  acts = () => $('.acts'),
+  total = () => `${$('.total [role=img]').ariaLabel} ${$('.total div > :last-child').innerText}`,
   older = $('.older'),
-  find = (box, text) => $$('button', box).find((b) => shown(b) && b.innerText.trim() === text),
+  stopOld = () => $('[role=switch]', older),
+  find = (box, text) => box && $$('button', box).find((b) => shown(b) && b.innerText.split('\n')[0].trim() === text),
   says = () => $('header [role=status]').innerText.trim(),
-  stopIt = (port) => find(detail, said('Stop {name}', { name: port })),
+  stopIt = (port) => find(acts(), said('Stop {name}', { name: port })),
   put = async (rows, at) => {
     await z(5)
     R.show(rows, at)

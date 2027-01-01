@@ -41,12 +41,13 @@
     return { ...(await said), copied: await written }
   }
 
-  let tip: HTMLElement
+  /** Not there yet when the first focus comes, as the opening screen takes it at once. */
+  let tip: HTMLElement | undefined
   /** What the label is about. It stays while the pointer is on the same. */
   let about: Element | null = null
   function hush() {
     about = null
-    if (tip.matches(':popover-open')) tip.hidePopover()
+    if (tip?.matches(':popover-open')) tip.hidePopover()
   }
   /** Says at once what a mark stands for, and all of a text that is cut off. */
   function tell(e: Event) {
@@ -59,7 +60,7 @@
       if (textOverflow !== 'ellipsis' && !(+webkitLineClamp > 0)) continue
       if (el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight) [at, text] = [el, el.innerText.replace(/\s+/g, ' ').trim()]
     }
-    if (!at || !text) return hush()
+    if (!at || !text || !tip) return hush()
     if (at === about && tip.textContent === text) return
     hush()
     about = at

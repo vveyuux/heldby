@@ -250,12 +250,21 @@
 
   .slim .pick {
     grid-template-columns: 44px minmax(0, 1fr) auto;
+    gap: 7px;
     padding-left: 8px;
     border-radius: 6px;
   }
 
   .slim .pick.folds {
     grid-template-columns: 44px minmax(0, 1fr) auto 37px;
+  }
+
+  .slim .name {
+    gap: 7px;
+  }
+
+  .slim small {
+    margin-left: -3px;
   }
 
   .slim .note {

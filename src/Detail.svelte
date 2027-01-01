@@ -73,7 +73,7 @@
   {#if entry}
     <div class="info">
       <div class="top">
-        <Num text={`${port}`} step={3.4} off={!runs} />
+        <Num text={`${port}`} step={3.4} off={!runs} still={!open} />
         <h2>
           {called(entry, language.now)}
           {#if entry.many.length}<span class="m">×{entry.many.length}</span>{/if}
@@ -132,8 +132,11 @@
     align-items: center;
   }
 
+  /* Ticks on their way to a shorter number go behind it. */
   h2 {
+    position: relative;
     min-width: 0;
+    background: var(--screen);
     overflow: hidden;
     margin: 0;
     font-size: 17px;
