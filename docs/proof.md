@@ -232,3 +232,16 @@ Not tried:
 - A real service that the system keeps running, and whether the command that HeldBy shows for it works. Homebrew ran no service on the Mac, and nothing was installed or started for this.
 - cargo-tauri, forego, `dotnet watch`, watchexec, Vercel, and `turbo dev` with a container on Ubuntu.
 - The same from the screen of HeldBy. The test called the functions behind it.
+
+## 6. Updating itself
+
+2027-01-01, macOS 26.5.2. Two throwaway builds of HeldBy, 0.0.1 and 0.0.2, with their own identifier and a throwaway key, and a server on the same Mac in the place of GitHub. The page of 0.0.1 asked for the update by itself, as the button **Update** does.
+
+| The file | What happened |
+| --- | --- |
+| Signed with another key | downloaded and refused: it says that the key is another one. 0.0.1 stayed and went on running |
+| Signed with the right key | 0.0.2 took its place and opened by itself about a second later. One HeldBy was running, not two |
+
+HeldBy asked only for `latest.json` and the file, with `tauri-plugin-updater/2.14.1` as its name and nothing about HeldBy or its version.
+
+Not tried yet: a real release from GitHub, an app in Applications that macOS keeps from being changed, and Windows and Linux.

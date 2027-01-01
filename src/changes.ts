@@ -10,7 +10,7 @@ export type Version = { version: string; day: string; brief?: Line; new?: Change
 export const changes: Version[] = [
   {
     version: '0.1.0',
-    day: '2026-12-31',
+    day: '2027-01-02',
     brief: { en: 'The first version. See what holds a port, stop exactly that, and start it again.', th: 'เวอร์ชันแรก ดูว่าใครใช้ port อยู่ หยุดแค่ตัวนั้น แล้วเปิดกลับมาใหม่ได้' },
     new: [
       { name: { en: 'Type a port, press Enter', th: 'พิมพ์เลข port แล้วกด Enter' }, en: 'That stops the program that holds it. The small screen opens from the menu bar or the tray, or with a shortcut.', th: 'ตัวที่ใช้ port นั้นอยู่ก็หยุด จอเล็กเปิดได้จากแถบเมนู, tray หรือคีย์ลัด' },
