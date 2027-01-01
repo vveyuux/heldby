@@ -1,26 +1,32 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte'
   import type { Entry } from './api.ts'
   import { art } from './faces.svelte.ts'
   import { age, called, weight } from './format.ts'
   import { language, t } from './i18n.svelte.ts'
   import Num from './Num.svelte'
   import Stage from './Stage.svelte'
+  import Took from './Took.svelte'
 
   type Props = {
     entry: Entry | null
     /** It is not on the map any more, and what happened to it, if that is news. */
     gone: boolean
     news: string
+    /** Docker has not told the memory of its containers yet. */
+    reading: boolean
     /** The window is open. */
     open: boolean
+    copy: (id: string, text: string) => Promise<{ copied: boolean }>
+    say: (text: () => string) => void
   }
-  let { entry, gone, news, open }: Props = $props()
+  let { entry, gone, news, reading, open, copy, say }: Props = $props()
 
   const face = $derived(entry && art(entry))
   const runs = $derived(!!entry && !gone && (entry.state === 'Running' || entry.state === 'Stopping'))
   const port = $derived(entry?.ports[0] ?? 0)
-  const also = $derived(entry && entry.ports.length > 1 && !entry.many.length ? t('Also on {ports}', { ports: entry.ports.slice(1).join(', ') }) : '')
-  const about = $derived(entry ? entry.dir || (entry.id.startsWith('docker:') ? t('Docker container') : '') : '')
+  const also = $derived(entry && entry.ports.length > 1 && !entry.many.length ? t('Also on {ports}', { ports: '\n' }).split('\n') : null)
+  const about = $derived(entry?.id.startsWith('docker:') ? t('Docker container') : '')
   const facts = $derived.by((): [string, string][] => {
     if (!entry) return []
     const command: [string, string][] = entry.cmd && !entry.many.length ? [[t('Started with'), entry.cmd]] : []
@@ -29,14 +35,37 @@
     const state = { Running: time, Stopping: t('stopping'), Starting: t('starting'), Stopped: t('stopped') }[entry.state]
     return [
       ...(entry.many.length ? [] : [[t('Running for'), state] as [string, string]]),
-      [t('Memory'), !runs ? '0 MB' : entry.mem === null ? t('not known') : weight(entry.mem)],
+      [t('Memory'), !runs ? '0 MB' : entry.mem === null ? t(reading ? 'reading' : 'not known') : weight(entry.mem)],
       ...command,
     ]
   })
 
+  /** What was copied last, for as long as its mark says so. */
+  let took = $state('')
+  let timer = 0
+  async function take(text: string) {
+    if (!(await copy(entry!.id, text)).copied) return say(() => t("It couldn't be copied."))
+    say(() => t('Copied'))
+    took = text
+    clearTimeout(timer)
+    timer = setTimeout(() => (took = ''), 2000)
+  }
+
   /** Which cartridge it is. Every look brings a new entry, and a started program a new id, but it falls into its slot only once. */
   const what = $derived(face && entry && [port, entry.name, 'icon' in face ? face.icon.s : 'image' in face ? face.image : face.letter].join('\n'))
 </script>
+
+{#snippet number()}
+  <Num text={`${port}`} step={3.4} off={!runs} still={!open} />
+{/snippet}
+
+<!-- A press copies all of it, also what is cut off. -->
+{#snippet text(what: string, drawn?: Snippet)}
+  <button class="copy" aria-label={t('Copy {name}', { name: what })} onclick={(e) => e.detail < 2 && take(what)}>
+    {#if drawn}{@render drawn()}{:else}<span>{what}</span>{/if}
+    <Took is="text" on={took === what} />
+  </button>
+{/snippet}
 
 <section class="screen detail" tabindex="-1">
   {#if entry && open}
@@ -45,19 +74,19 @@
   {#if entry}
     <div class="info">
       <div class="top">
-        <Num text={`${port}`} step={3.4} off={!runs} still={!open} />
+        {@render text(`${port}`, number)}
         <h2>
           {called(entry, language.now)}
           {#if entry.many.length}<span class="m">×{entry.many.length}</span>{/if}
-          {#if also}<span class="m also">{also}</span>{/if}
+          {#if also}<span class="m also">{also[0]}{#each entry.ports.slice(1) as one, i (one)}{i ? ', ' : ''}<button aria-label={t('Copy {name}', { name: one })} data-tip={t('Copy {name}', { name: one })} onclick={(e) => e.detail < 2 && take(`${one}`)}>{one}</button>{/each}{also[1]}</span>{/if}
         </h2>
       </div>
-      <p class={{ news }}>{news || about}</p>
+      <p class={{ news }}>{#if news || !entry.dir}{news || about}{:else}{@render text(entry.dir)}{/if}</p>
       <dl>
         {#each facts as [name, value] (name)}
           <div>
             <dt class="m">{name}</dt>
-            <dd>{value}</dd>
+            <dd>{#if value === entry.cmd}{@render text(value)}{:else}{value}{/if}</dd>
           </div>
         {/each}
       </dl>
@@ -115,16 +144,65 @@
     text-overflow: ellipsis;
   }
 
-  /* All of it can be selected. */
   p,
   dd {
     overflow: hidden;
     margin: 0;
     text-overflow: ellipsis;
     white-space: nowrap;
-    cursor: text;
-    user-select: text;
-    -webkit-user-select: text;
+  }
+
+  .copy {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    max-width: 100%;
+    color: inherit;
+    transition:
+      color 0.18s,
+      scale 0.16s ease-out;
+  }
+
+  /* It gives way from the side it begins at, so the text keeps its place. */
+  .copy:active {
+    transform-origin: left;
+    scale: 0.98;
+  }
+
+  .top .copy {
+    flex: none;
+  }
+
+  .copy > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .copy :global(svg) {
+    width: 13px;
+    height: 13px;
+    color: var(--low);
+  }
+
+  .copy:hover,
+  .also button:hover,
+  .copy:hover :global(svg) {
+    color: var(--ink);
+  }
+
+  .copy:focus-visible {
+    outline-offset: -1px;
+  }
+
+  .also button {
+    color: inherit;
+    transition: color 0.18s;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .copy:active {
+      scale: none;
+    }
   }
 
   p {

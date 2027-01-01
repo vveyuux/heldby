@@ -32,12 +32,14 @@ export const press = (id: string, run: () => void) => ({
   },
 })
 
-/** In the tray a neighbour comes from the side. */
-const place = (el: HTMLElement) => {
+/** A cartridge in the tray, which can have a row too. */
+export const inTray = (id: string) => `tray:${id}`
+const spot = (el: HTMLElement): Spot => {
   const { top, left } = el.getBoundingClientRect()
-  return el.closest('.tray') ? top + left : top
+  // In the tray a neighbour comes from the side.
+  return el.closest('.tray') ? { id: inTray(el.dataset.id!), y: top + left } : { id: el.dataset.id!, y: top }
 }
-const spots = () => [...document.querySelectorAll<HTMLElement>('[data-id]:not([inert])')].map((el) => ({ id: el.dataset.id!, y: place(el) }))
+const spots = () => [...document.querySelectorAll<HTMLElement>('[data-id]:not([inert])')].map(spot)
 
 /** Every change that the person did not just ask for goes through here, so that no click lands on what it moved. */
 export function steadily(change: () => void) {

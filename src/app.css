@@ -224,6 +224,15 @@ label:has(input:not([type])) {
 
 .gh .gone {
   visibility: hidden;
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .gh span {
+    transition:
+      opacity 0.18s ease-out,
+      visibility 0.18s;
+  }
 }
 
 /* The place to press is as high as the row and 46px wide, the switch in it is 27 by 15. */

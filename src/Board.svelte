@@ -3,9 +3,10 @@
   import type { Attachment } from 'svelte/attachments'
   import { prefersReducedMotion } from 'svelte/motion'
   import { version } from '../package.json'
-  import { onHidden, onShow, onShown, openBoard, quit, ready, rename, type Entry, type Fail, type Snapshot } from './api.ts'
+  import { onExposed, onHidden, onShow, onShown, openBoard, quit, ready, rename, type Entry, type Fail, type Snapshot } from './api.ts'
   import Acts from './Acts.svelte'
   import Appearance from './Appearance.svelte'
+  import { expose } from './awake.ts'
   import Changes from './Changes.svelte'
   import { colours } from './colours.svelte.ts'
   import { Desk } from './desk.svelte.ts'
@@ -22,7 +23,7 @@
   import Older from './Older.svelte'
   import Opening from './Opening.svelte'
   import Palette from './Palette.svelte'
-  import { flat, fresh, held, shelve, stoppable, tucked } from './pick.ts'
+  import { aside, flat, fresh, held, shelve, stoppable, tucked } from './pick.ts'
   import Rename from './Rename.svelte'
   import Row from './Row.svelte'
   import Settings from './Settings.svelte'
@@ -117,17 +118,20 @@
   const says = $derived(desk.said && desk.clock - desk.said.at >= 3000 ? '' : desk.says)
 
   // The map.
-  /** The group of those that belong to the system or to nobody known. No project of Rust is called that. */
-  const [OTHERS, APPS] = ['others', 'apps']
+  /** The groups that are no project: work without one, and what stands in the tray, an app or one of the system. Rust has only the first. */
+  const NONE: Record<string, 'No project' | 'Apps' | 'Others'> = { apps: 'No project', tray: 'Apps', others: 'Others' }
+  const within = (e: Entry) => (tucked(e) ? 'others' : aside(e) ? 'tray' : e.group)
+  /** The tray has a sum of its own, so a row of it is no part of the work, and its band comes from there. */
+  const counts = (group: string) => group !== 'tray' && group !== 'others'
   const shelf = $derived(shelve(all, picked, opened))
   const rows = $derived(
-    shelf.rows.flatMap((e) => [e, ...(opened[e.id] ? e.many : [])].map((entry) => ({ entry, group: tucked(e) ? OTHERS : entry.group }))),
+    shelf.rows.flatMap((e) => [e, ...(opened[e.id] ? e.many : [])].map((entry) => ({ entry, group: within(e) }))),
   )
   const sums = (entries: Entry[]) => sum(entries.filter((e) => e.state !== 'Stopped'))
   const projects = $derived(
     [...new Set(rows.map(({ group }) => group))].map((group) => {
-      const its = shelf.rows.filter((e) => (tucked(e) ? OTHERS : e.group) === group)
-      const own = group === APPS || group === OTHERS ? null : its[0]
+      const its = shelf.rows.filter((e) => within(e) === group)
+      const own = group in NONE ? null : its[0]
       const stop = own ? its.filter(stoppable) : []
       /** These can be started again together, when none of them runs. */
       const start = own ? its.filter((e) => e.state === 'Stopped' && e.again === 'Switch') : []
@@ -135,7 +139,7 @@
       return {
         group,
         own,
-        name: own ? own.project : t(group === APPS ? 'No project' : 'Others'),
+        name: own ? own.project : t(NONE[group]),
         mem: sums(its),
         off: its.every((e) => e.state === 'Stopped'),
         on: stop.length > 0 || its.some((e) => e.state === 'Starting'),
@@ -150,7 +154,11 @@
     }),
   )
   const stopped = $derived(now?.restartable ?? 0)
-  const total = $derived(size(projects.reduce((all, { mem }) => all + mem, 0)))
+  /** Docker tells the memory of its containers later than all else, and nothing is known before the first look. Until then no number is the whole one. */
+  const reading = $derived(now ? now.reading : !fail)
+  const work = $derived(projects.reduce((all, { group, mem }) => all + (counts(group) ? mem : 0), 0))
+  const total = $derived(reading && !work ? ['––', t('reading')] : size(work))
+  const waits = (e: Entry) => reading && e.mem === null && e.state !== 'Stopped' && e.id.startsWith('docker:')
 
   let box = $state<HTMLElement>()
   let list: HTMLElement
@@ -179,13 +187,23 @@
     }
   }
 
+  /** How thick a band is while nobody knows how much memory it stands for. */
+  const SOME = 120e6
   // An open row leaves its memory to those in it.
   const streams = $derived(
-    rows.map(({ entry, group }) => ({ id: entry.id, group, state: entry.state, mem: opened[entry.id] ? null : entry.mem, color: shade(entry, all, colours()) })),
+    rows.map(({ entry, group }) => ({
+      id: entry.id,
+      group,
+      state: entry.state,
+      mem: opened[entry.id] ? null : waits(entry) ? SOME : entry.mem,
+      pale: waits(entry),
+      below: !counts(group),
+      color: shade(entry, all, colours()),
+    })),
   )
   const plan = $derived(layout(streams, height, notes))
   function color(group: string) {
-    const at = group === OTHERS ? -1 : hue(group, colours())
+    const at = group in NONE ? -1 : hue(group, colours())
     return at < 0 ? 'var(--apps)' : `var(--p${at})`
   }
   $effect(() => {
@@ -330,6 +348,7 @@
       finding = false
       then = () => ask(true)
     })
+    await onExposed(expose)
     if (changed() || opening) await openBoard()
   }
   void listen().catch(quiet).then(ready).catch(quiet)
@@ -458,15 +477,15 @@
       </div>
       <div class="total">
         <p>{t('Your work uses')}</p>
-        <div><Num text={total[0]} step={total[0].length > 4 ? 2.7 : 3.2} still={!lives} /><span>{total[1]}</span></div>
+        <div class={{ unknown: reading && !work }}><Num text={total[0]} step={total[0].length > 4 ? 2.7 : 3.2} off={reading} still={!lives} /><span>{total[1]}</span></div>
       </div>
-      {#if !rows.length}<p class="none">{all.length ? t('None of your projects holds a port') : !now && fail ? words(fail, 0, [], language.now) : t(now ? 'No port is open' : 'Looking at the ports')}</p>{/if}
+      {#if !rows.length}<p class="none">{all.length && !reading ? t('None of your projects holds a port') : !now && fail ? words(fail, 0, [], language.now) : t(reading ? 'Looking at the ports' : 'No port is open')}</p>{/if}
     </section>
 
     <div class="low">
       <div>
-        <Tray apps={shelf.apps} rest={shelf.rest} {picked} onpick={choose} />
-        <Detail entry={chosen ?? kept} gone={!chosen} {news} open={lives} />
+        <Tray apps={shelf.apps} rest={shelf.rest} {picked} onpick={select} />
+        <Detail entry={chosen ?? kept} gone={!chosen} {news} {reading} open={lives} {copy} say={(text) => desk.say(text)} />
       </div>
       <div>
         <Older entries={now && old} busy={old.length === 0 && desk.jobs.some((job) => job.entries.every((e) => e.old))} onpick={select} onstop={(entries) => desk.halt(entries)} />
@@ -757,6 +776,11 @@
     display: flex;
     gap: 8px;
     align-items: end;
+  }
+
+  /* Dashes stand in the middle of their line, and so does the word beside them. */
+  .total .unknown {
+    align-items: center;
   }
 
   .total span {

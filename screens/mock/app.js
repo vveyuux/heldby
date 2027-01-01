@@ -82,7 +82,7 @@
   /** Ports that no row holds, as those of the system. */
   let others = [22]
   const held = () => entries.flatMap((e) => (e.many.length ? e.many : e)).filter((e) => e.state !== 'Stopped')
-  const snapshot = (at = Date.now()) => ({ entries, taken: [...others, ...held().flatMap((e) => e.ports)], docker: 'ready', restartable: entries.filter((e) => e.state === 'Stopped').length, at, fail: __rust.unread })
+  const snapshot = (at = Date.now()) => ({ entries, taken: [...others, ...held().flatMap((e) => e.ports)], docker: 'ready', restartable: entries.filter((e) => e.state === 'Stopped').length, at, fail: __rust.unread, reading: __rust.reading ?? false })
   let settings = { language: null, shortcut: 'Ctrl+Alt+P', autostart: false, sound: true, theme: null, tint: 'Ember', logo: 'Loose night', icon: location.search.includes('check=settings') ? 'Lift night Rose' : 'Loose night Ember' }
   if (!location.search.includes('check=board-opening')) localStorage.setItem('met', 'yes')
   if (location.search.includes('check=palette')) localStorage.setItem('version', '0.0.9')

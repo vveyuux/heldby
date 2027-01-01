@@ -5,6 +5,7 @@
   import { language, t } from './i18n.svelte.ts'
   import { stoppable } from './pick.ts'
   import Sign from './Sign.svelte'
+  import Took from './Took.svelte'
   import { leave } from './sound.ts'
   import { press } from './steady.ts'
   import { why } from './why.ts'
@@ -53,7 +54,7 @@
   {#if !brief && runs && !entry.many.length && entry.kind !== 'System' && entry.kind !== 'Unknown'}
     <button class="gh" data-id="open:{beside}" {...press(`open:${beside}`, () => openUrl(link).then(leave, () => say(() => t("The browser didn't open. Copy the link instead."))))}><Sign is="open" />{t('Open')}</button>
     <button class="gh" data-id="copy:{beside}" {...press(`copy:${beside}`, take)}>
-      <Sign is={copied ? 'done' : 'copy'} />
+      <Took is="copy" on={copied} />
       <span class="both"><span class={{ gone: copied }}>{t('Copy link')}</span><span class={{ gone: !copied }}>{t('Copied')}</span></span>
     </button>
   {/if}

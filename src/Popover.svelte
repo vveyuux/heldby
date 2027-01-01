@@ -12,7 +12,7 @@
   import { MAC } from './keys.ts'
   import { look } from './look.svelte.ts'
   import Num from './Num.svelte'
-  import { flat, fresh, held as count, holders, isPort, next, number as only, pick, shelve, stoppable, tucked } from './pick.ts'
+  import { aside, flat, fresh, held as count, holders, isPort, next, number as only, pick, shelve, stoppable, tucked } from './pick.ts'
   import Row from './Row.svelte'
   import { eject, ejectAll, fill, free, held as owned, key, pick as touch } from './sound.ts'
   import { spell } from './spell.ts'
@@ -59,7 +59,8 @@
   const lines = $derived.by(() => {
     const hits = new Set(found.hits)
     const best = found.hits.values()
-    return [shelf.rows, shelf.apps, shelf.rest].flatMap((part) =>
+    const left = (part: Entry[]) => part.filter((e) => !shelf.rows.includes(e))
+    return [shelf.rows, left(shelf.apps), left(shelf.rest)].flatMap((part) =>
       part.flatMap((e, i) => {
         const row = q && hits.has(e) ? best.next().value! : e
         const hit = q ? hits.has(e) : part === shelf.rows
@@ -113,7 +114,7 @@
 
   const bars = $derived.by(() => {
     const still = new Map([...desk.jobs.flatMap((job) => job.entries), ...leaving].map((e) => [e.id, e]))
-    return all.filter((e) => shelf.rows.includes(e) || (q && found.hits.includes(e))).map((e) => still.get(e.id) ?? e)
+    return all.filter((e) => !(aside(e) || tucked(e)) || (q && found.hits.includes(e))).map((e) => still.get(e.id) ?? e)
   })
   $effect(() => {
     void look.tint

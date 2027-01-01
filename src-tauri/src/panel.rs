@@ -168,6 +168,66 @@ mod grow {
     }
 }
 
+/// Mission Control shows the big window while another app has the focus, and then it has to move.
+#[cfg(target_os = "macos")]
+mod exposed {
+    use super::*;
+    use objc2::rc::{autoreleasepool, Retained};
+    use objc2::runtime::AnyObject;
+    use objc2_foundation::{ns_string, NSArray, NSDictionary, NSNumber, NSString};
+    use std::sync::atomic::AtomicU32;
+
+    type Windows = NSArray<NSDictionary<NSString, AnyObject>>;
+    #[link(name = "CoreGraphics", kind = "framework")]
+    extern "C" {
+        fn CGWindowListCopyWindowInfo(option: u32, relative: u32) -> *mut Windows;
+    }
+    const ON_SCREEN: u32 = 1;
+    /// The windows that the Dock lays over every screen then, seen on macOS 26.5. The system tells it in no other way.
+    const LAYER: isize = 18;
+
+    pub fn now() -> bool {
+        autoreleasepool(|_| {
+            // SAFETY: the array is ours, and a list of windows is what its type says
+            let all = unsafe { Retained::from_raw(CGWindowListCopyWindowInfo(ON_SCREEN, 0)) };
+            let is = |window: &NSDictionary<NSString, AnyObject>| {
+                let layer = window.objectForKey(ns_string!("kCGWindowLayer"))?;
+                let owner = window.objectForKey(ns_string!("kCGWindowOwnerName"))?;
+                let dock = owner
+                    .downcast::<NSString>()
+                    .ok()?
+                    .isEqualToString(ns_string!("Dock"));
+                Some(dock && layer.downcast::<NSNumber>().ok()?.as_isize() == LAYER)
+            };
+            all.is_some_and(|all| all.iter().any(|window| is(&window) == Some(true)))
+        })
+    }
+
+    /// Tells the page, until the window has the focus again or is closed. One look takes about 0.3 ms.
+    pub fn watch(app: &AppHandle) {
+        static TURN: AtomicU32 = AtomicU32::new(0);
+        let turn = TURN.fetch_add(1, Ordering::Relaxed) + 1;
+        let app = app.clone();
+        std::thread::spawn(move || {
+            let mut was = false;
+            let mut tell = |is: bool| {
+                if is != std::mem::replace(&mut was, is) {
+                    let _ = app.emit_to("board", "exposed", is);
+                }
+            };
+            let waits = || {
+                let other = USED.load(Ordering::Relaxed) || CLOSED.load(Ordering::Relaxed);
+                !other && TURN.load(Ordering::Relaxed) == turn
+            };
+            while waits() {
+                tell(now());
+                std::thread::sleep(Duration::from_millis(250));
+            }
+            tell(false);
+        });
+    }
+}
+
 /// Someone who starts HeldBy sees the big window. Only the start with the computer opens nothing.
 struct Start {
     /// The big window still has to open.
@@ -226,6 +286,8 @@ pub fn init(app: &AppHandle, store: &mut Store) -> tauri::Result<()> {
     let board = window(app, "board")?;
     #[cfg(target_os = "macos")]
     grow::with_page(&board)?;
+    #[cfg(target_os = "macos")]
+    let away = app.clone();
     board.clone().on_window_event(move |event| match event {
         WindowEvent::CloseRequested { api, .. } => {
             api.prevent_close();
@@ -249,6 +311,10 @@ pub fn init(app: &AppHandle, store: &mut Store) -> tauri::Result<()> {
         // It can come back by itself: from the Dock, or after Cmd+H. And while nobody used it, not all of it was read.
         WindowEvent::Focused(on) => {
             let used = USED.swap(*on, Ordering::Relaxed);
+            #[cfg(target_os = "macos")]
+            if !on {
+                exposed::watch(&away);
+            }
             if *on && !(BOARD.swap(true, Ordering::Relaxed) && used) {
                 opened();
             }
@@ -1180,6 +1246,13 @@ mod tests {
         }
         assert_eq!(view(false, true, false, false), View::Idle);
         assert_eq!(view(false, true, true, false), View::Away);
+    }
+
+    /// Only that the system can be asked: Mission Control itself can only be seen by hand.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_windows_on_the_screen_can_be_read() {
+        exposed::now();
     }
 
     #[test]

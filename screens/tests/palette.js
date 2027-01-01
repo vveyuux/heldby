@@ -68,6 +68,10 @@ if (screen === 'popover') {
   ok('it opens, and the field has the keys', !!dialog()?.open && document.activeElement === field(), document.activeElement.outerHTML.slice(0, 80))
   ok('the first row is chosen', picked() === '3000 shop-web', picked())
   ok('a press on a row leaves the keys in the field', !options()[2].dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })) && document.activeElement === field())
+  {
+    const heads = $$('[role=listbox] h3').map((h) => h.textContent)
+    ok('it is in sections', heads.join() === ['shop', 'blog', 'landing', ...['Apps', 'Projects', 'Commands'].map(said), 'HeldBy'].join(), heads)
+  }
   look('open')
   await z(200) // the dialog fades in
   await shot('open')
@@ -96,6 +100,7 @@ if (screen === 'popover') {
   press('ArrowDown')
   await z(20)
   ok('and down again the first', options().indexOf(chosen()) === 0)
+  ok('with its heading in sight', $('[role=listbox]').scrollTop < 2, $('[role=listbox]').scrollTop)
   press('PageDown')
   await z(20)
   ok('page down is eight', options().indexOf(chosen()) === 8)

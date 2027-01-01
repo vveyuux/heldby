@@ -37,8 +37,8 @@ export type Entry = {
   cancel: boolean
   many: Entry[]
 }
-/** `at` is when the look at the ports began, on the clock of `onShown`. `fail` is why there is no later one, when the last looks failed. */
-export type Snapshot = { entries: Entry[]; taken: number[]; docker: 'missing' | 'off' | 'slow' | 'ready'; restartable: number; at: number; fail: Fail | null }
+/** `at` is when the look at the ports began, on the clock of `onShown`. `fail` is why there is no later one, when the last looks failed. `reading`: Docker was not heard yet, or not about the memory of its containers. */
+export type Snapshot = { reading: boolean; entries: Entry[]; taken: number[]; docker: 'missing' | 'off' | 'slow' | 'ready'; restartable: number; at: number; fail: Fail | null }
 export type Credit = { title: string; license: string; source: string; url: string | null; notice: string | null }
 /** Null is as on the computer. `logo` is the shape and its plate. `icon` is the logo and the tint that the icon of the app shows now. */
 export type Settings = { language: Language | null; shortcut: string; autostart: boolean; sound: boolean; theme: 'light' | 'dark' | null; tint: string; logo: string; icon: string }
@@ -83,6 +83,8 @@ export const onPorts = (f: (s: Snapshot) => void) => getCurrentWindow().listen<S
 export const onShown = (f: (at: number) => void) => getCurrentWindow().listen<number>('shown', (e) => f(e.payload))
 export const onHidden = (f: () => void) => getCurrentWindow().listen('hidden', f)
 export const onSettings = (f: (s: Settings) => void) => getCurrentWindow().listen<Settings>('settings', (e) => f(e.payload))
+/** Is Mission Control open while another app has the focus? Only on a Mac. */
+export const onExposed = (f: (now: boolean) => void) => getCurrentWindow().listen<boolean>('exposed', (e) => f(e.payload))
 /** What the big window should show, from `openBoard`. */
 export const onShow = (f: (what: Show) => void) => getCurrentWindow().listen<Show>('show', (e) => f(e.payload))
 export const onUpdate = (f: (u: Updates) => void) => getCurrentWindow().listen<Updates>('update', (e) => f(e.payload))

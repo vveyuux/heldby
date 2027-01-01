@@ -71,7 +71,7 @@ On Windows and Ubuntu 22.04 the unit tests passed and the installers were built,
 
 2027-01-01, macOS 26.5.2, in a release build with extra logging: when the window is zoomed and back, the page has a new width in every picture on the way, 19 of them in 0.35 seconds. Before, it kept the old one until the window stood still. The double click on the top of the window that asks for this: not tried in the built app.
 
-Not tried yet by hand: whether the map goes on moving in Mission Control.
+2027-01-02: without the focus the map stands still after 6 seconds, and Mission Control then showed a still picture. HeldBy now looks for the windows that the Dock lays over every screen while Mission Control is open. Those windows were seen on macOS 26.5.2. That the map moves there: not tried yet.
 
 ## 3. Start again
 

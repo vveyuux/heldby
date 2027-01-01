@@ -91,7 +91,7 @@ The button at the bottom right of the small screen opens the big window. It has 
 
 </div>
 
-Click a row or a cartridge to see its folder, its command and how long it has been running. From there you can open it in the browser or copy its link. A project has the name of its folder, and a click on that name gives it another one, only in HeldBy.
+Click a row or a cartridge to see its folder, its command and how long it has been running. Press the number, the folder or the command to copy it. From there you can also open it in the browser or copy its link. A project has the name of its folder, and a click on that name gives it another one, only in HeldBy.
 
 ### Stop only that one
 

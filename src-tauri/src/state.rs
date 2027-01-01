@@ -43,6 +43,8 @@ pub struct Snapshot {
     pub at: u64,
     /// Why there is no later look, when the last ones failed.
     pub fail: Option<Fail>,
+    /// Docker was not heard yet, or not about the memory of its containers.
+    pub reading: bool,
 }
 
 #[derive(Clone)]
@@ -111,6 +113,8 @@ pub struct State {
     /// When Docker was last asked, and which ports its programs held then.
     asked: Option<(Instant, BTreeSet<u16>)>,
     mem: HashMap<String, u64>,
+    /// Docker told the memory of its containers, or that it has none or cannot tell.
+    heard: bool,
     /// The one that changed last at the end.
     kept: Vec<Kept>,
     back: Vec<Back>,
@@ -210,6 +214,7 @@ impl State {
             listed: None,
             asked: None,
             mem: HashMap::new(),
+            heard: false,
             kept: vec![],
             back: vec![],
             guarded: false,
@@ -262,6 +267,7 @@ impl State {
         if self.listed.is_some_and(|at| at > asked) {
             return;
         }
+        let none = self.containers.is_empty();
         // a slow one still has those of before
         if !matches!(answer, Docker::Slow) {
             self.containers = match &answer {
@@ -271,6 +277,12 @@ impl State {
             self.listed = Some(asked);
         }
         self.docker = answer;
+        // nobody asks for the memory of none, and the first ones have yet to tell theirs
+        if self.containers.is_empty() {
+            self.heard = true;
+        } else if none && self.mem.is_empty() {
+            self.heard = false;
+        }
         self.turn += 1;
     }
 
@@ -281,6 +293,7 @@ impl State {
 
     /// In bytes, by the id of the container. Empty = Docker did not say.
     pub fn memory(&mut self, mem: HashMap<String, u64>) {
+        self.heard = true;
         if !mem.is_empty() {
             self.mem = mem;
         }
@@ -543,6 +556,7 @@ impl State {
             at: look.at,
             // one alone is over before anyone has read about it
             fail: self.failed.1.clone().filter(|_| self.failed.0 > 1),
+            reading: !self.heard,
         })
     }
 
@@ -1542,6 +1556,30 @@ mod tests {
     }
 
     #[test]
+    fn nobody_waits_for_a_memory_that_does_not_come() {
+        let reading = |answer: Docker, told: bool| {
+            let mut w = World::new();
+            w.look(0.0, vec![(w.proc(4, 0, "node"), &[3000][..])]);
+            assert!(w.snapshot(0.0).reading);
+            w.docker(1.0, answer);
+            if told {
+                w.s.memory(HashMap::new()); // it did not say
+            }
+            w.snapshot(1.0).reading
+        };
+        for answer in [
+            Docker::Missing,
+            Docker::Off,
+            Docker::Slow,
+            Docker::Ready(vec![]),
+        ] {
+            assert!(!reading(answer, false));
+        }
+        let one = || Docker::Ready(vec![container("cache", 6379)]);
+        assert!(reading(one(), false) && !reading(one(), true));
+    }
+
+    #[test]
     fn opened_again_by_hand_is_not_come_back() {
         let mut w = World::new();
         w.starting();
@@ -1697,7 +1735,10 @@ mod tests {
         };
         assert_eq!(w.snapshot(2.0).docker, "ready");
         assert_eq!(cache(&mut w, 2.0).unwrap().mem, None);
+        // it tells that later, and until then it is not "not known"
+        assert!(w.snapshot(2.0).reading);
         w.s.memory([("id-of-cache".to_string(), 7)].into());
+        assert!(!w.snapshot(2.0).reading);
         assert_eq!(cache(&mut w, 2.0).unwrap().mem, Some(7));
         w.docker(3.0, Docker::Slow);
         assert_eq!(w.snapshot(3.0).docker, "slow");

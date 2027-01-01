@@ -3,7 +3,7 @@ import type { Entry } from './api.ts'
 import { find, spot } from './find.ts'
 import { NOBODY } from './format.ts'
 import type { Text } from './i18n.svelte.ts'
-import { flat, holders, isPort, names, pick, stoppable, tucked } from './pick.ts'
+import { aside, flat, holders, isPort, names, pick, stoppable, tucked } from './pick.ts'
 import { th } from './th.ts'
 import type { Art } from './tones.ts'
 
@@ -20,8 +20,9 @@ const PANES = {
 export type Pane = keyof typeof PANES
 
 type Do = 'show' | 'stop' | 'start' | 'open' | 'copy' | 'stopAll' | 'theme' | 'rename' | Pane
-/** `id` is that of a row, and for `stopAll` and `rename` the group of a project. `port` is the one that `label` names, of the `ports` of the row. */
-export type Way = { label: string; also: string; kind: string; art?: Art; port?: number; ports?: number[]; act: { do: Do; id?: string } }
+/** `id` is that of a row, and for `stopAll` and `rename` the group of a project. `port` is the one that `label` names, of the `ports` of the row.
+ * `section` is the heading it stands under, and `kind` what that does not say. */
+export type Way = { label: string; also: string; section: string; kind: string; art?: Art; port?: number; ports?: number[]; act: { do: Do; id?: string } }
 
 export const isPane = (what: Do): what is Pane => what in PANES
 
@@ -39,10 +40,13 @@ export const stopAllOf = (entries: Entry[], group: string) => (group === 'apps' 
 const fill = (text: string, values: Record<string, string | number> = {}) => text.replace(/\{(\w+)\}/g, (hole, k) => String(values[k] ?? hole))
 
 export function ways(entries: Entry[], text: (key: Text, values?: Record<string, string | number>) => string): Way[] {
-  const rows = entries.flatMap((e) => [e, ...e.many])
+  // As on the map: the projects, work without one, and what stands in the tray.
+  const last = (e: Entry) => (tucked(e) ? 3 : aside(e) ? 2 : e.group === 'apps' ? 1 : 0)
+  const rows = entries.toSorted((a, b) => last(a) - last(b)).flatMap((e) => [e, ...e.many])
   /** A command is found by its words in both languages, whatever language is on. */
-  const way = (act: Way['act'], key: Text, values: Record<string, string | number>, kind: string, also: string): Way => ({
+  const way = (act: Way['act'], key: Text, values: Record<string, string | number>, section: string, kind: string, also: string): Way => ({
     act,
+    section,
     kind,
     label: text(key, values),
     also: `${fill(key, values)} ${fill(th[key], values)} ${also}`,
@@ -52,7 +56,7 @@ export function ways(entries: Entry[], text: (key: Text, values?: Record<string,
     [e.ports, e.many.map((one) => one.ports), e.name, e.project === 'apps' ? '' : e.project, e.group.split(/[\\/:]/).at(-1)!, e.dir, e.cmd, e.face.kind === 'Set' ? e.face.is : '']
       .flat(2)
       .join(' ')
-  const shows = rows.map((e): Way => ({ act: { do: 'show', id: e.id }, label: `${e.ports[0]} ${named(e)}`, kind: e.group === 'apps' ? text('Apps') : e.project, also: about(e) }))
+  const shows = rows.map((e): Way => ({ act: { do: 'show', id: e.id }, label: `${e.ports[0]} ${named(e)}`, section: last(e) ? text((['No project', 'Apps', 'Others'] as const)[last(e) - 1]) : e.project, kind: e.many.length ? `×${e.many.length}` : '', also: about(e) }))
   const commands = rows.flatMap((e) =>
     (
       [
@@ -63,7 +67,7 @@ export function ways(entries: Entry[], text: (key: Text, values?: Record<string,
       ] as const
     )
       .filter(([what]) => may(what, e))
-      .map(([what, key]) => ({ ...way({ do: what, id: e.id }, key, { name: e.ports[0] }, named(e), `${ALSO[what] ?? ''} ${about(e)}`), port: e.ports[0], ports: e.ports })),
+      .map(([what, key]) => ({ ...way({ do: what, id: e.id }, key, { name: e.ports[0] }, text('Commands'), named(e), `${ALSO[what] ?? ''} ${about(e)}`), port: e.ports[0], ports: e.ports })),
   )
   const projects = [...new Set(entries.filter((e) => !tucked(e) && e.group !== 'apps').map((e) => e.group))].flatMap((group) => {
     const its = entries.filter((e) => e.group === group && !tucked(e))
@@ -71,20 +75,28 @@ export function ways(entries: Entry[], text: (key: Text, values?: Record<string,
     const folder = group.split(/[\\/:]/).at(-1)!
     const stop = stopAllOf(entries, group)
     return [
-      { act: { do: 'show' as const, id }, label: name, kind: text('Project'), also: folder },
+      { act: { do: 'show' as const, id }, label: name, section: text('Projects'), kind: '', also: folder },
       ...(stop.length > 1
-        ? [way({ do: 'stopAll', id: group }, 'Stop all {n} of {name}', { n: stop.length, name }, stop.map((e) => e.ports[0]).join(', '), `${ALSO.stopAll} ${folder}`)]
+        ? [way({ do: 'stopAll', id: group }, 'Stop all {n} of {name}', { n: stop.length, name }, text('Projects'), stop.map((e) => e.ports[0]).join(', '), `${ALSO.stopAll} ${folder}`)]
         : []),
-      way({ do: 'rename', id: group }, 'Rename {name}', { name }, text('Project'), folder),
+      way({ do: 'rename', id: group }, 'Rename {name}', { name }, text('Projects'), '', folder),
     ]
   })
   return [
     ...shows,
     ...projects,
     ...commands,
-    way({ do: 'theme' }, 'Switch light and dark', {}, 'HeldBy', 'theme ธีม สว่าง มืด'),
-    ...Object.entries(PANES).map(([pane, [key, also]]) => way({ do: pane as Pane }, key, {}, 'HeldBy', also)),
+    way({ do: 'theme' }, 'Switch light and dark', {}, 'HeldBy', '', 'theme ธีม สว่าง มืด'),
+    ...Object.entries(PANES).map(([pane, [key, also]]) => way({ do: pane as Pane }, key, {}, 'HeldBy', '', also)),
   ]
+}
+
+/** The same ways under their headings. `from` is how many stand before them. The section of the best one comes first, so that one stays the first of all. */
+export function sections<T extends Way>(found: T[]): { name: string; from: number; ways: T[] }[] {
+  const all = new Map<string, T[]>()
+  for (const way of found) all.set(way.section, [...(all.get(way.section) ?? []), way])
+  let from = 0
+  return [...all].map(([name, ways]) => ({ name, ways, from: (from += ways.length) - ways.length }))
 }
 
 /** Other words for a command. */

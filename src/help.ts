@@ -34,7 +34,7 @@ export const help: Record<Language, Topic[]> = {
       text: [
         'The thicker the band in the big window, the more memory the program takes. A stopped one has no band.',
         'The number in a row counts the program and what HeldBy stops together with it. So it is about what you get back.',
-        '[Your work uses] is the sum of the programs that have a row, not all the memory in use. What stands under [Apps] has a sum of its own there.',
+        '[Your work uses] is the sum of the programs that have a band, not all the memory in use. What stands under [Apps] has a sum of its own there. Docker tells the memory of its containers a moment later than all else, and until then their bands are pale.',
         '`+1` beside a name means that the same program holds one more port. Point at it to see which.',
       ],
     },
@@ -45,7 +45,7 @@ export const help: Record<Language, Topic[]> = {
         'A project has the name of its folder. Click the name in the big window to give it another one.',
         'Only HeldBy shows that name, and nothing in the project changes. [Use the folder name] brings the old one back.',
         'To find the project, HeldBy goes up from the folder that the program runs in. It takes the folder with `.git` in it, or else the nearest one with a file such as `package.json`. A container, a database or a dev server without a project is under [No project].',
-        'Other apps are small cartridges under [Apps], and what belongs to the system is at the end of them. Point at one to see its port and its name, and click it to choose it, then press Stop. A gray one is stopped, and has a button that starts it again. One that has something to tell you gets a row, and a search finds all of them.',
+        'Other apps are small cartridges under [Apps], and what belongs to the system is at the end of them. Point at one to see its port and its name, and click it to choose it, then press Stop. A gray one is stopped, and has a button that starts it again. One that has something to tell you gets a row as well, and so does an app of several programs when you choose it, so that you can stop just one. A search finds all of them.',
       ],
     },
     {
@@ -56,7 +56,7 @@ export const help: Record<Language, Topic[]> = {
         'You have to hold two keys and press a third. One of the two is Ctrl, or ⌘ on a Mac and Win on Windows. With fewer keys, typing or copying in other apps would stop working.',
         "Linux with Wayland gives no shortcuts to apps. [Settings] then shows a command. Add a shortcut that runs it in your computer's own keyboard settings.",
         'The small screen takes only the number of a port. You can paste an address such as `localhost:3000` too. If more than one program fits, Enter stops nothing until you choose one with the arrow keys.',
-        'In the big window, press Ctrl or ⌘ with K. `3000` goes to that row, `stop 3000` stops it, and the name of a project or a program finds it too.',
+        'In the big window, press Ctrl or ⌘ with K. `3000` goes to that row, `stop 3000` stops it, and the name of a project or a program finds it too. What it finds stands under the name of its project.',
       ],
     },
     {
@@ -222,7 +222,7 @@ export const help: Record<Language, Topic[]> = {
       text: [
         'แถบในหน้าต่างใหญ่ยิ่งหนา โปรแกรมนั้นยิ่งกิน RAM มาก ตัวที่หยุดแล้วจะไม่มีแถบ',
         'เลขในแต่ละแถวนับโปรแกรมนั้นรวมกับตัวที่ HeldBy จะหยุดไปพร้อมกัน เลยพอบอกได้ว่าหยุดแล้วจะได้ RAM คืนเท่าไร',
-        '[งานของคุณใช้] คือผลรวมของโปรแกรมที่มีแถวอยู่ ไม่ใช่ RAM ทั้งหมดที่เครื่องใช้ ส่วนตัวที่อยู่ใต้ [แอป] มียอดรวมแยกไว้ตรงนั้น',
+        '[งานของคุณใช้] คือผลรวมของโปรแกรมที่มีแถบ ไม่ใช่ RAM ทั้งหมดที่เครื่องใช้ ส่วนตัวที่อยู่ใต้ [แอป] มียอดรวมแยกไว้ตรงนั้น Docker บอก RAM ของ container ช้ากว่าตัวอื่นนิดหน่อย ระหว่างรอแถบจะเป็นสีจาง',
         '`+1` ข้างชื่อ แปลว่าโปรแกรมเดียวกันใช้ port อื่นอยู่อีกหนึ่ง port ชี้ที่ตรงนั้นก็เห็นว่าเป็นเลขอะไร',
       ],
     },
@@ -233,7 +233,7 @@ export const help: Record<Language, Topic[]> = {
         'โปรเจกต์ใช้ชื่อเดียวกับ folder ถ้าอยากเปลี่ยน คลิกที่ชื่อในหน้าต่างใหญ่ได้เลย',
         'ชื่อใหม่เห็นแค่ใน HeldBy ไม่แตะอะไรในโปรเจกต์ กด [ใช้ชื่อ folder] เมื่ออยากได้ชื่อเดิมคืน',
         'HeldBy หาโปรเจกต์โดยไล่ขึ้นไปจาก folder ที่โปรแกรมรันอยู่ เจอ folder ที่มี `.git` ก็ใช้อันนั้น ถ้าไม่มีก็ใช้อันที่ใกล้ที่สุดที่มีไฟล์อย่าง `package.json` ส่วน container, database หรือ dev server ที่ไม่มีโปรเจกต์จะอยู่ใต้ [ไม่อยู่ในโปรเจกต์]',
-        'แอปอื่นๆ เป็นตลับเล็กๆ อยู่ใต้ [แอป] ของระบบอยู่ท้ายสุด ชี้แล้วเห็นเลข port กับชื่อ คลิกเพื่อเลือก แล้วค่อยกดหยุด ตลับสีเทาคือตัวที่หยุดแล้ว และมีปุ่มให้เปิดกลับ ตัวไหนมีเรื่องต้องบอกจะขึ้นมาเป็นแถว และค้นหาได้ทุกตัว',
+        'แอปอื่นๆ เป็นตลับเล็กๆ อยู่ใต้ [แอป] ของระบบอยู่ท้ายสุด ชี้แล้วเห็นเลข port กับชื่อ คลิกเพื่อเลือก แล้วค่อยกดหยุด ตลับสีเทาคือตัวที่หยุดแล้ว และมีปุ่มให้เปิดกลับ ตัวไหนมีเรื่องต้องบอกจะมีแถวขึ้นมาด้วย แอปที่มีหลายโปรแกรมก็มีแถวให้ตอนเลือก จะได้หยุดแค่ตัวเดียวได้ และค้นหาได้ทุกตัว',
       ],
     },
     {
@@ -244,7 +244,7 @@ export const help: Record<Language, Topic[]> = {
         'คีย์ลัดต้องกดค้างสองปุ่มแล้วกดอีกปุ่ม หนึ่งในสองปุ่มที่ค้างต้องเป็น Ctrl หรือ ⌘ บน Mac หรือ Win บน Windows ถ้าใช้น้อยกว่านี้จะไปทับการพิมพ์หรือ copy ในแอปอื่น',
         'Linux ที่ใช้ Wayland ไม่ให้แอปตั้งคีย์ลัดเอง ใน [ตั้งค่า] จะมีคำสั่งให้แทน เอาไปเพิ่มเป็นคีย์ลัดในตั้งค่าคีย์บอร์ดของเครื่อง',
         'จอเล็กรับแค่เลข port จะวาง address อย่าง `localhost:3000` ก็ได้ ถ้าตรงกันหลายตัว กด Enter แล้วจะยังไม่หยุดอะไร ต้องกดลูกศรเลือกก่อน',
-        'ในหน้าต่างใหญ่ กด Ctrl หรือ ⌘ กับ K พิมพ์ `3000` เพื่อไปที่แถวนั้น หรือ `หยุด 3000` เพื่อหยุดตัวนั้น ค้นด้วยชื่อโปรเจกต์หรือชื่อโปรแกรมก็ได้',
+        'ในหน้าต่างใหญ่ กด Ctrl หรือ ⌘ กับ K พิมพ์ `3000` เพื่อไปที่แถวนั้น หรือ `หยุด 3000` เพื่อหยุดตัวนั้น ค้นด้วยชื่อโปรเจกต์หรือชื่อโปรแกรมก็ได้ ผลที่เจอจะแยกไว้ใต้ชื่อโปรเจกต์',
       ],
     },
     {

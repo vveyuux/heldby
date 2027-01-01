@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { th } from './th.ts'
-import { may, search as inOrder, stopAllOf, sure, ways } from './ways.ts'
+import { may, search as inOrder, sections, stopAllOf, sure, ways } from './ways.ts'
 
 const fill = (text, values = {}) => text.replace(/\{(\w+)\}/g, (_, k) => values[k])
 const en = (key, values) => fill(key, values)
@@ -236,4 +236,20 @@ test('after a verb without a space only a whole name or port stops', () => {
   stops(rows, rows[0].id, 'ปิดเว็บ')
   for (const text of [en, thai]) assert.equal(first(rows, 'ปิดเว็', text).do, 'stop')
   nothing(rows, 'ปิดเว็', 'หยุดทั้งsho')
+})
+
+test('the list is in sections, as on the map, and the best one is still the first', () => {
+  const app = (port, name, o = {}) => row(port, name, { group: 'apps', project: 'apps', kind: 'App', ...o })
+  const rows = [app(22, 'sshd', { kind: 'System' }), app(5000, 'Radio'), app(5432, 'db', { id: 'docker:db' }), web, other(4173, 'my-blog', 'blog'), folded]
+  const names = (q) => sections(search(rows, q)).map(({ name }) => name)
+  assert.deepEqual(names(''), ['shop', 'blog', 'No project', 'Apps', 'Others', 'Projects', 'Commands', 'HeldBy'])
+  for (const q of ['', '3000', 'stop 3000', 'o']) {
+    const all = sections(search(rows, q))
+    assert.deepEqual(all[0].ways[0].act, search(rows, q)[0].act, q)
+    assert.equal(new Set(all.map(({ name }) => name)).size, all.length, q)
+    assert.equal(all.flatMap(({ ways }) => ways).length, search(rows, q).length, q)
+  }
+  // the folded row and the first one in it have the same port and name
+  const claude = ways(rows, en).filter((w) => w.label === '52154 Claude Code')
+  assert.deepEqual(claude.map((w) => w.kind), ['×2', ''])
 })

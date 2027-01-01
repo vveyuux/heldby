@@ -132,14 +132,27 @@ await z(1300)
   await open()
   await put([...eight.slice(0, 7), group])
   ok('a folded row of apps is one cartridge', lines().length === 7 && $$('.tray button').length === 1 && !row(52100))
+  const before = total()
   app(52100).click()
   await z(20)
-  ok('chosen it is a row without a switch', lines().length === 8 && row(52100).innerText.includes('×18') && !key(52100) && !app(52100), row(52100)?.innerText)
-  await z(1100)
+  ok('chosen it is a row without a switch', lines().length === 8 && row(52100).innerText.includes('×18') && !key(52100), row(52100)?.innerText)
+  ok('it stays in the tray, and is no part of the work', app(52100)?.ariaPressed === 'true' && total() === before && $$('.project').at(-1).innerText.startsWith(said('Apps')), [total(), before, $$('.project').at(-1).innerText])
+  await z(1500) // it is brought into sight, and takes no click for a second after that
   click(pick(52100))
   await z(900)
   ok('a click opens it', lines().length === 25 + 1 && !!key(52117) && $('.scroll').scrollHeight > $('.scroll').clientHeight, lines().length)
   ok('and the card says what it is', detail.innerText.includes('×18') && !stopIt(52100), detail.innerText)
+  {
+    // From the tray at the bottom up to each of them, and the work has its own.
+    const { right, bottom } = $('.map canvas').getBoundingClientRect()
+    ok('their bands come from the tray', ink(right - 130, bottom - 90, 110, 88) > 0.01 && band(3000) > 0.05, [ink(right - 130, bottom - 90, 110, 88), band(3000)])
+    $('.scroll').scrollTop = 1e4
+    await z(900)
+    ok('and through the name in the middle', ink(225, bottom - 60, 70, 58) > 0.01, ink(225, bottom - 60, 70, 58))
+    await shot('unfolded-below')
+    $('.scroll').scrollTop = 0
+    await z(300)
+  }
   look('unfolded')
   await shot('unfolded')
   click(pick(52100), 2)
@@ -286,4 +299,22 @@ await z(1300)
   ok('one that is not copied is silent', (await heard(() => find(acts(), said('Copied')).click())) === '0,0,0', R.tones)
   window.__nocopy = false
   ok('so is the pointer', (await heard(async () => (tip(row(3000)), pick(3000).dispatchEvent(new PointerEvent('pointermove', { bubbles: true })), await z(150)))) === '0,0,0', R.tones)
+}
+
+// The numbers, the folder and the command are copied with a press.
+{
+  await open()
+  await put([api, web])
+  click(pick(8080))
+  await z(700)
+  const copies = () => $$('button', detail)
+  ok('what can be copied is a button', copies().length === 4, copies().map((b) => b.ariaLabel))
+  for (const [b, what] of copies().map((b, i) => [b, ['8080', '8443', api.dir, api.cmd][i]])) {
+    window.__copied = ''
+    click(b)
+    await z(60)
+    ok(`a press copies ${what}`, window.__copied === what && $('header [role=status]').innerText === said('Copied'), [window.__copied, $('header').innerText])
+  }
+  look('copied')
+  await shot('copied')
 }

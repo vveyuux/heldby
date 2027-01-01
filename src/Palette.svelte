@@ -12,7 +12,7 @@
   import { digits } from './pick.ts'
   import type Row from './Row.svelte'
   import { put, trouble } from './settings.svelte.ts'
-  import { isPane, may, search, spaced, stopAllOf, sure, ways, type Pane, type Way } from './ways.ts'
+  import { isPane, may, search, sections, spaced, stopAllOf, sure, ways, type Pane, type Way } from './ways.ts'
   import { reasons, words as said } from './why.ts'
 
   type Props = {
@@ -42,7 +42,8 @@
 
   const PAGE = 8
   let words = $state('')
-  const found = $derived(search(all, rows, words))
+  const parts = $derived(sections(search(all, rows, words)))
+  const found = $derived(parts.flatMap((part) => part.ways))
   /** The words as they are lit, a Thai verb as a word of its own. */
   const lit = $derived(spaced(made, words))
   /** The one that Enter does, -1 for none. */
@@ -64,10 +65,11 @@
     list.scrollTo(0, 0)
   }
 
+  const option = (i: number) => list.querySelector(`#way-${i}`)!
   function move(to: number) {
     if (!found.length) return
     at = (to + found.length) % found.length
-    list.children[at].scrollIntoView({ block: 'nearest' })
+    option(at).scrollIntoView({ block: 'nearest' })
   }
 
   /** The list is old by now, so the row is looked up again. What cannot be done to it any more is not done. */
@@ -118,7 +120,7 @@
     else if (event.key === 'PageDown') move(Math.min(found.length - 1, at + PAGE))
     else if (event.key === 'PageUp') move(Math.max(0, at - PAGE))
     else if (event.key === 'Enter') {
-      if (!event.repeat && found[at]) act(found[at], list.children[at])
+      if (!event.repeat && found[at]) act(found[at], option(at))
     } else if (event.key !== 'Tab') return // the field is the only stop, so Tab stays
     event.preventDefault()
   }
@@ -148,19 +150,24 @@
     <!-- A press in the list leaves the keys in the field, which is why it needs no tabindex. -->
     <!-- svelte-ignore a11y_interactive_supports_focus -->
     <div class={{ card: true, ways: true }} id="ways" role="listbox" aria-label={t('Find')} bind:this={list} onmousedown={(e) => e.preventDefault()}>
-      {#each found as way, i (way.act)}
-        <!-- The field keeps the focus and has the keys. A double click on what opened this does nothing here. -->
-        <!-- svelte-ignore a11y_click_events_have_key_events -->
-        <div id="way-{i}" class="way" role="option" tabindex="-1" aria-selected={i === at} onclick={(e) => e.detail < 2 && act(way, e.currentTarget)}>
-          <span class="mark">
-            {#if way.art}
-              <Cartridge art={way.art} dim={way.off} />
-            {:else}
-              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
-            {/if}
-          </span>
-          <span class="label">{#each pieces(way.label, lit) as { part, hit }, n (n)}{#if hit}<mark>{part}</mark>{:else}{part}{/if}{/each}</span>
-          <small>{way.kind}</small>
+      {#each parts as { name, from, ways }, p (name)}
+        <div role="group" aria-labelledby="part-{p}">
+          <h3 id="part-{p}">{name}</h3>
+          {#each ways as way, n (way.act)}
+            <!-- The field keeps the focus and has the keys. A double click on what opened this does nothing here. -->
+            <!-- svelte-ignore a11y_click_events_have_key_events -->
+            <div id="way-{from + n}" class="way" role="option" tabindex="-1" aria-selected={from + n === at} onclick={(e) => e.detail < 2 && act(way, e.currentTarget)}>
+              <span class="mark">
+                {#if way.art}
+                  <Cartridge art={way.art} dim={way.off} />
+                {:else}
+                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
+                {/if}
+              </span>
+              <span class="label">{#each pieces(way.label, lit) as { part, hit }, k (k)}{#if hit}<mark>{part}</mark>{:else}{part}{/if}{/each}</span>
+              {#if way.kind}<small>{way.kind}</small>{/if}
+            </div>
+          {/each}
         </div>
       {:else}
         <p>{t('Nothing by that name.')}</p>
@@ -203,6 +210,26 @@
     padding: 5px;
     overflow: hidden auto;
     scroll-padding-block: 5px;
+  }
+
+  h3 {
+    margin: 0;
+    padding: 10px 12px 5px 8px;
+    overflow: hidden;
+    font-size: 12px;
+    font-weight: 400;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--low);
+  }
+
+  [role='group']:first-child h3 {
+    padding-top: 4px;
+  }
+
+  /* With the first one its heading comes into sight. */
+  h3 + .way {
+    scroll-margin-top: 32px;
   }
 
   .way {

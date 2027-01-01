@@ -85,3 +85,11 @@ test('no band runs through the name of the next project', () => {
     for (let i = 1; i < groups.length; i++) assert.ok(groups[i].y - NAME >= groups[i - 1].y + groups[i - 1].h - 1e-6, `${i}`)
   }
 })
+
+test('the bands stay when the rows alone are higher than the map', () => {
+  // One row in the first project, so its name stands above all of them.
+  const rows = [row('web', 'one', 79), ...[12, 26, 115].map((mb, i) => row(`box-${i}`, 'apps', mb)), ...Array.from({ length: 18 }, (_, i) => row(`claude-${i}`, 'tray', 72))]
+  const { rows: bands, groups } = layout(rows, 388)
+  assert.ok(bands.web.h > 4 && bands['box-2'].h > 6, JSON.stringify([bands.web, bands['box-2']]))
+  assert.ok(groups.one.y >= 25, 'the name of the first one is in sight')
+})

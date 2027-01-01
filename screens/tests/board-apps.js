@@ -39,7 +39,7 @@ await shot('chosen')
   answers.stop = null
 }
 
-// One that has something to say comes out of the tray, and into sight.
+// One that has something to say gets a row in sight, and stays in the tray.
 for (const [name, code, o] of [
   ['asks', 'shared', { detail: 'turbo', ask: 'warned' }],
   ['did not stop', 'slow', { ask: 'force' }],
@@ -55,7 +55,7 @@ for (const [name, code, o] of [
   await z(20)
   it.no(fail(code, o))
   await z(900)
-  ok(`one that ${name} is a row in sight`, !app(44950) && !!row(44950) && inside(row(44950), $('.scroll')) && !!$('[role=alert]', row(44950)), [!!app(44950), row(44950)?.getBoundingClientRect().top])
+  ok(`one that ${name} is a row in sight`, !!app(44950) && !!row(44950) && inside(row(44950), $('.scroll')) && !!$('[role=alert]', row(44950)), [!!app(44950), row(44950)?.getBoundingClientRect().top])
   await put(as({ fail: fail(code, o) }, long))
   ok('and stays one while it says so', !!$('[role=alert]', row(44950)))
   if (name === 'asks') look('an app that asks'), await shot('asks')
@@ -64,9 +64,9 @@ for (const [name, code, o] of [
   answers.stop = null
 }
 await put(as({ state: 'Stopped', again: 'Copy' }))
-ok('one with only a command to copy is a row', !app(44950) && !!$('.copy', row(44950)), lines())
+ok('one with only a command to copy is a row', !!app(44950) && !!$('.copy', row(44950)), lines())
 await put(as({ state: 'Stopped', rest: { gone: [], still: ['helper'], line: '', whole: true, dir: '' } }))
-ok('and so is one that left something behind', !app(44950) && row(44950).innerText.includes('helper'), lines())
+ok('and so is one that left something behind', !!app(44950) && row(44950).innerText.includes('helper'), lines())
 
 // Cmd+K finds all of them.
 await put(some)

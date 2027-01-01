@@ -5,7 +5,7 @@ import { chance, solve } from './grains.ts'
 
 export type Band = { y: number; h: number }
 /** What the map has to know of a row. */
-export type Line = Pick<Entry, 'id' | 'group' | 'state' | 'mem'>
+export type Line = Pick<Entry, 'id' | 'group' | 'state' | 'mem'> & { /** Its memory is not known yet. */ pale?: boolean; /** It stands in the tray below the map: its band comes from there, and is no part of the whole. */ below?: boolean }
 
 /** How high a row is, and the name of a project, which stands above its band. */
 export const ROW = 26
@@ -18,7 +18,7 @@ const MOST = 0.55
 
 /** Where the bands of the map are: all of the memory, every project and every row. The rows of a project stand together.
  * `notes` is how high the text below a row is. The bands take the room that the rows leave: all of them get thinner before one row goes out of sight.
- * Only when the rows by themselves need more than `height` is the map higher. */
+ * Only when the rows by themselves need more than `height` is the map higher. It scrolls then anyway, so the bands are as thick as ever. */
 export function layout(entries: Line[], height: number, notes: Record<string, number> = {}) {
   const mem = (e: Line) => (e.state === 'Stopped' ? 0 : (e.mem ?? 0) / 1e6)
   const all = entries.reduce((sum, e) => sum + mem(e), 0)
@@ -43,12 +43,12 @@ export function layout(entries: Line[], height: number, notes: Record<string, nu
     const clear = its.every((group, i) => !i || group.y - NAME >= its[i - 1].y + its[i - 1].h)
     return { rows, groups, top, clear, high: y - top + 8 }
   }
-  const least = Math.max(height, place(0).high)
+  const most = place(0).high > height ? Infinity : height
   let [thick, over] = [0, Math.min(THICK, (height * MOST) / (all || 1))]
   for (let i = 0; i < 24; i++) {
     const next = i ? (thick + over) / 2 : over // most of the time there is room for all of it
     const { high, clear } = place(next)
-    if (high <= least && clear) thick = next
+    if (high <= most && clear) thick = next
     else over = next
     if (thick === over) break
   }
@@ -99,7 +99,7 @@ export function flow(canvas: HTMLCanvasElement, box: HTMLElement, { still, place
     for (const group of groups.values()) Object.assign(group, { at: toward(group.at, group.to, glide), h: 0 })
     for (const part of parts) {
       const runs = +(!part.gone && part.line.state !== 'Stopped')
-      const lit = !over || (over.id ? over.id === part.line.id : over.group === part.line.group) ? 1 : 0.13
+      const lit = !over || (over.id ? over.id === part.line.id : over.group === part.line.group) ? (part.line.pale ? 0.4 : 1) : 0.13
       more ||= part.full > 0 || runs > 0 || part.at !== part.to.at || part.lit !== lit
       part.at = toward(part.at, part.to.at, glide)
       part.h = toward(part.h, part.to.h, glide)
@@ -181,13 +181,15 @@ export function flow(canvas: HTMLCanvasElement, box: HTMLElement, { still, place
 
   /** Every band with where it is on each of the three lines. */
   function* bands() {
-    const all = parts.reduce((sum, part) => sum + part.h, 0)
+    const all = parts.reduce((sum, { h, line }) => sum + (line.below ? 0 : h), 0)
     let start = box.scrollTop + (box.clientHeight - all) / 2
+    let low = box.scrollTop + box.clientHeight + 6 // out of sight
     const next = new Map([...groups].map(([id, { at, h }]) => [id, at - h / 2]))
     for (const part of parts) {
       const split = next.get(part.line.group)!
-      yield { part, ys: [start, split, part.at - part.h / 2] }
-      start += part.h
+      yield { part, ys: [part.line.below ? low : start, split, part.at - part.h / 2] }
+      if (part.line.below) low += part.h
+      else start += part.h
       next.set(part.line.group, split + part.h)
     }
   }
@@ -205,7 +207,7 @@ export function flow(canvas: HTMLCanvasElement, box: HTMLElement, { still, place
     pointer.at = inside(pointer.x, pointer.y)
     let all = 0
     for (const { part, ys } of bands()) {
-      all += part.h
+      if (!part.line.below) all += part.h
       if (!part.h || !part.full) continue
       band(part, 0, [xs[0] + 5, ys[0]], [xs[1] - 5, ys[1]], range)
       band(part, 9, [xs[1] + 5, ys[1]], [xs[2] - 5, ys[2]], range)
