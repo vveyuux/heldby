@@ -1,14 +1,10 @@
 <script lang="ts">
-  import { untrack } from 'svelte'
   import type { Entry } from './api.ts'
-  import Cartridge from './Cartridge.svelte'
   import { art } from './faces.svelte.ts'
   import { age, called, weight } from './format.ts'
   import { language, t } from './i18n.svelte.ts'
-  import { look } from './look.svelte.ts'
   import Num from './Num.svelte'
-  import { scene } from './scene.ts'
-  import { click } from './sound.ts'
+  import Stage from './Stage.svelte'
 
   type Props = {
     entry: Entry | null
@@ -38,37 +34,13 @@
     ]
   })
 
-  let stage = $state.raw<ReturnType<typeof scene>>(null)
-  let slow = $state(false)
-  $effect.pre(() => {
-    if (!open) slow = false // the computer may only have been busy
-  })
-  function draw(host: HTMLElement) {
-    const it = (stage = scene(host, { cx: 0.62, cy: 0.6, zoom: 0.86, onSeat: click, onSlow: () => (slow = true) }))
-    return () => {
-      stage = null
-      it?.destroy()
-    }
-  }
-  $effect(() => {
-    void look.tint
-    stage?.ground()
-  })
-  $effect(() => stage?.lit(runs))
   /** Which cartridge it is. Every look brings a new entry, and a started program a new id, but it falls into its slot only once. */
   const what = $derived(face && entry && [port, entry.name, 'icon' in face ? face.icon.s : 'image' in face ? face.image : face.letter].join('\n'))
-  $effect(() => {
-    const it = stage
-    if (it && what && !what.endsWith('\n')) untrack(() => void it.show(face!)) // an empty letter is a picture on its way
-  })
 </script>
 
 <section class="screen detail" tabindex="-1">
   {#if entry && open}
-    <div class="stage" aria-hidden="true">
-      {#if !slow}<div {@attach draw}></div>{/if}
-      {#if !stage && face}<Cartridge art={face} size={5} dim={!runs} />{/if}
-    </div>
+    <Stage art={face} {what} {runs} />
   {/if}
   {#if entry}
     <div class="info">
@@ -104,19 +76,6 @@
 
   section:focus-visible {
     outline-offset: -2px;
-  }
-
-  .stage,
-  .stage > div {
-    position: absolute;
-    inset: 0;
-  }
-
-  /* In the place of the scene. */
-  .stage > :global(i) {
-    position: absolute;
-    top: 20px;
-    left: 56px;
   }
 
   .info {

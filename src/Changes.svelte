@@ -4,7 +4,11 @@
   import { changes } from './changes.ts'
   import Dialog from './Dialog.svelte'
   import { language, t } from './i18n.svelte.ts'
+  import { svg } from './logo.ts'
   import { read } from './news.svelte.ts'
+  import Num from './Num.svelte'
+  import { chosen } from './settings.svelte.ts'
+  import Stage from './Stage.svelte'
   import Update from './Update.svelte'
   import { updates } from './update.svelte.ts'
   import Why from './Why.svelte'
@@ -46,23 +50,34 @@
     ['better', 'Better'],
     ['fixed', 'Fixed'],
   ] as const
+  /** Its cartridge has the icon that was chosen for the app. */
+  const own = $derived(`data:image/svg+xml,${encodeURIComponent(svg(...(chosen.logo.split(' ') as [string, string]), chosen.tint))}`)
   const date = (day: string) => new Date(`${day}T12:00`).toLocaleDateString(language.now, { day: 'numeric', month: 'long', year: 'numeric' })
 </script>
 
-<Dialog title={t("What's new")} wide={560} {onclose} {ongone}>
+<Dialog title={t("What's new")} wide={760} {onclose} {ongone}>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex (so the keyboard can scroll it) -->
-  <div class={{ card: true, list: true, short: updates.able }} bind:this={card} tabindex="0" role="region" aria-label={t("What's new")} {@attach (el) => void el.toggleAttribute('autofocus', true)}>
-    {#each changes as change (change.version)}
+  <div class={{ list: true, short: updates.able }} bind:this={card} tabindex="0" role="region" aria-label={t("What's new")} {@attach (el) => void el.toggleAttribute('autofocus', true)}>
+    {#each changes as change, i (change.version)}
       <section>
-        <h3>{change.version} <time datetime={change.day}>{date(change.day)}</time></h3>
-        {#if change.brief}<p>{change.brief[language.now]}</p>{/if}
-        {#each kinds.filter(([kind]) => change[kind]) as [kind, name] (kind)}
-          <div class="kind">
-            <h4>{t(name)}</h4>
-            <ul>
-              {#each change[kind] as line (line.en)}<li>{line[language.now]}</li>{/each}
-            </ul>
+        {#if i}
+          <h3>{change.version} <time datetime={change.day}>{date(change.day)}</time></h3>
+          {#if change.brief}<p>{change.brief[language.now]}</p>{/if}
+        {:else}
+          <!-- The newest one is a cartridge that has just been put in. -->
+          <div class="screen first">
+            <Stage art={{ image: own }} what={change.version} />
+            <div>
+              <h3><Num text={change.version} step={4.4} /><time datetime={change.day}>{date(change.day)}</time></h3>
+              {#if change.brief}<p>{change.brief[language.now]}</p>{/if}
+            </div>
           </div>
+        {/if}
+        {#each kinds.filter(([kind]) => change[kind]) as [kind, name] (kind)}
+          {#if change.better || change.fixed}<h4>{t(name)}</h4>{/if}
+          <ul>
+            {#each change[kind] as line (line.en)}<li>{#if line.name}<b>{line.name[language.now]}</b>{/if}{line[language.now]}</li>{/each}
+          </ul>
         {/each}
       </section>
     {/each}
@@ -81,12 +96,12 @@
 
 <style>
   .low {
-    margin-top: 3px;
+    margin-top: 8px;
   }
 
   .list {
-    max-height: min(500px, calc(100vh - 76px));
-    padding: 18px 24px 24px;
+    max-height: min(540px, calc(100vh - 76px));
+    border-radius: 8px;
     overflow-y: auto;
     cursor: text;
     user-select: text;
@@ -95,7 +110,7 @@
 
   /* What is below it has its place, also for a reason in three lines. */
   .short {
-    max-height: min(500px, calc(100vh - 150px));
+    max-height: min(540px, calc(100vh - 150px));
   }
 
   .check {
@@ -119,71 +134,92 @@
     opacity: 0.5;
   }
 
+  /* It has the keys from the start, and a ring around all of it says nothing. */
   .list:focus-visible {
-    outline-offset: -2px;
+    outline: none;
   }
 
   section + section {
-    margin-top: 28px;
-    padding-top: 22px;
+    margin-top: 16px;
+    padding-top: 20px;
     border-top: 1px solid var(--line);
+  }
+
+  .first {
+    position: relative;
+    display: flex;
+    align-items: center;
+    height: 155px;
+    overflow: hidden;
+  }
+
+  .first > div:last-child {
+    position: relative;
+    padding: 0 20px 0 216px;
   }
 
   h3 {
     display: flex;
-    gap: 12px;
-    align-items: baseline;
-    margin: 0 0 6px;
-    font-size: 33px;
+    gap: 14px;
+    align-items: end;
+    margin: 0;
+    font-size: 17px;
     font-weight: 500;
-    letter-spacing: -0.04em;
-    line-height: 1.3;
+  }
+
+  section > :is(h3, p, h4) {
+    padding: 0 14px;
   }
 
   time {
-    font-size: 13.5px;
+    font-size: 12px;
     font-weight: 400;
-    letter-spacing: 0;
+    line-height: 2;
     color: var(--mid);
   }
 
   p {
     margin: 0;
-    font-size: 13.5px;
     line-height: 1.6;
     text-wrap: pretty;
   }
 
-  .kind {
-    display: grid;
-    grid-template-columns: 64px minmax(0, 1fr);
-    margin-top: 18px;
-    line-height: 1.55;
+  .first p {
+    margin-top: 10px;
   }
 
   h4 {
-    margin: 0;
-    font-size: 13.5px;
+    margin: 18px 0 0;
+    font-size: 12px;
     font-weight: 400;
     color: var(--low);
   }
 
   ul {
     display: grid;
-    gap: 9px;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 20px 22px;
     margin: 0;
-    padding: 0;
+    padding: 18px 14px 14px;
     list-style: none;
   }
 
   li {
-    font-size: 13.5px;
+    font-size: 12px;
+    line-height: 1.55;
     color: var(--mid);
     text-wrap: pretty;
   }
 
-  p:lang(th),
-  .kind:lang(th) {
+  b {
+    display: block;
+    margin-bottom: 3px;
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  :is(p, li):lang(th) {
     line-height: 1.7;
   }
 </style>

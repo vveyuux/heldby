@@ -1,8 +1,10 @@
 import type { Language } from './i18n.svelte.ts'
 
 type Line = Record<Language, string>
+/** One change. `name` says it in two or three words. */
+export type Change = Line & { name?: Line }
 /** `brief` is the one thing to tell about a version. */
-export type Version = { version: string; day: string; brief?: Line; new?: Line[]; better?: Line[]; fixed?: Line[] }
+export type Version = { version: string; day: string; brief?: Line; new?: Change[]; better?: Change[]; fixed?: Change[] }
 
 /** What changed, newest first. The first one is the version of the app, `pnpm test` checks that. */
 export const changes: Version[] = [
@@ -11,15 +13,15 @@ export const changes: Version[] = [
     day: '2026-12-31',
     brief: { en: 'The first version. See what holds a port, stop exactly that, and start it again.', th: 'เวอร์ชันแรก ดูว่าใครใช้ port อยู่ หยุดแค่ตัวนั้น แล้วเปิดกลับมาใหม่ได้' },
     new: [
-      { en: 'Type a port, and Enter stops the program that holds it. The small screen opens from the menu bar or the tray, or with a shortcut.', th: 'พิมพ์เลข port แล้วกด Enter เพื่อหยุดตัวที่ใช้อยู่ จอเล็กเปิดได้จากแถบเมนู, tray หรือคีย์ลัด' },
-      { en: 'The big window shows how much memory each program takes, project by project. Apps stand in a tray of their own.', th: 'หน้าต่างใหญ่แสดงว่าแต่ละโปรแกรมกิน RAM เท่าไร แยกตามโปรเจกต์ ส่วนแอปอยู่ในถาดแยก' },
-      { en: 'If other servers would close too, HeldBy says which ones before it stops anything.', th: 'ถ้าหยุดแล้ว server อื่นจะดับตาม HeldBy จะบอกก่อนว่ามีตัวไหนบ้าง' },
-      { en: 'A stopped program starts again with one switch, with the same command in the same folder. So does a whole project.', th: 'ตัวที่หยุดไปแล้ว เปิดกลับมาได้ด้วยสวิตช์เดียว ใช้คำสั่งเดิม ใน folder เดิม ทั้งโปรเจกต์ก็ทำได้' },
-      { en: 'Docker containers are in the same list. Stopping one leaves Docker and the others on.', th: 'container ของ Docker อยู่ในรายการเดียวกัน หยุดตัวหนึ่งแล้ว Docker กับตัวอื่นยังทำงานต่อ' },
-      { en: 'Dev servers that have been on for more than a day are listed on their own. One switch stops them, except those with a warning to read first.', th: 'dev server ที่เปิดค้างเกิน 1 วันมีรายการแยกให้ สวิตช์เดียวหยุดได้หมด ยกเว้นตัวที่มีคำเตือนให้อ่านก่อน' },
-      { en: 'When there is a new version, HeldBy tells you and installs it once you press. It takes only files that are signed with its own key.', th: 'มีเวอร์ชันใหม่เมื่อไหร่ HeldBy จะบอก กดแล้วติดตั้งให้เลย และรับเฉพาะไฟล์ที่เซ็นด้วย key ของ HeldBy เอง' },
-      { en: 'How it works explains all of it, with a short picture that moves for every topic.', th: 'วิธีทำงานอธิบายไว้ครบทุกเรื่อง แต่ละหัวข้อมีภาพเคลื่อนไหวสั้นๆ ให้ดู' },
-      { en: 'Light and dark, six colors, nine app icons, in English and Thai.', th: 'มีธีมสว่างกับมืด สี 6 แบบ icon ของแอป 9 แบบ ใช้ได้ทั้งภาษาไทยและอังกฤษ' },
+      { name: { en: 'Type a port, press Enter', th: 'พิมพ์เลข port แล้วกด Enter' }, en: 'That stops the program that holds it. The small screen opens from the menu bar or the tray, or with a shortcut.', th: 'ตัวที่ใช้ port นั้นอยู่ก็หยุด จอเล็กเปิดได้จากแถบเมนู, tray หรือคีย์ลัด' },
+      { name: { en: 'See what takes memory', th: 'เห็นว่าใครกิน RAM' }, en: 'The big window shows how much every program takes, project by project. Apps stand in a tray of their own.', th: 'หน้าต่างใหญ่บอกว่าแต่ละโปรแกรมกินเท่าไร แยกตามโปรเจกต์ ส่วนแอปอยู่ในถาดแยก' },
+      { name: { en: 'No surprises', th: 'ไม่ดับตัวอื่นเงียบๆ' }, en: 'If other servers would close too, HeldBy says which ones before it stops anything.', th: 'ถ้าหยุดแล้ว server อื่นจะดับตาม HeldBy จะบอกก่อนว่ามีตัวไหนบ้าง' },
+      { name: { en: 'Start it again', th: 'เปิดกลับได้' }, en: 'One switch, with the same command in the same folder. It works for a whole project too.', th: 'สวิตช์เดียว ใช้คำสั่งเดิม ใน folder เดิม ทั้งโปรเจกต์ก็ทำได้' },
+      { name: { en: 'Docker too', th: 'Docker ก็ด้วย' }, en: 'Containers are in the same list. Stopping one leaves Docker and the others on.', th: 'container อยู่ในรายการเดียวกัน หยุดตัวหนึ่งแล้ว Docker กับตัวอื่นยังทำงานต่อ' },
+      { name: { en: 'What you left on', th: 'ตัวที่เปิดค้างไว้' }, en: 'Dev servers older than a day have a list. One switch stops them, except those with a warning to read first.', th: 'dev server ที่เปิดเกินหนึ่งวันมีรายการแยก สวิตช์เดียวหยุดได้หมด ยกเว้นตัวที่มีคำเตือนให้อ่านก่อน' },
+      { name: { en: 'Updates you can trust', th: 'อัปเดตที่เชื่อได้' }, en: 'HeldBy tells you about a new version and installs it once you press. It takes only files signed with its own key.', th: 'มีเวอร์ชันใหม่แล้ว HeldBy จะบอก กดแล้วติดตั้งให้ และรับเฉพาะไฟล์ที่เซ็นด้วย key ของ HeldBy เอง' },
+      { name: { en: 'Explained in pictures', th: 'อธิบายด้วยภาพ' }, en: 'Every topic of How it works has a short picture that moves.', th: 'ทุกหัวข้อใน "HeldBy ทำงานยังไง" มีภาพเคลื่อนไหวสั้นๆ' },
+      { name: { en: 'Make it yours', th: 'แต่งเองได้' }, en: 'Light and dark, six colors, nine app icons, in English and Thai.', th: 'ธีมสว่างกับมืด สี 6 แบบ icon ของแอป 9 แบบ ใช้ได้ทั้งภาษาไทยและอังกฤษ' },
     ],
   },
 ]

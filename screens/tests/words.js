@@ -31,7 +31,7 @@ if (screen === 'board') {
 
   await hand(version())
   await z(300)
-  ok("the version opens What's new", title() === said("What's new") && box().innerText.includes('0.1.0'), title())
+  ok("the version opens What's new", title() === said("What's new") && $('h3 [role=img]', box()).ariaLabel === '0.1.0', title())
   ok('the keys scroll it at once', at() === page() && page().contains($('h3', box())), is())
   look('changes')
   reads('changes')

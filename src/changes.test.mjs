@@ -28,7 +28,7 @@ test('every line of every version is there in both languages', () => {
   for (const { version, brief, new: added = [], better = [], fixed = [] } of changes) {
     const lines = [...added, ...better, ...fixed]
     assert.ok(lines.length, version)
-    for (const line of brief ? [brief, ...lines] : lines) assert.ok(line.en && !thai.test(line.en) && thai.test(line.th), JSON.stringify(line))
+    for (const line of [brief ?? [], lines, lines.flatMap(({ name }) => name ?? [])].flat()) assert.ok(line.en && !thai.test(line.en) && thai.test(line.th), JSON.stringify(line))
   }
 })
 

@@ -6,7 +6,7 @@
   import { language, t } from './i18n.svelte.ts'
   import { ok } from './steady.ts'
 
-  /** The apps, and after a gap what belongs to the system or to nobody known. `stack`: the title is above, not beside. */
+  /** The apps, and after them what belongs to the system or to nobody known. `stack`: the title is above, not beside. */
   type Props = { apps: Entry[]; rest: Entry[]; picked: string | null; stack?: boolean; onpick: (id: string) => void }
   let { apps, rest, picked, stack = false, onpick }: Props = $props()
 
@@ -19,7 +19,7 @@
     <p>{t('Apps')} {all.length} <span>{weight(sum(all.filter((e) => e.state !== 'Stopped')))}</span></p>
     <div>
       {#each all as e (e.id)}
-        <button class={{ first: e === rest[0] && apps.length > 0 }} data-id={e.id} data-tip={said(e)} aria-label={said(e)} aria-pressed={e.id === picked} onclick={(click) => ok(e.id, click.detail, performance.now()) && onpick(e.id)}>
+        <button data-id={e.id} data-tip={said(e)} aria-label={said(e)} aria-pressed={e.id === picked} onclick={(click) => ok(e.id, click.detail, performance.now()) && onpick(e.id)}>
           <Cartridge art={art(e)} size={stack ? 0.9 : 0.84} dim={e.state !== 'Running'} />
         </button>
       {/each}
@@ -80,10 +80,6 @@
 
   button:focus-visible {
     outline-offset: -2px;
-  }
-
-  .first {
-    margin-left: 12px;
   }
 
   .stack {
