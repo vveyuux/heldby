@@ -1,12 +1,15 @@
 <script lang="ts">
   import Dialog from './Dialog.svelte'
+  import Film from './Film.svelte'
   import { help } from './help.ts'
   import { language, t } from './i18n.svelte.ts'
   import { MAC } from './keys.ts'
+  import Sign from './Sign.svelte'
 
   let { onclose, ongone }: { onclose: () => void; ongone?: () => void } = $props()
 
   let at = $state(0)
+  let played = $state(0)
   const topics = $derived(help[language.now])
   const topic = $derived(topics[at])
 
@@ -35,43 +38,86 @@
   }
 </script>
 
-<Dialog title={t('How it works')} wide={760} {onclose} {ongone}>
+<Dialog title={t('How it works')} wide={860} {onclose} {ongone}>
   <div class="both">
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-    <nav class="card" aria-label={t('Topics')} {onkeydown}>
+    <nav aria-label={t('Topics')} {onkeydown}>
       {#each topics as { id, group, name }, i (id)}
         {#if group}<h3>{group}</h3>{/if}
         <!-- The dialog gives the focus to the first one, so the arrow keys work at once. -->
         <button aria-current={i === at} tabindex={i === at ? 0 : -1} onclick={() => (at = i)} {@attach (el) => void el.toggleAttribute('autofocus', !i)}>{name}</button>
       {/each}
     </nav>
-    {#key topic.id}
-      <!-- svelte-ignore a11y_no_noninteractive_tabindex (so the keyboard can scroll it) -->
-      <section class="card" tabindex="0" aria-labelledby="topic">
-        <h3 id="topic">{topic.name}</h3>
-        {#each topic.text as line, i (i)}
-          <p>
-            {#each pieces(line) as part, n (n)}{#if part[0] === '`'}<code class={{ long: part.length > 40 }}>{part.slice(1, -1)}</code>{:else if part[0] === '['}<b>{part.slice(1, -1)}</b>{:else}{part}{/if}{/each}
-          </p>
-        {/each}
-      </section>
-    {/key}
+    <div class="page">
+      {#key topic.id}
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex (so the keyboard can scroll it) -->
+        <section tabindex="0" aria-labelledby="topic">
+          <h3 id="topic">{topic.name}</h3>
+          {#each topic.text as line, i (i)}
+            <p>
+              {#each pieces(line) as part, n (n)}{#if part[0] === '`'}<code class={{ long: part.length > 40 }}>{part.slice(1, -1)}</code>{:else if part[0] === '['}<b>{part.slice(1, -1)}</b>{:else}{part}{/if}{/each}
+            </p>
+          {/each}
+        </section>
+      {/key}
+      <!-- After the text, as the keyboard goes there first. -->
+      <div class="film screen">
+        {#key `${topic.id} ${played}`}<Film id={topic.id} />{/key}
+        <button onclick={() => played++}><Sign is="again" />{t('Play again')}</button>
+      </div>
+    </div>
   </div>
 </Dialog>
 
 <style>
   .both {
     display: grid;
-    grid-template-columns: 238px minmax(0, 1fr);
-    gap: 3px;
-    height: min(460px, calc(100vh - 76px)); /* the same for every topic, so nothing moves */
+    grid-template-columns: 236px minmax(0, 1fr);
+    gap: 8px;
+    height: min(560px, calc(100vh - 78px)); /* the same for every topic, so nothing moves */
   }
 
   nav {
     display: flex;
     flex-direction: column;
-    padding: 12px 6px;
     overflow-y: auto;
+  }
+
+  .page {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 8px;
+    min-height: 0;
+  }
+
+  .film {
+    order: -1;
+    position: relative;
+    height: 212px;
+  }
+
+  @media (max-height: 560px) {
+    .film {
+      height: 180px;
+    }
+  }
+
+  /* No film draws in this corner. */
+  .film button {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    position: absolute;
+    top: 5px;
+    right: 6px;
+    padding: 4px 6px;
+    border-radius: 6px;
+    font-size: 12px;
+    color: var(--low);
+  }
+
+  .film button:hover {
+    color: var(--ink);
   }
 
   nav h3 {
@@ -111,7 +157,8 @@
   }
 
   section {
-    padding: 20px 24px 22px;
+    padding: 10px 14px 14px;
+    border-radius: 8px;
     overflow-y: auto;
     cursor: text;
     user-select: text;

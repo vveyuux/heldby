@@ -105,7 +105,7 @@
     // A start by hand opens the small screen as soon as the pages listen.
     fit: ({ height }) => ((wish = height), resize()),
     ready: () => late && emit('shown', Date.now()),
-    icon: ({ slug }) => icons[slug] ?? null,
+    icon: ({ slug }) => icons[slug] ?? __icons[slug] ?? null,
     app_icon: () => picture,
     credits: () => window.__credits,
     updates: () => update,

@@ -5,6 +5,7 @@ import { execFile, execFileSync } from 'node:child_process'
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { build, preview } from 'vite'
+import { icons } from '../src/films.ts'
 import { th } from '../src/th.ts'
 
 const here = import.meta.dirname
@@ -15,9 +16,11 @@ const screens = [
   ['board', '1000', '655'],
 ]
 
-// What `credits` of Rust answers, from the set that the app embeds.
-const credits = JSON.parse(read('../src-tauri/icon-set/icons.json'))
-  .icons.filter((i) => i.l)
+// What `credits` of Rust answers, from the set that the app embeds, and the icons in the pictures of How it works.
+const set = JSON.parse(read('../src-tauri/icon-set/icons.json')).icons
+const drawn = Object.fromEntries(set.filter((i) => i.s in icons).map(({ s, t, h, b, v }) => [s, { s, t, h, b, v }]))
+const credits = set
+  .filter((i) => i.l)
   .map((i) => ({ title: i.t, license: i.l, source: i.from, url: i.u, notice: i.c }))
 const only = process.argv.slice(2)
 const names = readdirSync(join(here, 'tests')).map((file) => file.slice(0, -3))
@@ -35,7 +38,7 @@ const server = await preview({ logLevel: 'error', build: { outDir: join(out, 'di
 const url = server.resolvedUrls.local[0]
 
 for (const language of ['en', 'th']) {
-  const known = { __language: language, __th: th, __credits: credits, __err: [] }
+  const known = { __language: language, __th: th, __credits: credits, __icons: drawn, __err: [] }
   const errors = `addEventListener('error',e=>__err.push(e.message));addEventListener('unhandledrejection',e=>__err.push(String(e.reason)));`
   writeFileSync(join(out, `${language}.js`), `Object.assign(window,${JSON.stringify(known)});${errors}\n${read('mock/app.js')}`)
 }

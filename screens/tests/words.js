@@ -8,6 +8,7 @@ if (screen === 'board') {
     is = () => at().outerHTML.slice(0, 90),
     title = () => box() && $('h2', box()).innerText,
     topics = () => $$('nav button', box()),
+    again = () => $('.film button', box()),
     page = () => $('[tabindex="0"]:not(nav *)', box()),
     esc = async () => (await type(53, '\u001b'), await z(300)),
     size = async (width, height) => (await webkit.messageHandlers.size.postMessage([width, height]), await z(200)),
@@ -52,6 +53,7 @@ if (screen === 'board') {
   ok('an arrow goes to the next one', at() === topics()[1] && at().ariaCurrent === 'true' && $('section h3', box()).innerText === topics()[1].innerText, is())
   await type(48, '\t')
   ok('Tab goes to the text', at() === page(), is())
+  ok('and Play again comes after it', page().compareDocumentPosition(again()) === Node.DOCUMENT_POSITION_FOLLOWING) // on a Mac, Tab only goes to buttons when its settings say so
   await esc()
   ok('and Escape back to the settings', title() === said('Settings') && at() === from, is())
   const other = opener('changes')
@@ -82,9 +84,8 @@ if (screen === 'board') {
       ok(`${name}: the window stays as it is`, box().offsetHeight === tall, [box().offsetHeight, tall])
       ok(`${name}: no hole and no sign is left`, !/[`{}[\]]/.test(page().innerText), page().innerText)
       reads(name)
-      // Both take their time, and the other windows wait for the computer: colours are the same in both sizes.
+      // It takes its time, and the other windows wait for the computer: colours are the same in both sizes.
       if (height === 480) look(name)
-      else await shot(String(i + 1).padStart(2, '0'))
     }
     await type(125, '\uf701')
     ok(`${height}: after the last one there is none`, at() === topics()[n - 1], is())
@@ -103,6 +104,87 @@ if (screen === 'board') {
     await esc()
   }
   await size(1000, 655)
+
+  // The pictures, on a clock that goes ten times as fast. What is behind them rests, so every frame is theirs.
+  {
+    const [now, frame] = [performance.now.bind(performance), requestAnimationFrame]
+    performance.now = () => now() * 10
+    window.requestAnimationFrame = (f) => frame((time) => f(time * 10))
+    R.asleep = true
+    dispatchEvent(new Event('blur'))
+    await z(900)
+    const drawn = () => $('.film canvas', box()).toDataURL(),
+      rests = async () => {
+        for (let i = 0, n = -1; i < 100 && n !== R.frames(); i++) (n = R.frames()), await z(80)
+        return R.frames()
+      },
+      full = () => {
+        const { width, height } = $('.film canvas', box())
+        const copy = Object.assign(document.createElement('canvas'), { width, height }).getContext('2d')
+        copy.drawImage($('.film canvas', box()), 0, 0)
+        return copy.getImageData(0, 0, width, height).data.filter((v, i) => i % 4 === 3 && v > 60).length / width / height
+      },
+      ends = []
+    R.emit('show', 'help')
+    await z(300)
+    for (const [i, topic] of topics().entries()) {
+      if (i) await type(125, '\uf701')
+      const from = drawn(),
+        n = await rests()
+      ends.push(drawn())
+      ok(`${topic.innerText}: the picture moves, and there is one at the end`, from !== ends[i] && full() > 0.02, full())
+      await z(200)
+      ok(`${topic.innerText}: then it asks for no frame`, R.frames() === n && drawn() === ends[i], R.frames() - n)
+      await shot(String(i + 1).padStart(2, '0'))
+    }
+    await hand(again())
+    ok('Play again starts it again', drawn() !== ends.at(-1))
+    await rests()
+    ok('to the same end', drawn() === ends.at(-1))
+
+    // Nobody sees it.
+    let hidden = false
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden })
+    const hide = (so) => ((hidden = so), document.dispatchEvent(new Event('visibilitychange')))
+    await hand(again())
+    hide(true)
+    await z(60)
+    const n = R.frames()
+    await z(200)
+    ok('a hidden window draws nothing', R.frames() === n && drawn() !== ends.at(-1), R.frames() - n)
+    hide(false)
+    await rests()
+    ok('and then it goes on to the end', drawn() === ends.at(-1))
+    delete document.hidden
+
+    const wide = $('.film canvas', box()).width
+    await size(880, 480)
+    await z(100)
+    ok('another size draws the end again', $('.film canvas', box()).width < wide && full() > 0.02, full())
+    await size(1000, 655)
+    await z(100)
+    ok('and back', drawn() === ends.at(-1))
+    R.emit('settings', { ...R.answers.settings(), tint: 'Rose' })
+    await z(100)
+    ok('so does another color', drawn() !== ends.at(-1) && full() > 0.02, full())
+    R.emit('settings', R.answers.settings())
+    await esc()
+
+    R.still = true
+    R.emit('show', 'help')
+    await z(300)
+    const late = []
+    for (const i of topics().keys()) {
+      if (i) await type(125, '\uf701')
+      if (drawn() !== ends[i]) late.push(topics()[i].innerText)
+    }
+    ok('with less motion the last picture is there at once', !late.length, late)
+    await esc()
+    R.still = R.asleep = false
+    performance.now = now
+    window.requestAnimationFrame = frame
+    dispatchEvent(new Event('focus'))
+  }
 
   R.emit('show', 'help')
   await z(300)
