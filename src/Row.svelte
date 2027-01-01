@@ -4,10 +4,8 @@
   import type { Attachment } from 'svelte/attachments'
   import Cartridge from './Cartridge.svelte'
   import { colours } from './colours.svelte.ts'
-  import { pieces } from './find.ts'
   import { age, called, list, shade, weight } from './format.ts'
   import { language, t } from './i18n.svelte.ts'
-  import { isPort } from './pick.ts'
   import { moved, ok, press } from './steady.ts'
   import type { Art } from './tones.ts'
   import { others, reasons, why, words } from './why.ts'
@@ -24,7 +22,7 @@
     hit?: boolean
     /** The first one of a project: there is room above it. */
     apart?: boolean
-    /** What was searched for lights up. */
+    /** The digits that were typed light up. */
     q?: string
     /** A folded row can be opened, and is it now? */
     open?: boolean
@@ -117,12 +115,12 @@
     <div class="line">
       <button class={{ pick: true, folds: open !== undefined }} aria-current={selected} aria-expanded={open} bind:this={pick} onclick={(e) => ok(entry.id, e.detail, performance.now()) && onpick()}>
         <b>
-          {#if isPort(q) && port.startsWith(q)}<mark>{q}</mark>{port.slice(q.length)}{:else}{port}{/if}
+          {#if q && port.startsWith(q)}<mark>{q}</mark>{port.slice(q.length)}{:else}{port}{/if}
         </b>
         <span class="name">
           <Cartridge {art} dim={entry.state === 'Stopped'} />
           <span>
-            {#each pieces(name, isPort(q) ? '' : q) as { part, hit }, i (i)}{#if hit}<mark>{part}</mark>{:else}{part}{/if}{/each}
+            {name}
           </span>
           {#if entry.ports.length > 1 && !entry.many.length}<small class="m" data-tip={t('Also on {ports}', { ports: entry.ports.slice(1).join(', ') })}>+{entry.ports.length - 1}</small>{/if}
           {#if entry.many.length}<small class="m">×{entry.many.length}</small>{/if}
@@ -358,7 +356,7 @@
   }
 
   /* Next to what was searched for, the rest is less bright. */
-  :is(b, .name span):has(mark) {
+  b:has(mark) {
     color: var(--mid);
   }
 

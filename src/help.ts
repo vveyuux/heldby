@@ -55,8 +55,8 @@ export const help: Record<Language, Topic[]> = {
         'A shortcut opens the small screen from any app. At first it is `Ctrl+Alt+P`, which is `⌃⌥P` on a Mac. You can choose another one in [Settings].',
         'You have to hold two keys and press a third. One of the two is Ctrl, or ⌘ on a Mac and Win on Windows. With fewer keys, typing or copying in other apps would stop working.',
         "Linux with Wayland gives no shortcuts to apps. [Settings] then shows a command. Add a shortcut that runs it in your computer's own keyboard settings.",
-        'On the small screen you can also type the name of a project. If more than one program fits, Enter stops nothing until you choose one with the arrow keys.',
-        'In the big window, press Ctrl or ⌘ with K. `3000` goes to that row, `stop 3000` stops it.',
+        'The small screen takes only the number of a port. You can paste an address such as `localhost:3000` too. If more than one program fits, Enter stops nothing until you choose one with the arrow keys.',
+        'In the big window, press Ctrl or ⌘ with K. `3000` goes to that row, `stop 3000` stops it, and the name of a project or a program finds it too.',
       ],
     },
     {
@@ -243,8 +243,8 @@ export const help: Record<Language, Topic[]> = {
         'อยู่ในแอปไหนก็กดคีย์ลัดเปิดจอเล็กได้ ตอนแรกตั้งไว้เป็น `Ctrl+Alt+P` ถ้าเป็น Mac คือ `⌃⌥P` เปลี่ยนได้ใน [ตั้งค่า]',
         'คีย์ลัดต้องกดค้างสองปุ่มแล้วกดอีกปุ่ม หนึ่งในสองปุ่มที่ค้างต้องเป็น Ctrl หรือ ⌘ บน Mac หรือ Win บน Windows ถ้าใช้น้อยกว่านี้จะไปทับการพิมพ์หรือ copy ในแอปอื่น',
         'Linux ที่ใช้ Wayland ไม่ให้แอปตั้งคีย์ลัดเอง ใน [ตั้งค่า] จะมีคำสั่งให้แทน เอาไปเพิ่มเป็นคีย์ลัดในตั้งค่าคีย์บอร์ดของเครื่อง',
-        'ในจอเล็กจะพิมพ์ชื่อโปรเจกต์ก็ได้ ถ้าตรงกันหลายตัว กด Enter แล้วจะยังไม่หยุดอะไร ต้องกดลูกศรเลือกก่อน',
-        'ในหน้าต่างใหญ่ กด Ctrl หรือ ⌘ กับ K พิมพ์ `3000` เพื่อไปที่แถวนั้น หรือ `หยุด 3000` เพื่อหยุดตัวนั้น',
+        'จอเล็กรับแค่เลข port จะวาง address อย่าง `localhost:3000` ก็ได้ ถ้าตรงกันหลายตัว กด Enter แล้วจะยังไม่หยุดอะไร ต้องกดลูกศรเลือกก่อน',
+        'ในหน้าต่างใหญ่ กด Ctrl หรือ ⌘ กับ K พิมพ์ `3000` เพื่อไปที่แถวนั้น หรือ `หยุด 3000` เพื่อหยุดตัวนั้น ค้นด้วยชื่อโปรเจกต์หรือชื่อโปรแกรมก็ได้',
       ],
     },
     {

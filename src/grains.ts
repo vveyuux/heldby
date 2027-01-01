@@ -16,24 +16,6 @@ export function solve(canvas: HTMLCanvasElement, css: string) {
   return getComputedStyle(canvas).color
 }
 
-/** The text of the field as dots. */
-export function letters(input: HTMLInputElement): Dot[] {
-  const box = input.getBoundingClientRect()
-  const style = getComputedStyle(input)
-  const [width, height] = [Math.ceil(box.width), Math.ceil(box.height)]
-  const pen = Object.assign(document.createElement('canvas'), { width, height }).getContext('2d', { willReadFrequently: true })!
-  pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
-  pen.letterSpacing = style.letterSpacing
-  pen.textBaseline = 'middle'
-  pen.fillText(input.value, 0, height / 2)
-  const { data } = pen.getImageData(0, 0, width, height)
-  const dots: Dot[] = []
-  for (let y = 0; y < height; y += 1.6)
-    for (let x = 0; x < width; x += 1.6)
-      if (data[((y | 0) * width + (x | 0)) * 4 + 3] > 120) dots.push({ x: box.x + x, y: box.y + y, color: style.color, size: 1.4, turn: x / width })
-  return dots
-}
-
 /** Grains fly over a canvas that covers the page. It has no size while nothing flies. */
 export function grains(canvas: HTMLCanvasElement) {
   const pen = canvas.getContext('2d')!

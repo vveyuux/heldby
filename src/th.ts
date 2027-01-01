@@ -3,7 +3,6 @@ export const th = {
   Port: 'Port',
   'Type a port': 'พิมพ์เลข port',
   'Click here to type': 'คลิกตรงนี้เพื่อพิมพ์',
-  'Port or project': 'เลข port หรือชื่อโปรเจกต์',
   'Open the window': 'เปิดหน้าต่างใหญ่',
   Free: 'ว่าง',
   'Held by': 'ใช้อยู่โดย',

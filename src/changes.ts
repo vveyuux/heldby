@@ -11,7 +11,7 @@ export const changes: Version[] = [
     day: '2026-12-31',
     brief: { en: 'The first version. See what holds a port, stop exactly that, and start it again.', th: 'เวอร์ชันแรก ดูว่าใครใช้ port อยู่ หยุดแค่ตัวนั้น แล้วเปิดกลับมาใหม่ได้' },
     new: [
-      { en: 'Type a port or the name of a project, and Enter stops the program that holds it. The small screen opens from the menu bar or the tray, or with a shortcut.', th: 'พิมพ์เลข port หรือชื่อโปรเจกต์ แล้วกด Enter เพื่อหยุดตัวที่ใช้อยู่ จอเล็กเปิดได้จากแถบเมนู, tray หรือคีย์ลัด' },
+      { en: 'Type a port, and Enter stops the program that holds it. The small screen opens from the menu bar or the tray, or with a shortcut.', th: 'พิมพ์เลข port แล้วกด Enter เพื่อหยุดตัวที่ใช้อยู่ จอเล็กเปิดได้จากแถบเมนู, tray หรือคีย์ลัด' },
       { en: 'The big window shows how much memory each program takes, project by project. Apps stand in a tray of their own.', th: 'หน้าต่างใหญ่แสดงว่าแต่ละโปรแกรมกิน RAM เท่าไร แยกตามโปรเจกต์ ส่วนแอปอยู่ในถาดแยก' },
       { en: 'If other servers would close too, HeldBy says which ones before it stops anything.', th: 'ถ้าหยุดแล้ว server อื่นจะดับตาม HeldBy จะบอกก่อนว่ามีตัวไหนบ้าง' },
       { en: 'A stopped program starts again with one switch, with the same command in the same folder. So does a whole project.', th: 'ตัวที่หยุดไปแล้ว เปิดกลับมาได้ด้วยสวิตช์เดียว ใช้คำสั่งเดิม ใน folder เดิม ทั้งโปรเจกต์ก็ทำได้' },

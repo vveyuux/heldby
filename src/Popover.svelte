@@ -7,12 +7,12 @@
   import { art } from './faces.svelte.ts'
   import { field } from './field.ts'
   import { called, sum, weight } from './format.ts'
-  import { grains, letters, type Dot } from './grains.ts'
+  import { grains, type Dot } from './grains.ts'
   import { language, t } from './i18n.svelte.ts'
   import { MAC } from './keys.ts'
   import { look } from './look.svelte.ts'
   import Num from './Num.svelte'
-  import { digits, flat, fresh, held as count, holders, isPort, next, pick, shelve, stoppable, tucked } from './pick.ts'
+  import { flat, fresh, held as count, holders, isPort, next, number as only, pick, shelve, stoppable, tucked } from './pick.ts'
   import Row from './Row.svelte'
   import { eject, ejectAll, fill, free, held as owned, key, pick as touch } from './sound.ts'
   import { spell } from './spell.ts'
@@ -84,7 +84,6 @@
     if (!now) return fail ? words(fail, 0, [], language.now) : t('Looking at the ports')
     if (seen.length) return ''
     if (!q) return t(all.length ? 'None of your projects holds a port' : 'No port is open')
-    if (!isPort(q)) return t('Nothing by that name.')
     if (port === null) return t('Ports go from 1 to 65535.')
     if (found.free) return t('Nothing uses {port}. It is yours.', { port })
     return used ? t("{port} is in use, but the system doesn't say by what.", { port }) : t('Checking {port}', { port })
@@ -145,7 +144,6 @@
 
   /** What was typed, as dots. */
   function typing(): Dot[] {
-    if (!ticked) return letters(input)
     const { places, width } = spell(q)
     const box = input.getBoundingClientRect()
     return places.map((at) => ({ x: box.x + at.x * STEP, y: box.y + 1 + at.y * STEP, color: getComputedStyle(value).color, size: 2.2, turn: at.x / width }))
@@ -203,13 +201,13 @@
   let before = ''
   function type() {
     caret()
-    typed = digits(typed, pick(all, null, q).hits.length > 0)
+    typed = only(typed)
     folding = waiting = true
     desk.said = null
     opened = {}
     picked = next(q, null, all, true)
     // What was typed is heard, and what it found. Not what was deleted.
-    if (isPort(q) && typed.length > before.length) {
+    if (typed.length > before.length) {
       key(+q.at(-1)!)
       if (held.length) owned()
       else if (found.free) free()
@@ -233,6 +231,12 @@
 
   function keys(e: KeyboardEvent) {
     if (e.isComposing || e.keyCode === 229) return // of an input method, WebKit does not always say so
+    // The keys of the digits, also on a keyboard that has other characters there, such as a Thai one.
+    if (/^Digit\d$/.test(e.code) && !/^\d$/.test(e.key) && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault()
+      input.focus()
+      return void document.execCommand('insertText', false, e.code[5])
+    }
     const free = e.target === input || e.target === document.body
     if (e.key === 'Escape') void hide()
     else if (e.key === 'Enter') {
@@ -352,8 +356,9 @@
           onfocus={() => (away = false)}
           {@attach (el) => void listen(el)}
           class={{ ticked }}
-          aria-label={t('Port or project')}
+          aria-label={t('Port')}
           placeholder={t(away ? 'Click here to type' : 'Type a port')}
+          inputmode="numeric"
           autocomplete="off"
           spellcheck="false"
         />

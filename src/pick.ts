@@ -76,6 +76,13 @@ export function digits(q: string, known: boolean): string {
   return known || all.includes(-1) ? q : all.join('')
 }
 
+/** The port in what was typed or pasted, and nothing else of it. That of an address comes after the last colon.
+ * Thai letters are the digits of their keys. Not `-` and `/`, as other keyboards have those too. */
+export function number(text: string): string {
+  const port = text.match(/:(\d+)(?!.*:\d)/)?.[1] ?? text
+  return [...port].map((c) => ('ๅภถุึคตจ'.includes(c) ? digits(c, false) : /\d/.test(c) ? c : '')).join('').slice(0, 5)
+}
+
 /** Did the look at the ports that began `at` begin after `since`? `later` is how many came after that moment.
  * When the clock was set back, a look seems to come from the future, or all of them seem old: then the second one is new. */
 export const fresh = (at: number, since: number, later: number, now: number) => later > 1 || (at >= since && at <= now)

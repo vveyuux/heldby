@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { aside, digits, fresh, next, pick, scale, shelve } from './pick.ts'
+import { aside, digits, fresh, next, number, pick, scale, shelve } from './pick.ts'
 
 const entry = (ports, name, o = {}) => ({
   id: `${ports}`,
@@ -132,6 +132,11 @@ test('numbers typed on a Thai keyboard are numbers', () => {
   assert.equal(digits('จอง', false), 'จอง')
   assert.equal(digits('-จจจ', true), '-จจจ')
   assert.equal(digits('', false), '')
+})
+
+test('only the number of a port is left of what was typed or pasted', () => {
+  for (const [text, is] of [['3000', '3000'], ['shop', ''], ['3a0-0 0', '3000'], [':3000', '3000'], ['http://127.0.0.1:5173/a?b=1', '5173'], ['[::1]:8080', '8080'], ['ภจจจ', '4000'], ['-/', ''], ['123456', '12345'], ['', '']])
+    assert.equal(number(text), is, text)
 })
 
 test('a look at the ports is new when it began after the screen opened, also when the clock was set back', () => {

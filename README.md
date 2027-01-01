@@ -74,7 +74,7 @@ HeldBy tells you when there is a new version, and installs it when you press **U
 3. **Press Enter** to stop that program.
 4. **Need it again?** It stays there, but pale. Its switch starts it again, until you quit HeldBy.
 
-You can also type the name of a project. If more than one program fits, Enter stops nothing until you choose one with the arrow keys.
+You can paste an address such as `localhost:3000` too. If more than one program fits, Enter stops nothing until you choose one with the arrow keys.
 
 ## What it does
 
@@ -122,7 +122,7 @@ Each container with a port on this computer is a row of its own. Only that conta
 
 ### Search and shortcuts
 
-In the big window, press **Ctrl or Cmd with K**. Type `3000` and press Enter to go to that row, or `stop 3000` and Enter to stop it. You can choose another shortcut for the small screen in **Settings**.
+In the big window, press **Ctrl or Cmd with K**. Type `3000` and press Enter to go to that row, or `stop 3000` and Enter to stop it. The name of a project or a program finds it too. You can choose another shortcut for the small screen in **Settings**.
 
 Wayland on Linux gives no shortcuts to apps. **Settings** then shows a command that you can add to the keyboard settings of your computer.
 
