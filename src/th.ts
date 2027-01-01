@@ -110,7 +110,7 @@ export const th = {
   'Open with the computer': 'เปิดพร้อมเครื่อง',
   'It starts without a window': 'เปิดเงียบๆ ไม่มีหน้าต่างขึ้นมา',
   Sound: 'เสียง',
-  'Small sounds when something stops or starts': 'มีเสียงเบาๆ ตอนหยุดหรือเปิดโปรแกรม',
+  'Small sounds when something stops, starts or is chosen': 'มีเสียงเบาๆ ตอนหยุด เปิด หรือเลือกโปรแกรม',
   Change: 'เปลี่ยน',
 
   'How it stops, what it keeps and what it sends': 'หยุดยังไง เก็บอะไรไว้ และส่งอะไรออกไปบ้าง',

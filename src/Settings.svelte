@@ -105,7 +105,7 @@
       {@render turn('autostart')}
     </div>
     <div class="row">
-      {@render about('sound', t('Sound'), t('Small sounds when something stops or starts'))}
+      {@render about('sound', t('Sound'), t('Small sounds when something stops, starts or is chosen'))}
       {@render turn('sound')}
     </div>
     <div class="row">

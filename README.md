@@ -18,7 +18,7 @@
   <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/small-dark.webp">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/small-light.webp">
   <source media="(prefers-color-scheme: dark)" srcset="docs/stop-dark.webp">
-  <img src="docs/stop-light.webp" alt="The small screen of HeldBy. 3000 is typed, it says that shop-web holds this port, and the button says Stop 3000. After Enter, the row says stopped and 3000 is free" width="376">
+  <img src="docs/stop-light.webp" alt="The small screen of HeldBy. 3000 is typed, it says that shop-web holds this port, and the button says Stop 3000. After Enter, the row says stopped, and the memory comes back" width="376">
 </picture>
 
 </div>
@@ -72,7 +72,7 @@ HeldBy tells you when there is a new version, and installs it when you press **U
 1. **Open the small screen.** Click the icon of HeldBy in the menu bar of a Mac, or in the tray on Windows and Linux. `Ctrl+Alt+P` opens it from any app, which is `⌃⌥P` on a Mac. It also opens whenever you start HeldBy yourself, which is the way when your Linux has no tray. Only the first time, the big window opens instead.
 2. **Type a port**, such as `3000`. You see which program holds it, or **Free**.
 3. **Press Enter** to stop that program.
-4. **Need it again?** It stays in the list, but pale. Its switch starts it again, until you quit HeldBy.
+4. **Need it again?** It stays there, but pale. Its switch starts it again, until you quit HeldBy.
 
 You can also type the name of a project. If more than one program fits, Enter stops nothing until you choose one with the arrow keys.
 
@@ -80,18 +80,18 @@ You can also type the name of a project. If more than one program fits, Enter st
 
 ### See what your ports are for
 
-The button at the top right of the small screen opens the big window. It has every program that waits at a port, under the project it belongs to. What belongs to no project is under **Apps**, where one click folds the apps into one row, and parts of the system are folded away at the end. The thicker the band, the more memory the program takes.
+The button at the bottom right of the small screen opens the big window. It has every server, database and container that waits at a port, under the project it belongs to. The thicker the band, the more memory the program takes. Other apps stand below as small cartridges, and parts of the system at the end of them. Point at one to see what it is.
 
 <div align="center">
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/window-dark.webp">
-  <img src="docs/window-light.webp" alt="The big window. Bands go from the memory of all programs to four groups, and from there to eight ports, each with a switch. Below are the chosen program and the ones that are older than a day">
+  <img src="docs/window-light.webp" alt="The big window. On a black screen, bands go from the memory of your work to three projects, and from there to seven ports, each with a switch. Below are a tray with apps, the chosen program with a big Stop button, and the ones that are older than a day">
 </picture>
 
 </div>
 
-Click a row to see its folder, its command and how long it has been running. From there you can open it in the browser or copy its link. A project has the name of its folder, and a click on that name gives it another one, only in HeldBy.
+Click a row or a cartridge to see its folder, its command and how long it has been running. From there you can open it in the browser or copy its link. A project has the name of its folder, and a click on that name gives it another one, only in HeldBy.
 
 ### Stop only that one
 
@@ -104,7 +104,7 @@ HeldBy asks before it goes on when:
 - a container would delete itself, or a virtual machine would turn off
 - an app on Linux may have work that isn't saved
 
-**Stop all** stops a whole project. Programs with such a warning stay on until you have read it.
+The switch beside the name of a project stops all of it, and starts it again later. Programs with such a warning stay on until you have read it.
 
 ### Start it again
 
@@ -114,7 +114,7 @@ When HeldBy could not read all it needs, the row has a button that copies the co
 
 ### Find what you left on
 
-**Older than a day** lists the dev servers that have been on for more than a day, and how much memory you get back. One press stops them, except those with a warning.
+**Older than a day** lists the dev servers that have been on for more than a day, and how much memory you get back. One switch stops them, except those with a warning.
 
 ### Docker
 

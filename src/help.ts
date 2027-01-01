@@ -13,9 +13,9 @@ export const help: Record<Language, Topic[]> = {
       name: 'Start here',
       text: [
         'Type the number of the port you need. HeldBy shows which program holds it, and Enter stops that one.',
-        'HeldBy lives in the menu bar of a Mac, and in the tray on Windows and Linux. A click on its icon opens the small screen, where you type. It also opens whenever you start HeldBy yourself, which is the way when your Linux has no tray. Only the first time, the big window opens instead, with the opening screen. The house at the top of that window brings that screen back. When HeldBy opens with the computer, or after an update, the small screen stays closed. The button at the top right of it opens the big window, which shows how much memory each program takes.',
+        'HeldBy lives in the menu bar of a Mac, and in the tray on Windows and Linux. A click on its icon opens the small screen, where you type. It also opens whenever you start HeldBy yourself, which is the way when your Linux has no tray. Only the first time, the big window opens instead, with the opening screen. The house at the top of that window brings that screen back. When HeldBy opens with the computer, or after an update, the small screen stays closed. The button at the bottom right of it opens the big window, which shows how much memory each program takes.',
         'A stopped program stays in the list, but pale. Its switch starts it again, as long as HeldBy runs.',
-        '[Older than a day] in the big window lists the dev servers that you may have forgotten. One press stops them, except those with a warning that you have to read first.',
+        '[Older than a day] counts the dev servers that you may have forgotten, and the big window lists them. One switch stops them, except those with a warning that you have to read first.',
       ],
     },
     {
@@ -34,8 +34,8 @@ export const help: Record<Language, Topic[]> = {
       text: [
         'The thicker the band in the big window, the more memory the program takes. A stopped one has no band.',
         'The number in a row counts the program and what HeldBy stops together with it. So it is about what you get back.',
-        '[Memory of this list] is the sum of the programs you see, not all the memory in use. The rows under [3 more] and folded apps only count once you open them.',
-        '`+1` below a port means that the same program holds one more. Click the row to see which.',
+        '[Your work uses] is the sum of the programs that have a row, not all the memory in use. What stands under [Apps] has a sum of its own there.',
+        '`+1` beside a name means that the same program holds one more port. Point at it to see which.',
       ],
     },
     {
@@ -44,8 +44,8 @@ export const help: Record<Language, Topic[]> = {
       text: [
         'A project has the name of its folder. Click the name in the big window to give it another one.',
         'Only HeldBy shows that name, and nothing in the project changes. [Use the folder name] brings the old one back.',
-        'To find the project, HeldBy goes up from the folder that the program runs in. It takes the folder with `.git` in it, or else the nearest one with a file such as `package.json`. What belongs to no project is under [Apps].',
-        'A click on [5 apps] folds them into one row, and HeldBy keeps it so. Containers, databases and dev servers stay in sight, and a search finds the folded ones too.',
+        'To find the project, HeldBy goes up from the folder that the program runs in. It takes the folder with `.git` in it, or else the nearest one with a file such as `package.json`. A container, a database or a dev server without a project is under [No project].',
+        'Other apps are small cartridges under [Apps], and what belongs to the system is at the end of them. Point at one to see its port and its name, and click it to stop it. A gray one is stopped. One that has something to tell you gets a row, and a search finds all of them.',
       ],
     },
     {
@@ -68,6 +68,7 @@ export const help: Record<Language, Topic[]> = {
         'It looks once more right before it stops anything. If another program has the port by then, nothing is stopped, and HeldBy tells you so.',
         'One command such as `npm run dev` often runs several programs. HeldBy stops them together. The terminal and the editor you started it from stay open.',
         'If other programs would close too, HeldBy names them first and waits for your answer. Only small helpers from the same command, such as Tailwind, are named afterwards.',
+        'The switch beside the name of a project in the big window stops all of it. When all of it is stopped, the same switch starts it again.',
       ],
     },
     {
@@ -94,7 +95,7 @@ export const help: Record<Language, Topic[]> = {
       id: 'locked',
       name: "Why some can't be stopped",
       text: [
-        'Because they are not yours to stop, or because too much would stop with them. Such a row has no switch, and says why.',
+        'Because they are not yours to stop, or because too much would stop with them. Such a program has no switch, and HeldBy says why.',
         'It can be a part of the system, a program of another user, or Docker itself, which would take all containers with it. A program in WSL has to be stopped in WSL.',
         'A Mac can use ports 5000 and 7000 to receive AirPlay. If you need them, turn off AirPlay Receiver in System Settings.',
         'A row can also be several programs of one app. Open it, and stop just one.',
@@ -200,9 +201,9 @@ export const help: Record<Language, Topic[]> = {
       name: 'เริ่มตรงนี้',
       text: [
         'พิมพ์เลข port ที่อยากใช้ HeldBy จะบอกว่าโปรแกรมไหนใช้อยู่ กด Enter แล้วตัวนั้นก็หยุด',
-        'HeldBy อยู่บนแถบเมนูของ Mac ส่วน Windows กับ Linux อยู่ใน tray คลิกที่ icon แล้วจอเล็กจะเปิดขึ้นมาให้พิมพ์ เวลาคุณเปิด HeldBy เอง จอเล็กก็จะขึ้นมาด้วย ถ้า Linux ของคุณไม่มี tray ให้ใช้วิธีนี้ มีแค่ครั้งแรกสุดที่หน้าต่างใหญ่จะเปิดแทนพร้อมหน้าแรก ปุ่มรูปบ้านด้านบนของหน้าต่างนั้นพากลับไปหน้าแรกได้ ส่วนตอนที่มันเปิดพร้อมเครื่องหรือเพิ่งอัปเดต จอเล็กจะไม่ขึ้น ปุ่มมุมขวาบนของจอเล็กจะเปิดหน้าต่างใหญ่ ซึ่งเห็นด้วยว่าแต่ละตัวกิน RAM เท่าไร',
+        'HeldBy อยู่บนแถบเมนูของ Mac ส่วน Windows กับ Linux อยู่ใน tray คลิกที่ icon แล้วจอเล็กจะเปิดขึ้นมาให้พิมพ์ เวลาคุณเปิด HeldBy เอง จอเล็กก็จะขึ้นมาด้วย ถ้า Linux ของคุณไม่มี tray ให้ใช้วิธีนี้ มีแค่ครั้งแรกสุดที่หน้าต่างใหญ่จะเปิดแทนพร้อมหน้าแรก ปุ่มรูปบ้านด้านบนของหน้าต่างนั้นพากลับไปหน้าแรกได้ ส่วนตอนที่มันเปิดพร้อมเครื่องหรือเพิ่งอัปเดต จอเล็กจะไม่ขึ้น ปุ่มมุมขวาล่างของจอเล็กจะเปิดหน้าต่างใหญ่ ซึ่งเห็นด้วยว่าแต่ละตัวกิน RAM เท่าไร',
         'ตัวที่หยุดแล้วยังอยู่ในรายการแบบจางๆ เปิดสวิตช์แล้วมันจะรันใหม่ ทำได้จนกว่าจะออกจาก HeldBy',
-        '[เปิดค้างเกิน 1 วัน] ในหน้าต่างใหญ่ รวม dev server ที่คุณอาจลืมปิดไว้ กดทีเดียวหยุดได้หมด ยกเว้นตัวที่มีคำเตือนให้อ่านก่อน',
+        '[เปิดค้างเกินหนึ่งวัน] นับ dev server ที่คุณอาจลืมปิดไว้ ในหน้าต่างใหญ่จะเห็นด้วยว่ามีตัวไหนบ้าง สวิตช์เดียวหยุดได้หมด ยกเว้นตัวที่มีคำเตือนให้อ่านก่อน',
       ],
     },
     {
@@ -221,8 +222,8 @@ export const help: Record<Language, Topic[]> = {
       text: [
         'แถบในหน้าต่างใหญ่ยิ่งหนา โปรแกรมนั้นยิ่งกิน RAM มาก ตัวที่หยุดแล้วจะไม่มีแถบ',
         'เลขในแต่ละแถวนับโปรแกรมนั้นรวมกับตัวที่ HeldBy จะหยุดไปพร้อมกัน เลยพอบอกได้ว่าหยุดแล้วจะได้ RAM คืนเท่าไร',
-        '[RAM รวมของรายการนี้] คือผลรวมของโปรแกรมที่เห็นอยู่ ไม่ใช่ RAM ทั้งหมดที่เครื่องใช้ ส่วนแถวใน [อีก 3 ตัว] กับแอปที่พับไว้จะนับก็ต่อเมื่อกางออกมาแล้ว',
-        '`+1` ใต้เลข port แปลว่าโปรแกรมเดียวกันใช้ port อื่นอยู่อีกหนึ่ง port กดที่แถวเพื่อดูว่าเป็นเลขอะไร',
+        '[งานของคุณใช้] คือผลรวมของโปรแกรมที่มีแถวอยู่ ไม่ใช่ RAM ทั้งหมดที่เครื่องใช้ ส่วนตัวที่อยู่ใต้ [แอป] มียอดรวมแยกไว้ตรงนั้น',
+        '`+1` ข้างชื่อ แปลว่าโปรแกรมเดียวกันใช้ port อื่นอยู่อีกหนึ่ง port ชี้ที่ตรงนั้นก็เห็นว่าเป็นเลขอะไร',
       ],
     },
     {
@@ -231,8 +232,8 @@ export const help: Record<Language, Topic[]> = {
       text: [
         'โปรเจกต์ใช้ชื่อเดียวกับ folder ถ้าอยากเปลี่ยน คลิกที่ชื่อในหน้าต่างใหญ่ได้เลย',
         'ชื่อใหม่เห็นแค่ใน HeldBy ไม่แตะอะไรในโปรเจกต์ กด [ใช้ชื่อ folder] เมื่ออยากได้ชื่อเดิมคืน',
-        'HeldBy หาโปรเจกต์โดยไล่ขึ้นไปจาก folder ที่โปรแกรมรันอยู่ เจอ folder ที่มี `.git` ก็ใช้อันนั้น ถ้าไม่มีก็ใช้อันที่ใกล้ที่สุดที่มีไฟล์อย่าง `package.json` ส่วนตัวที่ไม่ได้อยู่ในโปรเจกต์ไหนจะอยู่ใต้ [แอป]',
-        'กดที่ [5 แอป] แล้วแอปทั้งหมดจะพับเหลือแถวเดียว ครั้งหน้าก็ยังพับอยู่ ส่วน container, database และ dev server ยังเห็นตามเดิม และตัวที่พับไว้ก็ยังค้นเจอ',
+        'HeldBy หาโปรเจกต์โดยไล่ขึ้นไปจาก folder ที่โปรแกรมรันอยู่ เจอ folder ที่มี `.git` ก็ใช้อันนั้น ถ้าไม่มีก็ใช้อันที่ใกล้ที่สุดที่มีไฟล์อย่าง `package.json` ส่วน container, database หรือ dev server ที่ไม่มีโปรเจกต์จะอยู่ใต้ [ไม่อยู่ในโปรเจกต์]',
+        'แอปอื่นๆ เป็นตลับเล็กๆ อยู่ใต้ [แอป] ของระบบอยู่ท้ายสุด ชี้แล้วเห็นเลข port กับชื่อ คลิกแล้วหยุดได้ ตลับสีเทาคือตัวที่หยุดแล้ว ตัวไหนมีเรื่องต้องบอกจะขึ้นมาเป็นแถว และค้นหาได้ทุกตัว',
       ],
     },
     {
@@ -255,6 +256,7 @@ export const help: Record<Language, Topic[]> = {
         'ก่อนหยุดจะเช็คอีกรอบ ถ้าตอนนั้น port เปลี่ยนไปเป็นของโปรแกรมอื่นแล้ว HeldBy จะไม่หยุดอะไรเลย และจะบอกให้รู้',
         'คำสั่งเดียวอย่าง `npm run dev` มักเปิดหลายโปรแกรมพร้อมกัน HeldBy จะหยุดให้ทั้งชุด ส่วน terminal กับ editor ที่คุณใช้เปิดมันยังอยู่เหมือนเดิม',
         'ถ้าหยุดแล้วโปรแกรมอื่นจะดับตาม HeldBy จะบอกชื่อก่อน แล้วรอให้คุณตัดสินใจ มีแค่ตัวช่วยเล็กๆ จากคำสั่งเดียวกัน เช่น Tailwind ที่จะบอกทีหลัง',
+        'สวิตช์ข้างชื่อโปรเจกต์ในหน้าต่างใหญ่หยุดทั้งโปรเจกต์ พอหยุดหมดแล้ว สวิตช์เดิมก็เปิดกลับมาทั้งชุด',
       ],
     },
     {
@@ -281,7 +283,7 @@ export const help: Record<Language, Topic[]> = {
       id: 'locked',
       name: 'ทำไมบางตัวหยุดไม่ได้',
       text: [
-        'เพราะตัวนั้นไม่ใช่ของคุณ หรือถ้าหยุดแล้วจะมีอย่างอื่นดับตามเยอะเกินไป แถวแบบนี้ไม่มีสวิตช์ และบอกเหตุผลไว้ให้',
+        'เพราะตัวนั้นไม่ใช่ของคุณ หรือถ้าหยุดแล้วจะมีอย่างอื่นดับตามเยอะเกินไป ตัวแบบนี้ไม่มีสวิตช์ และ HeldBy จะบอกเหตุผลให้',
         'อาจเป็นของระบบ เป็นของ user อื่นในเครื่อง หรือเป็นตัว Docker เองที่ถ้าปิดแล้ว container จะดับหมด ส่วนตัวที่รันใน WSL ต้องไปหยุดใน WSL',
         'Mac อาจใช้ port 5000 กับ 7000 รับ AirPlay อยู่ ถ้าอยากได้คืน ให้ปิด AirPlay Receiver ใน System Settings',
         'บางแถวรวมหลายโปรแกรมของแอปเดียวกันไว้ กางออกแล้วหยุดทีละตัวได้',

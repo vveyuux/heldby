@@ -1,4 +1,4 @@
-// No check: `pnpm screens readme` takes the pictures of the README. They become docs/*.webp with ffmpeg.
+// No check: `pnpm screens readme` takes the pictures of the README. They become docs/*.webp with ffmpeg, or with Pillow.
 // The PNGs are in node_modules/.cache/screens. For the dark theme, and the same for the light one:
 //   ffmpeg -i readme-board-dark-en-window.png -c:v libwebp -quality 90 window-dark.webp
 //   the same for look, with -vf crop=1004:680, and for readme-popover-dark-en-small.png
@@ -10,6 +10,9 @@ document.head.append(Object.assign(document.createElement('style'), { textConten
 await z(2500)
 
 if (screen === 'board') {
+  const apps = [['googlechrome', 9222, 'Chrome'], ['github', 8765, 'GitHub'], ['', 44950, 'Figma'], ['', 7265, 'Raycast'], ['', 6463, 'Notes'], ['', 52190, 'Radio'], ['', 49200, 'Mail']]
+  R.show([...R.eight, ...apps.map(([is, port, name]) => R.entry(port, name, { kind: 'App', dev: false, mem: 120e6 + port * 2e3, ...(is && { face: { kind: 'Set', is } }) }))])
+  await z(1500)
   // The system rounds this window, and a Mac puts its three buttons there. Neither is in the page.
   $('main').style.borderRadius = '12px'
   $('header').classList.remove('lights')
