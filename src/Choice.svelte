@@ -67,7 +67,7 @@
   .pictures {
     display: flex;
     flex-wrap: wrap;
-    gap: 7px; /* nine icons in one line */
+    gap: 6px; /* nine icons in one line */
   }
 
   /* The ring grows where it is, and the old one goes faster. */

@@ -209,6 +209,7 @@ if (screen === 'board') {
   await z(300)
   ok('one window is seen at a time', boxes().length === 1 && $$('dialog').length === 2 && $('h2', box()).innerText === said('Appearance'), boxes().length)
   look('looks')
+  ok('the nine icons stand in one line', new Set($$('.pictures').map((box) => box.children).flatMap((all) => (all.length === 9 ? [...all].map((e) => e.getBoundingClientRect().top) : []))).size === 1, $$('.pictures').map((box) => box.children.length))
   fits('looks')
   await shot('looks')
   const logo = (name) => $$('input[type=radio]', box()).find((i) => i.ariaLabel.startsWith(name))
