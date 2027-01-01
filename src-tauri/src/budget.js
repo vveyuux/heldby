@@ -20,7 +20,7 @@
     field.value = port
     field.dispatchEvent(new InputEvent('input', { bubbles: true }))
     const seen = await drawn()
-    if (!document.querySelector('footer .go')?.textContent.includes(port)) return say('nothing to stop')
+    if (!document.querySelector('.act .go')?.textContent.includes(port)) return say('nothing to stop')
     say('typed', typed, seen)
     await wait(400)
     say('pressed', Date.now())

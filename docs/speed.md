@@ -53,6 +53,8 @@ Both versions in turns, two full runs of the old one and three of the new one. W
 
 "Later" is one full run on the same day, after the map had stopped to draw what is out of sight. All limits were kept in it, with 1.42 % without the focus. Other programs were running then, so the numbers can only roughly be compared.
 
+**With the look of a player,** later on the same day, one full run: 1.15 % without the focus, 34 % with the big window in use, 14 % with the small screen open. The bands use less of the map, as apps have no band any more, and the bar of the small screen leaves them out too. The small screen took 82 ms from the click, the slowest 109, and typing 18 and 33 ms. The .dmg is 7.18 MB.
+
 In bold: over the limit. All rows below the memory did not change: they differ less than two runs of the same version. The memory right after a window was opened or closed says little: in the old version alone it was between 221 and 471 MB from run to run, mostly by what the graphics part of WebKit held at that moment.
 
 **The memory after 50 openings is not always within its limit.** It was not seen to grow on and on, but that was only tried in the first version and with the small screen alone: 136 MB after 1 opening, 169 after 50, 165 after 150 and 160 after 300. The big window was not opened more than 50 times. WebKit seems to clean up in its own time, so the number depends on when that was, and one failed run alone says little.
