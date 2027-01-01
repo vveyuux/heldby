@@ -116,13 +116,13 @@
       <button class={{ pick: true, folds: open !== undefined }} aria-current={selected} aria-expanded={open} bind:this={pick} onclick={(e) => ok(entry.id, e.detail, performance.now()) && onpick()}>
         <b>
           {#if isPort(q) && port.startsWith(q)}<mark>{q}</mark>{port.slice(q.length)}{:else}{port}{/if}
-          {#if entry.ports.length > 1 && !entry.many.length}<small class="m" data-tip={t('Also on {ports}', { ports: entry.ports.slice(1).join(', ') })}>+{entry.ports.length - 1}</small>{/if}
         </b>
         <span class="name">
           <Cartridge {art} dim={entry.state === 'Stopped'} />
           <span>
             {#each pieces(name, isPort(q) ? '' : q) as { part, hit }, i (i)}{#if hit}<mark>{part}</mark>{:else}{part}{/if}{/each}
           </span>
+          {#if entry.ports.length > 1 && !entry.many.length}<small class="m" data-tip={t('Also on {ports}', { ports: entry.ports.slice(1).join(', ') })}>+{entry.ports.length - 1}</small>{/if}
           {#if entry.many.length}<small class="m">×{entry.many.length}</small>{/if}
         </span>
         {#if !brief}<span class={{ m: true, old: entry.old && running }}>{when}</span>{/if}
@@ -235,7 +235,7 @@
 
   /* Its band ends beside it, with the colour of the row. */
   .slim {
-    --high: 30px;
+    --high: 26px;
     position: absolute;
     top: 0;
     left: 0;
@@ -334,11 +334,6 @@
     font-size: 13.5px;
     font-weight: 500;
     line-height: 1.2;
-  }
-
-  b small {
-    display: block;
-    line-height: 1;
   }
 
   mark {

@@ -1,16 +1,14 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { openUrl } from '@tauri-apps/plugin-opener'
   import type { Entry } from './api.ts'
   import Cartridge from './Cartridge.svelte'
   import { art } from './faces.svelte.ts'
   import { age, called, weight } from './format.ts'
   import { language, t } from './i18n.svelte.ts'
-  import { isDark, look } from './look.svelte.ts'
-  import { stoppable } from './pick.ts'
+  import { look } from './look.svelte.ts'
+  import Num from './Num.svelte'
   import { scene } from './scene.ts'
   import { click } from './sound.ts'
-  import { press } from './steady.ts'
 
   type Props = {
     entry: Entry | null
@@ -19,33 +17,14 @@
     news: string
     /** The window is open. */
     open: boolean
-    copy: (id: string, text: string) => Promise<{ copied: boolean }>
-    say: (text: () => string) => void
-    onstop: (entry: Entry) => void
-    onstart: (entry: Entry) => void
-    oncancel: (entry: Entry) => void
   }
-  let { entry, gone, news, open, copy, say, onstop, onstart, oncancel }: Props = $props()
+  let { entry, gone, news, open }: Props = $props()
 
   const face = $derived(entry && art(entry))
   const runs = $derived(!!entry && !gone && (entry.state === 'Running' || entry.state === 'Stopping'))
   const port = $derived(entry?.ports[0] ?? 0)
-  const stopping = $derived(entry?.state === 'Stopping')
-  const stops = $derived(!!entry && (stoppable(entry) || stopping))
-  /** For the two beside Stop: they are other buttons when they slide. */
-  const beside = $derived(`${entry?.id}:${stops}`)
-  /** Its other ports come first, as a long folder is cut off. */
-  const about = $derived(
-    !entry
-      ? ''
-      : [
-          entry.ports.length > 1 && !entry.many.length && t('Also on {ports}', { ports: entry.ports.slice(1).join(', ') }),
-          entry.dir || (entry.id.startsWith('docker:') && t('Docker container')),
-        ]
-          .filter(Boolean)
-          .join(' · '),
-  )
-  const link = $derived(`http://localhost:${port}`)
+  const also = $derived(entry && entry.ports.length > 1 && !entry.many.length ? t('Also on {ports}', { ports: entry.ports.slice(1).join(', ') }) : '')
+  const about = $derived(entry ? entry.dir || (entry.id.startsWith('docker:') ? t('Docker container') : '') : '')
   const facts = $derived.by((): [string, string][] => {
     if (!entry) return []
     const command: [string, string][] = entry.cmd && !entry.many.length ? [[t('Started with'), entry.cmd]] : []
@@ -59,34 +38,20 @@
     ]
   })
 
-  let copied = $state(false)
-  let timer = 0
-  $effect(() => {
-    void link
-    copied = false
-  })
-  async function take() {
-    const text = link
-    if (!(await copy(entry!.id, text)).copied) return say(() => t("The link couldn't be copied: {link}", { link: text }))
-    copied = true
-    clearTimeout(timer)
-    timer = setTimeout(() => (copied = false), 2000)
-  }
-
   let stage = $state.raw<ReturnType<typeof scene>>(null)
   let slow = $state(false)
   $effect.pre(() => {
     if (!open) slow = false // the computer may only have been busy
   })
   function draw(host: HTMLElement) {
-    const it = (stage = scene(host, { cx: 0.573, cy: 0.6, zoom: 0.9, onSeat: click, onSlow: () => (slow = true) }))
+    const it = (stage = scene(host, { cx: 0.62, cy: 0.6, zoom: 0.86, onSeat: click, onSlow: () => (slow = true) }))
     return () => {
       stage = null
       it?.destroy()
     }
   }
   $effect(() => {
-    void [look.tint, isDark()]
+    void look.tint
     stage?.ground()
   })
   $effect(() => stage?.lit(runs))
@@ -98,7 +63,7 @@
   })
 </script>
 
-<section class="card detail" tabindex="-1">
+<section class="screen detail" tabindex="-1">
   {#if entry && open}
     <div class="stage" aria-hidden="true">
       {#if !slow}<div {@attach draw}></div>{/if}
@@ -108,32 +73,15 @@
   {#if entry}
     <div class="info">
       <div class="top">
+        <Num text={`${port}`} step={3.4} off={!runs} />
         <h2>
-          {port} <span>{called(entry, language.now)}</span>
-          {#if entry.many.length}<small class="m">×{entry.many.length}</small>{/if}
+          {called(entry, language.now)}
+          {#if entry.many.length}<span class="m">×{entry.many.length}</span>{/if}
+          {#if also}<span class="m also">{also}</span>{/if}
         </h2>
-        {#if gone}
-          <!-- Nothing to press until another row is chosen. -->
-        {:else if runs && !entry.many.length && entry.kind !== 'System' && entry.kind !== 'Unknown'}
-          <button class="gh" data-id="open:{beside}" {...press(`open:${beside}`, () => openUrl(link).catch(() => say(() => t("The browser didn't open. Copy the link instead."))))}>{t('Open')}</button>
-          <button class="gh both" data-id="copy:{beside}" {...press(`copy:${beside}`, take)}>
-            <span class={{ gone: copied }}>{t('Copy link')}</span>
-            <span class={{ gone: !copied }}>{t('Copied')}</span>
-          </button>
-          {#if stops}
-            {#key entry.id}
-              <!-- It keeps its place while it stops, or the others would slide under the second click. -->
-              <button class="go" aria-disabled={stopping} data-id="stop:{entry.id}" {...press(`stop:${entry.id}`, () => stopping || onstop(entry))}>{t('Stop {name}', { name: port })}</button>
-            {/key}
-          {/if}
-        {:else if entry.cancel}
-          <button class="gh" data-id="cancel:{entry.id}" {...press(`cancel:${entry.id}`, () => oncancel(entry))}>{t('Cancel')}</button>
-        {:else if entry.state === 'Stopped' && entry.again === 'Switch'}
-          <button class="gh" data-id="start:{entry.id}" {...press(`start:${entry.id}`, () => onstart(entry))}>{t('Start again')}</button>
-        {/if}
       </div>
       <p class={{ news }}>{news || about}</p>
-      <dl style:grid-template-columns={facts.length === 3 ? 'minmax(max-content, 1fr) minmax(max-content, 1fr) minmax(0, 1.9fr)' : null}>
+      <dl>
         {#each facts as [name, value] (name)}
           <div>
             <dt class="m">{name}</dt>
@@ -150,7 +98,7 @@
 <style>
   section {
     position: relative;
-    height: 196px;
+    height: 155px;
     overflow: hidden;
   }
 
@@ -167,108 +115,90 @@
   /* In the place of the scene. */
   .stage > :global(i) {
     position: absolute;
-    top: 40px;
-    left: 60px;
+    top: 20px;
+    left: 56px;
   }
 
   .info {
     position: absolute;
-    inset: 15px 16px 14px 236px;
+    inset: 12px 14px 12px 206px;
     display: flex;
     flex-direction: column;
   }
 
   .top {
     display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
+    gap: 16px;
     align-items: center;
-    min-height: 28px;
   }
 
   h2 {
-    flex: 1 1 130px;
+    min-width: 0;
     overflow: hidden;
     margin: 0;
-    font-size: 13.5px;
-    font-weight: 450;
+    font-size: 17px;
+    font-weight: 500;
+    line-height: 1.35;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  h2 span {
-    margin-left: 5px;
-    color: var(--mid);
+  h2 .m {
+    font-weight: 400;
   }
 
-  .both {
-    display: grid;
-    align-content: center;
+  .also {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
-  .go {
-    height: 28px;
-  }
-
-  .go[aria-disabled='true'] {
-    opacity: 0.5;
-  }
-
-  /* Two lines, and all of it can be selected. */
+  /* All of it can be selected. */
   p,
   dd {
-    display: -webkit-box;
     overflow: hidden;
     margin: 0;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    overflow-wrap: anywhere;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     cursor: text;
     user-select: text;
     -webkit-user-select: text;
   }
 
   p {
-    font: 400 12px/1.5 'Geist Mono Variable', 'Anuphan', ui-monospace, monospace;
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--low);
+  }
+
+  p.news {
+    font-size: 13.5px;
+    color: var(--mid);
+    white-space: normal;
+  }
+
+  p.none {
+    padding: 16px 17px;
+    font-size: 13.5px;
     color: var(--mid);
   }
 
-  p.news,
-  p.none {
-    font: inherit;
-  }
-
-  .none {
-    padding: 16px 17px;
-  }
-
   dl {
-    display: grid;
-    grid-auto-columns: 1fr;
-    grid-auto-flow: column;
-    gap: 4px;
+    display: flex;
+    gap: 24px;
     margin: auto 0 0;
   }
 
   dl div {
+    flex: none;
     min-width: 0;
-    padding: 9px 12px 10px;
-    border-radius: 6px;
-    background: light-dark(#ffffffb8, #0d0e0db3); /* the light of the scene is seen through it */
-    box-shadow: 0 0 0 1px light-dark(#0000000d, #0000) inset;
+  }
+
+  dl div:last-child {
+    flex: 0 1 auto;
   }
 
   dt {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    color: light-dark(#4a4b45, #a9aaa3);
-  }
-
-  dd {
-    margin-top: 2px;
-    font-size: 13.5px;
-    font-weight: 450;
-    line-height: 1.25;
+    color: var(--low);
   }
 </style>

@@ -10,11 +10,21 @@ export const flat = (entries: Entry[]) => entries.flatMap((e) => (e.many.length 
 /** Can one press stop this row? */
 export const stoppable = (e: Entry) => e.state === 'Running' && !e.locked && !e.many.length
 
-/** What belongs to the system, or to nobody known, is folded away under "more". */
+/** What belongs to the system, or to nobody known, is at the end of the tray. */
 export const tucked = (e: Entry) => e.kind === 'System' || e.kind === 'Unknown'
 
 /** An app that only happens to hold a port. Containers, databases and dev servers outside of a project are work, so they are none. */
 export const aside = (e: Entry) => e.kind === 'App' && !e.id.startsWith('docker:') && !e.dev && !e.db
+
+/** What has a row of its own, and what is only a cartridge in the tray: apps, and after them what nobody has to stop.
+ * One that has something to read or to press in its row comes out of the tray. `picked` is the chosen one, as a folded row can be opened then. */
+export function shelve(entries: Entry[], picked: string | null): { rows: Entry[]; apps: Entry[]; rest: Entry[] } {
+  const tells = (e: Entry): boolean =>
+    !!e.fail || !!e.rest?.gone.length || !!e.rest?.still.length || (e.state === 'Stopped' && e.again !== 'Switch') || e.many.some((one) => one.id === picked || tells(one)) || (e.many.length > 0 && e.id === picked)
+  const out = entries.filter((e) => !(aside(e) || tucked(e)) || tells(e))
+  const left = entries.filter((e) => !out.includes(e))
+  return { rows: [...out.filter((e) => !tucked(e)), ...out.filter(tucked)], apps: left.filter((e) => !tucked(e)), rest: left.filter(tucked) }
+}
 
 /** Every row that holds this port now. */
 export const holders = (entries: Entry[], port: number) => flat(entries).filter((e) => e.state !== 'Stopped' && e.ports.includes(port))

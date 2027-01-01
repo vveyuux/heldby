@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { aside, bar, digits, fresh, next, pick, scale } from './pick.ts'
+import { aside, bar, digits, fresh, next, pick, scale, shelve } from './pick.ts'
 
 const entry = (ports, name, o = {}) => ({
   id: `${ports}`,
@@ -166,4 +166,19 @@ test('one tick is 2 MB, or as much more as it takes to fit', () => {
   const many = Array(140).fill(150)
   assert.ok(width(many, scale(many, 344), 95) <= 344)
   assert.deepEqual(scale([], 344), { mb: 2, gap: 5 })
+})
+
+test('apps are in the tray until their row has something to say', () => {
+  const app = (port, o = {}) => entry(port, `app${port}`, { kind: 'App', dev: false, db: false, again: 'Switch', fail: null, rest: null, many: [], ...o })
+  const web = app(3000, { kind: 'Project' })
+  const ids = ({ rows, apps, rest }) => [rows, apps, rest].map((some) => some.map((e) => e.id).join())
+  const system = app(22, { kind: 'System', locked: 'system' })
+  assert.deepEqual(ids(shelve([app(1), web, system, app(2)], null)), ['3000', '1,2', '22'])
+  assert.deepEqual(ids(shelve([app(1, { state: 'Stopped' }), app(2)], '2')), ['', '1,2', ''])
+  for (const o of [{ fail: { code: 'shared' } }, { rest: { gone: ['worker'], still: [] } }, { rest: { gone: [], still: ['worker'] } }, { state: 'Stopped', again: 'Copy' }])
+    assert.deepEqual(ids(shelve([system, app(1), app(2, o), web], null)), ['2,3000', '1', '22'])
+  const both = app(5, { many: [app(6), app(7)] })
+  assert.deepEqual(ids(shelve([both, web], null)), ['3000', '5', ''])
+  for (const id of ['5', '7']) assert.deepEqual(ids(shelve([both, web], id)), ['5,3000', '', ''])
+  assert.deepEqual(ids(shelve([web, { ...system, fail: { code: 'denied' } }, app(1, { fail: { code: 'denied' } })], null)), ['3000,1,22', '', ''])
 })
