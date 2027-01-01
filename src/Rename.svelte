@@ -65,9 +65,9 @@
     height: 36px;
     margin-bottom: 12px;
     padding: 0 12px;
-    border-radius: 12px;
+    border-radius: 6px;
     background: var(--well);
-    font-size: 14.5px;
+    font-size: 13.5px;
     caret-color: var(--go);
   }
 
@@ -105,7 +105,7 @@
   }
 
   .go:disabled {
-    background: var(--tile);
+    background: var(--well);
     color: var(--mid);
   }
 </style>

@@ -464,7 +464,7 @@
 
   h1 {
     margin: 0;
-    font-size: 14.5px;
+    font-size: 13.5px;
     font-weight: 450;
   }
 
@@ -569,7 +569,7 @@
     width: 100%;
     height: 39px;
     padding: 0 19px;
-    border-radius: 13px;
+    border-radius: 6px;
     color: var(--mid);
   }
 
@@ -599,7 +599,7 @@
   footer span {
     display: -webkit-box;
     overflow: hidden;
-    font-size: 12.5px;
+    font-size: 12px;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     line-clamp: 2;
@@ -608,7 +608,7 @@
 
   footer .m {
     display: block;
-    font-size: 10.5px;
+    font-size: 12px;
     text-overflow: ellipsis;
   }
 

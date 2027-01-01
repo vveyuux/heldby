@@ -64,7 +64,7 @@
 
   h2 {
     margin: 0;
-    font-size: 14.5px;
+    font-size: 13.5px;
     font-weight: 450;
   }
 

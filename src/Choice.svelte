@@ -37,14 +37,14 @@
   .words {
     display: flex;
     padding: 3px;
-    border-radius: 99px;
+    border-radius: 6px;
     background: var(--well);
   }
 
   .words label {
     flex: 1;
     padding: 4px 14px;
-    border-radius: 99px;
+    border-radius: 6px;
     text-align: center;
     white-space: nowrap;
     color: var(--mid);
@@ -55,7 +55,7 @@
   }
 
   .words label:has(:checked) {
-    background: light-dark(var(--card), var(--tile2));
+    background: var(--key);
     color: var(--ink);
   }
 

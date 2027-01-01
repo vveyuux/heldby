@@ -5,53 +5,16 @@
   import { solve } from './grains.ts'
   import { t } from './i18n.svelte.ts'
   import { MAC, spoken } from './keys.ts'
-  import { isDark, look } from './look.svelte.ts'
+  import { look } from './look.svelte.ts'
   import { chosen } from './settings.svelte.ts'
+  import { ROWS, spell, WIDE, type Place } from './spell.ts'
   import { context } from './ticks.ts'
 
   /** The first thing anybody sees. Ticks gather to HELD BY, and under it to one program after the other that holds a port now. */
   type Props = { names: { text: string; color: string }[]; leaving: boolean; onstart: () => void }
   let { names, leaving, onstart }: Props = $props()
 
-  /** Rows of ticks in a line of text, and how much wider than high one place is. */
-  const ROWS = 11
-  /** How high the capitals are, in rows, and in parts of the size of Geist. */
-  const [HIGH, CAPITAL] = [9, 0.71]
-  const WIDE = 1.5
-  const FINE = 8
-  type Place = { x: number; y: number }
   type Tick = Place & { vx: number; vy: number; to: Place; color: number[]; goal: number[]; wait: number; size: number }
-
-  /** The places of a text in ticks, from left to right, so one word turns into the next without its ticks crossing.
-   * Every letter begins and ends at the edge of a place, or its strokes would not be equally thick. */
-  function spell(text: string): { places: Place[]; width: number } {
-    const font = `650 ${(HIGH * FINE) / CAPITAL}px 'Geist Variable', sans-serif`
-    const rough = context(1, 1)
-    rough.font = font
-    const places: Place[] = []
-    let from = 0
-    for (const letter of text) {
-      const { actualBoundingBoxLeft: left, actualBoundingBoxRight: right } = rough.measureText(letter)
-      const columns = Math.round((left + right) / FINE / WIDE)
-      if (letter === ' ' || !columns) {
-        from += 3
-        continue
-      }
-      const pen = context(columns * FINE * WIDE, ROWS * FINE)
-      pen.font = font
-      pen.scale(pen.canvas.width / (left + right), 1)
-      pen.fillText(letter, left, (HIGH + 1) * FINE)
-      const { data } = pen.getImageData(0, 0, pen.canvas.width, pen.canvas.height)
-      for (let x = 0; x < columns; x++)
-        for (let y = 0; y < ROWS; y++) {
-          let full = 0
-          for (let i = 0; i < FINE * WIDE; i++) for (let j = 0; j < FINE; j++) full += data[((y * FINE + j) * pen.canvas.width + x * FINE * WIDE + i) * 4 + 3]
-          if (full > 255 * FINE * FINE * WIDE * 0.5) places.push({ x: (from + x) * WIDE, y })
-        }
-      from += columns + 1
-    }
-    return { places, width: (from - 1) * WIDE }
-  }
 
   let canvas: HTMLCanvasElement
   let [width, height] = $state([0, 0])
@@ -91,7 +54,7 @@
 
   $effect(() => {
     if (!width || !height || !name || leaving) return
-    void [look.tint, isDark()]
+    void look.tint
     Object.assign(canvas, { width: width * devicePixelRatio, height: height * devicePixelRatio })
     send(upper, name, top, 'var(--ink)')
     if (words.length) {
@@ -172,7 +135,7 @@
 
 <svelte:window onpointermove={(e) => (Object.assign(pointer, { x: e.clientX, y: e.clientY }), leaving || wake())} />
 
-<section class={{ leaving }} bind:clientWidth={width} bind:clientHeight={height} data-tauri-drag-region="deep">
+<section class={{ screen: true, leaving }} bind:clientWidth={width} bind:clientHeight={height} data-tauri-drag-region="deep">
   <canvas bind:this={canvas} aria-hidden="true"></canvas>
   <div style:top="{top + ROWS * 2.5 * step + 38}px">
     <h1>{t('See what holds a port, and stop only that')}</h1>
@@ -190,7 +153,7 @@
     inset: 0;
     z-index: 1;
     overflow: hidden;
-    background: var(--shell);
+    border-radius: 0;
   }
 
   @media (prefers-reduced-motion: no-preference) {
@@ -246,7 +209,7 @@
     max-width: 460px;
     min-height: 3em; /* the keys are known a moment later */
     margin: 0;
-    font-size: 14.5px;
+    font-size: 13.5px;
     line-height: 1.5;
     text-wrap: balance;
     color: var(--mid);
@@ -256,6 +219,6 @@
     height: 38px;
     margin-top: 8px;
     padding: 0 20px;
-    font-size: 14px;
+    font-size: 13.5px;
   }
 </style>

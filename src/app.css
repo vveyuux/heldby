@@ -5,37 +5,38 @@
 
 :root {
   color-scheme: light dark;
-  --ink: light-dark(#1b1c1a, #f3f3ef);
-  --name: light-dark(#3a3b36, #cfd0ca);
-  --mid: light-dark(#4a4b45, #a3a49e);
-  --low: light-dark(#55564f, #8f9089);
-  --line: light-dark(#00000012, #ffffff12);
-  --ok: light-dark(#17703a, #55c878);
-  --warn: light-dark(#855400, #e3a72f);
-  --on: light-dark(#232421, #e9e9e4);
-  --knob: light-dark(#f7f7f4, #161716);
-  --offknob: light-dark(#85867f, #8d8e87);
+  --ink: light-dark(#151614, #f1f1ed);
+  --name: light-dark(#2b2c29, #d3d4ce);
+  --mid: light-dark(#3f403b, #a8a9a3);
+  --low: light-dark(#51524c, #93948d);
+  --line: light-dark(#0000001c, #ffffff14);
+  --ok: light-dark(#0b5c2b, #55c878);
+  --warn: light-dark(#774500, #dfa63a);
+  /* A switch has the same colours on all grounds: its slot is as far from the light body as from the dark one. */
+  --slot: #6f706a;
+  --knob: #f6f6f3;
   /* The projects, see hue(). A canvas reads them from here too. */
-  --p0: light-dark(#2867cc, #4f90ef);
-  --p1: light-dark(#6c58d4, #978af0);
-  --p2: light-dark(#128592, #2fb0bd);
-  --p3: light-dark(#b0447f, #d67fb4);
-  --apps: light-dark(#75766f, #a9aaa3);
-  font: 400 13px/1.4 'Geist Variable', 'Anuphan', system-ui, sans-serif;
+  --p0: light-dark(#2460cf, #4f90ef);
+  --p1: light-dark(#6a4bcb, #978af0);
+  --p2: light-dark(#0c7b86, #2fb0bd);
+  --p3: light-dark(#b2357a, #d67fb4);
+  --apps: light-dark(#6c6d67, #a9aaa3);
+  font: 400 13.5px/1.4 'Geist Variable', 'Anuphan', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   color: var(--ink);
 }
 
-/* A tint is one colour: the button that acts, and a breath of it on every surface. */
+/* The body of the player, what is set into it, and the screens, which are black in both themes.
+ * A tint is one colour: the button that acts, and a breath of it on every surface. */
 :root,
 [data-tint] {
-  --shell: light-dark(color-mix(in oklab, var(--tint) calc(var(--amt) * 0.8), #d2d3cc), color-mix(in oklab, var(--tint) calc(var(--amt) * 0.8), #0d0e0d));
-  --card: light-dark(color-mix(in oklab, var(--tint) calc(var(--amt) * 0.6), #f7f7f4), color-mix(in oklab, var(--tint) calc(var(--amt) * 0.6), #171817));
-  --well: light-dark(color-mix(in oklab, var(--tint) calc(var(--amt) * 0.8), #e9e9e4), color-mix(in oklab, var(--tint) calc(var(--amt) * 0.8), #1f201e));
-  --pick: light-dark(color-mix(in oklab, var(--tint) var(--amt), #e6e6e0), color-mix(in oklab, var(--tint) var(--amt), #262724));
-  --tile: light-dark(color-mix(in oklab, var(--tint) var(--amt), #e4e4de), color-mix(in oklab, var(--tint) var(--amt), #272825));
-  --tile2: light-dark(color-mix(in oklab, var(--tint) var(--amt), #d9d9d2), color-mix(in oklab, var(--tint) var(--amt), #31322e));
-  --offbg: light-dark(color-mix(in oklab, var(--tint) var(--amt), #d3d4cd), color-mix(in oklab, var(--tint) var(--amt), #32332f));
+  --shell: light-dark(color-mix(in oklab, var(--tint) calc(var(--amt) * 0.8), #d9d9d6), color-mix(in oklab, var(--tint) calc(var(--amt) * 0.8), #262725));
+  --card: light-dark(color-mix(in oklab, var(--tint) calc(var(--amt) * 0.6), #e3e3e0), color-mix(in oklab, var(--tint) calc(var(--amt) * 0.6), #2f302d));
+  --well: light-dark(color-mix(in oklab, var(--tint) calc(var(--amt) * 0.8), #cbcbc7), color-mix(in oklab, var(--tint) calc(var(--amt) * 0.8), #1c1d1b));
+  --pick: light-dark(color-mix(in oklab, var(--tint) calc(var(--amt) * 0.8), #f0f0ee), color-mix(in oklab, var(--tint) calc(var(--amt) * 0.8), #3a3b38));
+  --key: light-dark(color-mix(in oklab, var(--tint) calc(var(--amt) * 0.8), #f0f0ee), color-mix(in oklab, var(--tint) calc(var(--amt) * 0.8), #3a3b38));
+  --key2: light-dark(color-mix(in oklab, var(--tint) calc(var(--amt) * 0.8), #f9f9f8), color-mix(in oklab, var(--tint) calc(var(--amt) * 0.8), #464743));
+  --screen: color-mix(in oklab, var(--tint) calc(var(--amt) * 0.5), #10110f);
   --focus: light-dark(var(--ink), var(--tint)); /* by day a tint is too close to the card for a ring */
   --go: var(--tint);
 }
@@ -172,45 +173,44 @@ label:has(input:not([type])) {
 
 /* Labels, times and memory. */
 .m {
-  font: 400 10.5px/1.4 'Geist Mono Variable', 'Anuphan', ui-monospace, monospace;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font-size: 12px;
   white-space: nowrap;
   color: var(--low);
 }
 
-.m:lang(th) {
-  font-size: 12px;
-  text-transform: none;
-}
-
 .shell {
-  border-radius: 22px;
-  padding: 4px;
+  border-radius: 14px;
+  padding: 10px;
   background: var(--shell);
 }
 
 .card {
-  border-radius: 18px;
+  border-radius: 8px;
   background: var(--card);
-  box-shadow: 0 0 0 1px var(--line) inset;
+}
+
+/* What is drawn is on a screen. All in it is the dark version of itself. */
+.screen {
+  --card: var(--screen);
+  --shell: var(--screen);
+  color-scheme: dark;
+  border-radius: 8px;
+  background: var(--screen);
+  color: var(--ink);
 }
 
 /* Every button but the one that acts. */
 .gh {
   height: 28px;
   padding: 0 12px;
-  border-radius: 99px;
-  background: var(--tile);
-  box-shadow: 0 0 0 1px light-dark(#0000000d, #ffffff0f) inset;
-  font-size: 12.5px;
-  font-weight: 450;
+  border-radius: 6px;
+  background: var(--key);
   white-space: nowrap;
   transition: transform 0.12s;
 }
 
 .gh:hover {
-  background: var(--tile2);
+  background: var(--key2);
 }
 
 .gh:active {
@@ -226,7 +226,7 @@ label:has(input:not([type])) {
   visibility: hidden;
 }
 
-/* The place to press is as high as the row and 46px wide, the switch in it is 30 by 18. */
+/* The place to press is as high as the row and 46px wide, the switch in it is 27 by 15. */
 .switch {
   flex: none;
   position: relative;
@@ -237,34 +237,34 @@ label:has(input:not([type])) {
 .switch::before {
   content: '';
   position: absolute;
-  left: 8px;
-  top: calc(var(--high) / 2 - 9px);
-  width: 30px;
-  height: 18px;
-  border-radius: 99px;
-  background: var(--on);
+  left: 9px;
+  top: calc(var(--high) / 2 - 7.5px);
+  width: 27px;
+  height: 15px;
+  border-radius: 5px;
+  background: var(--slot);
   transition: background 0.2s;
 }
 
 .switch::after {
   content: '';
   position: absolute;
-  left: 22px;
-  top: calc(var(--high) / 2 - 7px);
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
+  left: 23px;
+  top: calc(var(--high) / 2 - 5.5px);
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
   background: var(--knob);
   transition: left 0.22s cubic-bezier(0.3, 1.5, 0.5, 1), background 0.2s;
 }
 
 .switch[aria-checked='false']::before {
-  background: var(--offbg);
+  background: color-mix(in srgb, var(--slot) 34%, transparent);
 }
 
 .switch[aria-checked='false']::after {
-  left: 10px;
-  background: var(--offknob);
+  left: 11px;
+  background: var(--slot);
 }
 
 .switch[aria-disabled='true'] {
@@ -285,9 +285,8 @@ label:has(input:not([type])) {
   flex: none;
   height: 32px;
   padding: 0 14px;
-  border-radius: 99px;
+  border-radius: 6px;
   background: var(--go);
-  font-size: 12.5px;
   font-weight: 550;
   white-space: nowrap;
   color: var(--ongo);
@@ -307,7 +306,7 @@ label:has(input:not([type])) {
   place-items: center;
   width: 26px;
   height: 26px;
-  border-radius: 8px;
+  border-radius: 6px;
   color: var(--mid);
 }
 
@@ -329,10 +328,7 @@ button > svg {
 .chip {
   padding: 2px 9px;
   border-radius: 99px;
-  background: light-dark(#f7f7f4, #282926);
-  box-shadow: 0 0 0 1px light-dark(#0000000f, #ffffff14) inset;
-  font-size: 11.5px;
-  color: light-dark(#3a3b36, #c9cac4);
+  font-size: 12px;
 }
 
 .pill {
@@ -358,6 +354,22 @@ button > svg {
   background: light-dark(#55c87838, #55c8781f);
   box-shadow: 0 0 0 1px light-dark(#2f9a5359, #55c8783d) inset;
   color: var(--ok);
+}
+
+/* The whole of a text that is cut off, or what a mark stands for. It is there at once, over everything. */
+.tip {
+  position: fixed;
+  inset: auto;
+  max-width: min(460px, calc(100vw - 12px));
+  margin: 0;
+  border: 0;
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: light-dark(#151614, #f1f1ed);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  color: light-dark(#f6f6f3, #151614);
+  pointer-events: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

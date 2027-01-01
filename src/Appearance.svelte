@@ -67,7 +67,7 @@
     display: flex;
     justify-content: space-between;
     margin: 0;
-    font-size: 13px;
+    font-size: 13.5px;
     font-weight: 450;
     color: var(--mid);
   }
@@ -95,7 +95,7 @@
   /* What acts, and the card it stands on. */
   .tint {
     height: 30px;
-    border-radius: 11px;
+    border-radius: 6px;
     background: linear-gradient(90deg, var(--go) 0 34%, var(--card) 34%);
     box-shadow: 0 0 0 1px var(--line) inset, 0 0 0 1px light-dark(#0000001a, #ffffff1a);
   }

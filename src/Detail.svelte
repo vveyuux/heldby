@@ -190,7 +190,7 @@
     flex: 1 1 130px;
     overflow: hidden;
     margin: 0;
-    font-size: 14.5px;
+    font-size: 13.5px;
     font-weight: 450;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -230,7 +230,7 @@
   }
 
   p {
-    font: 400 11.5px/1.5 'Geist Mono Variable', 'Anuphan', ui-monospace, monospace;
+    font: 400 12px/1.5 'Geist Mono Variable', 'Anuphan', ui-monospace, monospace;
     color: var(--mid);
   }
 
@@ -254,7 +254,7 @@
   dl div {
     min-width: 0;
     padding: 9px 12px 10px;
-    border-radius: 12px;
+    border-radius: 6px;
     background: light-dark(#ffffffb8, #0d0e0db3); /* the light of the scene is seen through it */
     box-shadow: 0 0 0 1px light-dark(#0000000d, #0000) inset;
   }
@@ -267,7 +267,7 @@
 
   dd {
     margin-top: 2px;
-    font-size: 15px;
+    font-size: 13.5px;
     font-weight: 450;
     line-height: 1.25;
   }

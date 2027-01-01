@@ -595,7 +595,7 @@
 
   h1 {
     margin: 0;
-    font-size: 14.5px;
+    font-size: 13.5px;
     font-weight: 450;
   }
 
@@ -625,7 +625,7 @@
   .says {
     flex: 1;
     overflow: hidden;
-    font-size: 12.5px;
+    font-size: 12px;
     text-align: right;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -674,7 +674,7 @@
   .scroll:focus-visible,
   .project:focus-visible {
     outline-offset: -2px;
-    border-radius: 18px;
+    border-radius: 6px;
   }
 
   /* It stays where it is, and only what is in it scrolls, see flow(). */
@@ -715,7 +715,7 @@
   }
 
   small {
-    font-size: 14px;
+    font-size: 13.5px;
     font-weight: 400;
     letter-spacing: 0;
     color: var(--mid);
@@ -767,7 +767,7 @@
     flex: none;
     height: 20px;
     padding: 0 9px;
-    font-size: 11.5px;
+    font-size: 12px;
   }
 
   ul {
@@ -794,7 +794,7 @@
     width: 100%;
     height: 30px;
     padding: 0 19px 0 8px;
-    border-radius: 10px;
+    border-radius: 6px;
     color: var(--mid);
   }
 

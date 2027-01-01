@@ -162,7 +162,7 @@
 
   small {
     display: block;
-    font-size: 12.5px;
+    font-size: 12px;
     color: var(--mid);
   }
 
@@ -183,7 +183,7 @@
   code {
     min-width: 0;
     padding: 5px 10px;
-    border-radius: 9px;
+    border-radius: 6px;
     background: var(--well);
     font: 400 12px/1.5 'Geist Mono Variable', 'Anuphan', ui-monospace, monospace;
     overflow-wrap: anywhere;

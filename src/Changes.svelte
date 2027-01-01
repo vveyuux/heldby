@@ -141,7 +141,7 @@
   }
 
   time {
-    font-size: 13px;
+    font-size: 13.5px;
     font-weight: 400;
     letter-spacing: 0;
     color: var(--mid);
@@ -149,7 +149,7 @@
 
   p {
     margin: 0;
-    font-size: 14.5px;
+    font-size: 13.5px;
     line-height: 1.6;
     text-wrap: pretty;
   }
@@ -163,7 +163,7 @@
 
   h4 {
     margin: 0;
-    font-size: 13px;
+    font-size: 13.5px;
     font-weight: 400;
     color: var(--low);
   }

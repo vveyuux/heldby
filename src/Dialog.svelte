@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick, type Snippet } from 'svelte'
-    import { prefersReducedMotion } from 'svelte/motion'
+  import { prefersReducedMotion } from 'svelte/motion'
   import { t } from './i18n.svelte.ts'
 
   type Props = {
@@ -103,12 +103,12 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 6px 8px 6px 13px;
+    padding: 0 0 8px 8px;
   }
 
   h2 {
     margin: 0;
-    font-size: 14.5px;
+    font-size: 13.5px;
     font-weight: 450;
     line-height: 26px;
   }

@@ -91,7 +91,7 @@
     flex: none;
     scroll-margin: 32px 0 12px; /* with the heading above it */
     padding: 5px 10px;
-    border-radius: 10px;
+    border-radius: 6px;
     text-align: left;
     color: var(--mid);
   }
@@ -130,7 +130,7 @@
 
   section h3 {
     margin: 0 0 12px;
-    font-size: 19px;
+    font-size: 17px;
     font-weight: 500;
     letter-spacing: -0.01em;
     line-height: 1.35;
@@ -151,7 +151,7 @@
 
   /* The answer. */
   h3 + p {
-    font-size: 14.5px;
+    font-size: 13.5px;
     color: var(--ink);
   }
 

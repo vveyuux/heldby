@@ -116,7 +116,7 @@
       <button class={{ pick: true, folds: open !== undefined }} aria-current={selected} aria-expanded={open} bind:this={pick} onclick={(e) => ok(entry.id, e.detail, performance.now()) && onpick()}>
         <b>
           {#if isPort(q) && port.startsWith(q)}<mark>{q}</mark>{port.slice(q.length)}{:else}{port}{/if}
-          {#if entry.ports.length > 1 && !entry.many.length}<small class="m" title={t('Also on {ports}', { ports: entry.ports.slice(1).join(', ') })}>+{entry.ports.length - 1}</small>{/if}
+          {#if entry.ports.length > 1 && !entry.many.length}<small class="m" data-tip={t('Also on {ports}', { ports: entry.ports.slice(1).join(', ') })}>+{entry.ports.length - 1}</small>{/if}
         </b>
         <span class="name">
           <Cartridge {art} dim={entry.state === 'Stopped'} />
@@ -223,7 +223,7 @@
     --high: 39px;
     display: grid;
     grid-template-rows: 1fr;
-    border-radius: 13px;
+    border-radius: 6px;
     list-style: none;
     transition: grid-template-rows var(--fold, 0s) cubic-bezier(0.2, 0.8, 0.3, 1), opacity var(--fold, 0s);
   }
@@ -240,7 +240,7 @@
     top: 0;
     left: 0;
     width: 100%;
-    border-radius: 10px;
+    border-radius: 6px;
     transition: opacity 0.2s;
   }
 
@@ -251,7 +251,7 @@
   .slim .pick {
     grid-template-columns: 44px minmax(0, 1fr) auto;
     padding-left: 8px;
-    border-radius: 10px;
+    border-radius: 6px;
   }
 
   .slim .pick.folds {
@@ -309,7 +309,7 @@
     min-width: 0;
     height: 100%;
     padding: 0 1px 0 19px;
-    border-radius: 13px;
+    border-radius: 6px;
     text-align: left;
   }
 
@@ -401,7 +401,7 @@
   }
 
   .copy:focus-visible {
-    border-radius: 13px;
+    border-radius: 6px;
     outline-offset: -4px;
   }
 
@@ -411,7 +411,7 @@
     justify-items: start;
     gap: 6px;
     padding: 0 14px 11px 72px;
-    font-size: 12.5px;
+    font-size: 12px;
     color: var(--mid);
     overflow-wrap: anywhere;
   }
@@ -440,7 +440,7 @@
   }
 
   code {
-    font: 400 11.5px/1.45 'Geist Mono Variable', 'Anuphan', ui-monospace, monospace;
+    font: 400 12px/1.45 'Geist Mono Variable', 'Anuphan', ui-monospace, monospace;
     color: var(--ink);
     cursor: text;
     user-select: text;

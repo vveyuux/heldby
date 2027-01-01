@@ -41,19 +41,40 @@
     return { ...(await said), copied: await written }
   }
 
-  /** Where a text is cut off, resting the pointer on it shows all of it. */
-  function whole(e: PointerEvent) {
-    for (let at = e.target as HTMLElement | null, i = 0; at instanceof HTMLElement && i < 2; at = at.parentElement, i++) {
-      const { textOverflow, webkitLineClamp } = getComputedStyle(at)
+  let tip: HTMLElement
+  /** What the label is about. It stays while the pointer is on the same. */
+  let about: Element | null = null
+  function hush() {
+    about = null
+    if (tip.matches(':popover-open')) tip.hidePopover()
+  }
+  /** Says at once what a mark stands for, and all of a text that is cut off. */
+  function tell(e: Event) {
+    const from = e.target as HTMLElement
+    if (!(from instanceof HTMLElement) || (e.type === 'focusin' && !from.matches(':focus-visible'))) return hush()
+    let at = from.closest<HTMLElement>('[data-tip]')
+    let text = at?.dataset.tip
+    for (let el: HTMLElement | null = from, i = 0; !text && el && i < 2; el = el.parentElement, i++) {
+      const { textOverflow, webkitLineClamp } = getComputedStyle(el)
       if (textOverflow !== 'ellipsis' && !(+webkitLineClamp > 0)) continue
-      if (at.scrollWidth > at.clientWidth || at.scrollHeight > at.clientHeight) at.title = at.innerText.replace(/\s+/g, ' ').trim()
-      else at.removeAttribute('title')
+      if (el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight) [at, text] = [el, el.innerText.replace(/\s+/g, ' ').trim()]
     }
+    if (!at || !text) return hush()
+    if (at === about && tip.textContent === text) return
+    hush()
+    about = at
+    tip.textContent = text
+    tip.showPopover() // it lies over a dialog too
+    const [its, own] = [at.getBoundingClientRect(), tip.getBoundingClientRect()]
+    const left = Math.max(6, Math.min(innerWidth - own.width - 6, its.x + its.width / 2 - own.width / 2))
+    const top = its.top - own.height - 6
+    Object.assign(tip.style, { left: `${left}px`, top: `${top < 6 ? its.bottom + 6 : top}px` })
   }
 
   /** WebKit gives no focus to a button that is clicked, nor to a choice, and then no key gets there. */
   function hold(e: MouseEvent) {
     document.documentElement.dataset.hand = ''
+    hush()
     if (screen === 'popover' || e.defaultPrevented) return // there the field keeps the keys
     const at = e.target as Element
     const one = at.closest('label')?.querySelector<HTMLElement>('[type=radio]') ?? at.closest('button')
@@ -64,10 +85,13 @@
 </script>
 
 <!-- Only the keyboard needs a ring, see app.css. -->
-<svelte:window onpointerover={whole} onmousedown={hold} onkeydowncapture={() => delete document.documentElement.dataset.hand} />
+<svelte:window onpointerover={tell} onfocusin={tell} onfocusout={hush} onscrollcapture={hush} onmousedown={hold} onkeydowncapture={() => delete document.documentElement.dataset.hand} />
+<svelte:document onpointerleave={hush} />
 
 {#if screen === 'popover'}
   <Popover bind:this={shown} {now} {fail} {copy} />
 {:else}
   <Board bind:this={shown} {now} {fail} {copy} />
 {/if}
+
+<div class="tip" popover="manual" aria-hidden="true" bind:this={tip}></div>

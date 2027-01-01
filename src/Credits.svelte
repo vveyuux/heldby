@@ -135,14 +135,14 @@
   }
 
   h3 {
-    font-size: 13px;
+    font-size: 13.5px;
     font-weight: 450;
     color: var(--mid);
   }
 
   h4 {
     margin-top: 14px;
-    font-size: 13px;
+    font-size: 13.5px;
     font-weight: 450;
   }
 
@@ -170,7 +170,7 @@
 
   small,
   .mid {
-    font-size: 12.5px;
+    font-size: 12px;
     color: var(--mid);
   }
 
@@ -180,7 +180,7 @@
 
   .from {
     display: block;
-    font-size: 11.5px;
+    font-size: 12px;
     overflow-wrap: anywhere;
   }
 

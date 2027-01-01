@@ -187,9 +187,9 @@
     flex: none;
     height: 44px;
     padding: 0 16px;
-    border-radius: 18px;
+    border-radius: 6px;
     background: var(--card);
-    font-size: 14.5px;
+    font-size: 13.5px;
     caret-color: var(--go);
   }
 
@@ -211,7 +211,7 @@
     align-items: center;
     height: 36px;
     padding: 0 12px 0 8px;
-    border-radius: 13px;
+    border-radius: 6px;
   }
 
   .way:hover {

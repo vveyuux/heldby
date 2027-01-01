@@ -7,38 +7,56 @@ export type Band = { y: number; h: number }
 /** What the map has to know of a row. */
 export type Line = Pick<Entry, 'id' | 'group' | 'state' | 'mem'>
 
-/** How high the text of a row is, and that of a project, which stands above its band. */
-export const ROW = 30
+/** How high a row is, and the name of a project, which stands above its band. */
+export const ROW = 26
 export const NAME = 25
+/** Between two projects. */
+const GAP = 20
 /** Points for one MB, as long as all of it is not thicker than a bit more than half of the map. */
 const THICK = 0.148
 const MOST = 0.55
 
 /** Where the bands of the map are: all of the memory, every project and every row. The rows of a project stand together.
- * `notes` is how high the text below a row is. The map gets higher than `height` when that is not enough, so nothing gets smaller. */
+ * `notes` is how high the text below a row is. The bands take the room that the rows leave: all of them get thinner before one row goes out of sight.
+ * Only when the rows by themselves need more than `height` is the map higher. */
 export function layout(entries: Line[], height: number, notes: Record<string, number> = {}) {
   const mem = (e: Line) => (e.state === 'Stopped' ? 0 : (e.mem ?? 0) / 1e6)
   const all = entries.reduce((sum, e) => sum + mem(e), 0)
-  const thick = Math.min(THICK, (height * MOST) / (all || 1))
-  const rows: Record<string, Band> = {}
-  const parts: Record<string, { from: number; to: number; h: number }> = {}
-  let y = 0
-  entries.forEach((e, i) => {
-    if (i) y += e.group === entries[i - 1].group ? 8 : 22
-    const h = mem(e) * thick
-    const room = Math.max(ROW, h)
-    rows[e.id] = { y: y + (room - h) / 2, h }
-    const part = (parts[e.group] ??= { from: y, to: y, h: 0 })
-    part.to = y + room
-    part.h += h
-    y += Math.max(room, (room + ROW) / 2 + (notes[e.id] ?? 0))
-  })
-  const groups: Record<string, Band> = Object.fromEntries(Object.entries(parts).map(([group, { from, to, h }]) => [group, { y: (from + to - h) / 2, h }]))
-  const top = Math.min(0, ...Object.values(groups).map((group) => group.y - NAME))
-  const high = Math.max(height, y - top + 12)
-  const down = (high - y - top) / 2
+  const place = (thick: number) => {
+    const rows: Record<string, Band> = {}
+    const parts: Record<string, { from: number; to: number; h: number }> = {}
+    let y = 0
+    entries.forEach((e, i) => {
+      if (i && e.group !== entries[i - 1].group) y += GAP
+      const h = mem(e) * thick
+      const room = Math.max(ROW, h)
+      rows[e.id] = { y: y + (room - h) / 2, h }
+      const part = (parts[e.group] ??= { from: y, to: y, h: 0 })
+      part.to = y + room
+      part.h += h
+      y += Math.max(room, (room + ROW) / 2 + (notes[e.id] ?? 0))
+    })
+    const groups: Record<string, Band> = Object.fromEntries(Object.entries(parts).map(([group, { from, to, h }]) => [group, { y: (from + to - h) / 2, h }]))
+    const top = Math.min(0, ...Object.values(groups).map((group) => group.y - NAME))
+    const its = Object.values(groups)
+    /** No band runs through the name of the next project. */
+    const clear = its.every((group, i) => !i || group.y - NAME >= its[i - 1].y + its[i - 1].h)
+    return { rows, groups, top, clear, high: y - top + 8 }
+  }
+  const least = Math.max(height, place(0).high)
+  let [thick, over] = [0, Math.min(THICK, (height * MOST) / (all || 1))]
+  for (let i = 0; i < 24; i++) {
+    const next = i ? (thick + over) / 2 : over // most of the time there is room for all of it
+    const { high, clear } = place(next)
+    if (high <= least && clear) thick = next
+    else over = next
+    if (thick === over) break
+  }
+  const { rows, groups, top, high } = place(thick)
+  const full = Math.max(height, high)
+  const down = (full - high + 8) / 2 - top
   for (const band of [...Object.values(rows), ...Object.values(groups)]) band.y += down
-  return { total: { y: (high - all * thick) / 2, h: all * thick }, groups, rows, height: high }
+  return { total: { y: (full - all * thick) / 2, h: all * thick }, groups, rows, height: full }
 }
 
 /** A row as it is on the map now: its middle, how thick it is, and how much of its light is on, which all glide to where they go. */
@@ -47,8 +65,8 @@ type Group = { at: number; to: number; lit: number; color: string; h: number }
 /** What the pointer is on: one row, or a whole project. */
 export type Over = { group: string; id?: string } | null
 
-/** Where the bands begin, are split into projects, and end at the rows. The styles of the map in Board.svelte say the same. */
-const across = (width: number) => [170, 0.504 * width - 60, width - 286]
+/** Where the bands begin, are split into projects, and end at the edge of the screen. The styles of the map in Board.svelte say the same. */
+const across = (width: number) => [166, (152 + width) / 2, width - 14]
 /** How far the pointer pushes a tick, and from how far away. */
 const NEAR = 44
 const smooth = (t: number) => t * t * (3 - 2 * t)
@@ -56,7 +74,7 @@ const smooth = (t: number) => t * t * (3 - 2 * t)
 /** The memory of the rows as ticks that flow from the computer to its projects and on to their ports, in a box that scrolls.
  * They move only while the window is awake. `place` puts what stands beside the bands, a row or the name of a project, at its height.
  * The canvas stays in sight, and `scroll` moves all that is beside the bands. The browser would scroll that before the next picture is ready. */
-export function flow(canvas: HTMLCanvasElement, box: HTMLElement, { still, night, place, scroll }: { still(): boolean; night(): boolean; place(id: string, y: number): void; scroll(y: number): void }) {
+export function flow(canvas: HTMLCanvasElement, box: HTMLElement, { still, place, scroll }: { still(): boolean; place(id: string, y: number): void; scroll(y: number): void }) {
   const pen = canvas.getContext('2d')!
   let parts: Part[] = []
   const groups = new Map<string, Group>()
@@ -82,7 +100,7 @@ export function flow(canvas: HTMLCanvasElement, box: HTMLElement, { still, night
     for (const part of parts) {
       const runs = +(!part.gone && part.line.state !== 'Stopped')
       const lit = !over || (over.id ? over.id === part.line.id : over.group === part.line.group) ? 1 : 0.13
-      more ||= part.full > 0 || part.at !== part.to.at || part.lit !== lit
+      more ||= part.full > 0 || runs > 0 || part.at !== part.to.at || part.lit !== lit
       part.at = toward(part.at, part.to.at, glide)
       part.h = toward(part.h, part.to.h, glide)
       part.full = toward(part.full, runs, glide)
@@ -109,10 +127,10 @@ export function flow(canvas: HTMLCanvasElement, box: HTMLElement, { still, night
 
   function band({ color, h, phase, back, lit, full, seed }: Part, own: number, [xa, ya]: number[], [xb, yb]: number[], [from, to]: number[]) {
     if (Math.max(ya, yb) + h < from || Math.min(ya, yb) > to) return
-    const [dark, long, light] = [night(), xb - xa, lit * full]
+    const [long, light] = [xb - xa, lit * full]
     const edge = (t: number) => ya + (yb - ya) * smooth(t)
     pen.fillStyle = color
-    pen.globalAlpha = light * (dark ? 0.075 : 0.1)
+    pen.globalAlpha = light * 0.075
     pen.beginPath()
     for (let i = 0; i <= 24; i++) pen.lineTo(xa + (long * i) / 24, edge(i / 24))
     for (let i = 24; i >= 0; i--) pen.lineTo(xa + (long * i) / 24, edge(i / 24) + h)
@@ -137,7 +155,7 @@ export function flow(canvas: HTMLCanvasElement, box: HTMLElement, { still, night
           y += dy * push
         }
         const hot = each > 0.945 && !back
-        pen.globalAlpha = light * Math.min(1, (hot ? 1 : (dark ? 0.3 : 0.45) + each * 0.4) + (back ? 0.35 : 0)) * Math.min(1, (way / long) * 14, (1 - way / long) * 14)
+        pen.globalAlpha = light * Math.min(1, (hot ? 1 : 0.3 + each * 0.4) + (back ? 0.35 : 0)) * Math.min(1, (way / long) * 14, (1 - way / long) * 14)
         pen.fillStyle = hot ? ink : color
         pen.fillRect(x, y, back ? 9 : 5, 1.6)
       }
@@ -148,7 +166,7 @@ export function flow(canvas: HTMLCanvasElement, box: HTMLElement, { still, night
     pen.save() // WebKit forgets the alpha of a shape with a shadow when the one before it had the same
     pen.globalAlpha = light
     pen.fillStyle = pen.shadowColor = color
-    if (night() && color !== low) pen.shadowBlur = 12 * devicePixelRatio
+    if (color !== low) pen.shadowBlur = 12 * devicePixelRatio
     pen.beginPath()
     pen.roundRect(x - 1.5, y, 3, h, 1.5)
     pen.fill()
@@ -228,7 +246,7 @@ export function flow(canvas: HTMLCanvasElement, box: HTMLElement, { still, night
       const jumps = tall !== box.clientHeight
       tall = box.clientHeight
       ink = solve(canvas, 'var(--ink)')
-      low = solve(canvas, 'light-dark(#b4b5ae, #55564f)')
+      low = solve(canvas, '#55564f')
       const old = new Map(parts.map((part) => [part.line.id, part]))
       const next = lines.map((line): Part => {
         const { y, h } = plan.rows[line.id]
