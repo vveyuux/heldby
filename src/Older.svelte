@@ -8,7 +8,7 @@
   let { entries, busy, onpick, onstop }: { entries: Entry[] | null; /** They are being stopped. */ busy: boolean; onpick: (id: string) => void; onstop: (entries: Entry[]) => void } = $props()
 
   const button = $derived(`old:${entries?.map((e) => e.id).join()}`)
-  const says = $derived(entries?.length ? `${t('Stop all {n}', { n: entries.length })} · ${t('{size} back', { size: weight(sum(entries)) })}` : undefined)
+  const says = $derived(entries?.length ? `${entries.length > 1 ? t('Stop all {n}', { n: entries.length }) : t('Stop {name}', { name: entries[0].ports[0] })} · ${t('{size} back', { size: weight(sum(entries)) })}` : undefined)
 </script>
 
 <section class="older" tabindex="-1">

@@ -1,6 +1,6 @@
 const { entry, fail, of } = R,
   rows = () => $$('li', $('ul')),
-  high = screen === 'board' ? 26 : 39, // on the map a row is slim
+  high = screen === 'board' ? 26 : 28,
   row = (port) => rows().find((l) => parseInt($('b', l).textContent) === port),
   box = $('ul').closest('.scroll, section'),
   key = (port) => $('[role=switch]', row(port)),
@@ -15,7 +15,7 @@ await z(500)
 
 look('8 rows')
 await shot('8')
-ok('8 rows, and an answer that came late is left out', rows().length === (screen === 'board' ? 7 : 8) && // the app is in the tray
+ok('8 rows, and an answer that came late is left out', rows().filter((l) => !l.inert).length === 7 && // the app is in the tray
    !row(9999), rows().length)
 {
   const line = row(3000).getBoundingClientRect(),
@@ -296,12 +296,12 @@ if (screen === 'popover') {
   const high = () => $$('li').map((l) => l.offsetHeight).join()
   const at = high()
   await z(300)
-  ok('an update folds at once', high() === at && row(3101).offsetHeight === 39 && row(9101).offsetHeight === 0, at)
+  ok('an update folds at once', high() === at && row(3101).offsetHeight === 28 && row(9101).offsetHeight === 0, at)
   field.value = '310'
   field.dispatchEvent(new Event('input', { bubbles: true }))
   await z(50)
   const half = row(3103).offsetHeight
-  ok('typing folds softly', half > 0 && half < 39, half)
+  ok('typing folds softly', half > 0 && half < 28, half)
   calm.disabled = false
   field.value = '3101'
   field.dispatchEvent(new Event('input', { bubbles: true }))

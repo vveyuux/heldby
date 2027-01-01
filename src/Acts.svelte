@@ -11,15 +11,20 @@
   /** What can be done with the chosen one. */
   type Props = {
     entry: Entry
+    /** The number that was typed, when it is another one of its. */
+    port?: number
+    /** Only the one button, and the key that does the same. */
+    brief?: boolean
+    /** It has a row, which says why it cannot be stopped. */
+    told: boolean
     copy: (id: string, text: string) => Promise<{ copied: boolean }>
     say: (text: () => string) => void
     onstop: (entry: Entry) => void
     onstart: (entry: Entry) => void
     oncancel: (entry: Entry) => void
   }
-  let { entry, copy, say, onstop, onstart, oncancel }: Props = $props()
+  let { entry, port = entry.ports[0], brief = false, told, copy, say, onstop, onstart, oncancel }: Props = $props()
 
-  const port = $derived(entry.ports[0])
   const stopping = $derived(entry.state === 'Stopping')
   const runs = $derived(entry.state === 'Running' || stopping)
   const stops = $derived(stoppable(entry) || stopping)
@@ -42,9 +47,9 @@
   }
 </script>
 
-<section class="acts" tabindex="-1">
-  {#if entry.locked}<p>{why[`locked_${entry.locked}`]?.[language.now]}</p>{/if}
-  {#if runs && !entry.many.length && entry.kind !== 'System' && entry.kind !== 'Unknown'}
+<section class={{ acts: true, brief }} tabindex="-1">
+  {#if entry.locked && !told}<p>{why[`locked_${entry.locked}`]?.[language.now]}</p>{/if}
+  {#if !brief && runs && !entry.many.length && entry.kind !== 'System' && entry.kind !== 'Unknown'}
     <button class="gh" data-id="open:{beside}" {...press(`open:${beside}`, () => openUrl(link).catch(() => say(() => t("The browser didn't open. Copy the link instead."))))}><Sign is="open" />{t('Open')}</button>
     <button class="gh" data-id="copy:{beside}" {...press(`copy:${beside}`, take)}>
       <Sign is={copied ? 'done' : 'copy'} />
@@ -55,7 +60,7 @@
     {#key entry.id}
       <!-- It keeps its place while it stops, or something else would be under the second click. -->
       <button class="go big" aria-disabled={stopping} data-id="stop:{entry.id}" {...press(`stop:${entry.id}`, () => stopping || onstop(entry))}>
-        <Sign is="stop" /><b>{t('Stop {name}', { name: port })}</b>{#if entry.mem}<small>{t('{size} back', { size: weight(entry.mem) })}</small>{/if}
+        <Sign is="stop" /><b>{t('Stop {name}', { name: port })}</b>{#if entry.mem}<small>{t('{size} back', { size: weight(entry.mem) })}</small>{/if}{#if brief}<kbd aria-hidden="true">Enter</kbd>{/if}
       </button>
     {/key}
   {:else if entry.cancel}
@@ -112,9 +117,15 @@
     text-overflow: ellipsis;
   }
 
-  small {
+  small,
+  kbd {
     margin-left: auto;
+    font: inherit;
     font-size: 12px;
+  }
+
+  .brief small {
+    margin-left: 2px;
   }
 
   .both {

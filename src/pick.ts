@@ -64,12 +64,6 @@ export function next(q: string, before: string | null, entries: Entry[], typed: 
   return entries.some((e) => e.id === before || e.many.some((one) => one.id === before)) ? before : null
 }
 
-/** What the bar shows. The button for the old ones only comes when nothing else was just there. Both times are in milliseconds. */
-export function bar(o: { q: string; pick: string | null; lost: boolean; busy: boolean; saidAt: number; old: number; now: number }): 'stop' | 'said' | 'old' {
-  if (o.pick) return 'stop'
-  return o.q || o.lost || o.busy || !o.old || (o.saidAt && o.now - o.saidAt < 3000) ? 'said' : 'old'
-}
-
 /** The keys of 1 to 9 and 0 when the keyboard is Thai. */
 const THAI = '0ๅ/-ภถุึคต'
 

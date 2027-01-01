@@ -22,6 +22,8 @@
     selected?: boolean
     /** It is one of those that were searched for. */
     hit?: boolean
+    /** The first one of a project: there is room above it. */
+    apart?: boolean
     /** What was searched for lights up. */
     q?: string
     /** A folded row can be opened, and is it now? */
@@ -40,7 +42,7 @@
     /** Copies the text, or without one what `line()` says. Rejects when there is no command to read. */
     oncopy: (text?: string) => Promise<Copy>
   }
-  let { entry, all, art, selected = false, hit = true, q = '', open, place, dim = false, onpick, ontoggle, onyes, onkeeper, oncancel, oncopy }: Props = $props()
+  let { entry, all, art, selected = false, hit = true, apart = false, q = '', open, place, dim = false, onpick, ontoggle, onyes, onkeeper, oncancel, oncopy }: Props = $props()
 
   const port = $derived(`${entry.ports[0]}`)
   const name = $derived(called(entry, language.now))
@@ -106,7 +108,7 @@
 
 <li
   data-id={entry.id}
-  class={{ selected, off: entry.state === 'Stopped', gone: !hit, slim: !!place, dim }}
+  class={{ selected, off: entry.state === 'Stopped', gone: !hit, slim: !!place, apart, dim }}
   inert={!hit}
   {@attach place}
   style:--c={shade(entry, all, colours())}
@@ -220,12 +222,16 @@
 
 <style>
   li {
-    --high: 39px;
+    --high: 28px;
     display: grid;
     grid-template-rows: 1fr;
     border-radius: 6px;
     list-style: none;
-    transition: grid-template-rows var(--fold, 0s) cubic-bezier(0.2, 0.8, 0.3, 1), opacity var(--fold, 0s);
+    transition: grid-template-rows var(--fold, 0s) cubic-bezier(0.2, 0.8, 0.3, 1), opacity var(--fold, 0s), margin var(--fold, 0s);
+  }
+
+  .apart {
+    margin-top: 8px;
   }
 
   li.gone {
@@ -286,15 +292,16 @@
     overflow: hidden;
   }
 
-  /* One column of the memory bar. */
+  /* The colour that it has in the memory bar. */
   .all::before {
     content: '';
     position: absolute;
     left: 8px;
-    top: 9.5px;
-    width: 2.1px;
-    height: 20px;
-    background: repeating-linear-gradient(var(--c) 0 5px, transparent 5px 7.4px);
+    top: 6px;
+    width: 2px;
+    height: 16px;
+    border-radius: 1px;
+    background: var(--c);
     transition: opacity 0.2s;
   }
 
@@ -317,7 +324,7 @@
     align-items: center;
     min-width: 0;
     height: 100%;
-    padding: 0 1px 0 19px;
+    padding: 0 1px 0 18px;
     border-radius: 6px;
     text-align: left;
   }
@@ -414,7 +421,7 @@
     display: grid;
     justify-items: start;
     gap: 6px;
-    padding: 0 14px 11px 72px;
+    padding: 2px 14px 9px 18px;
     font-size: 12px;
     color: var(--mid);
     overflow-wrap: anywhere;

@@ -1,16 +1,13 @@
 /** Thai for every text in the app. The English text is the key, so a missing one fails `pnpm check`. What Rust reports is in why.ts. */
 export const th = {
-  Ports: 'Port',
   Port: 'Port',
   'Type a port': 'พิมพ์เลข port',
   'Click here to type': 'คลิกตรงนี้เพื่อพิมพ์',
   'Port or project': 'เลข port หรือชื่อโปรเจกต์',
-  '{n} in use': 'เปิดอยู่ {n} ตัว',
   'Open the window': 'เปิดหน้าต่างใหญ่',
-  'In use': 'ใช้อยู่',
   Free: 'ว่าง',
-  'Memory in use': 'RAM ที่ใช้อยู่',
-  'Held by': 'ตัวที่ใช้อยู่',
+  'Held by': 'ใช้อยู่โดย',
+  'Nobody holds it': 'ไม่มีใครใช้',
 
   // The list
   'Looking at the ports': 'กำลังดูว่า port ไหนเปิดอยู่',
@@ -20,18 +17,13 @@ export const th = {
   'Checking {port}': 'กำลังดูว่า {port} ว่างไหม',
   'Ports go from 1 to 65535.': 'เลข port มีตั้งแต่ 1 ถึง 65535',
   'Nothing by that name.': 'ไม่เจอชื่อนี้',
-  '{n} more': 'อีก {n} ตัว',
-  '{n} apps': '{n} แอป',
 
   // The bar below it
-  'Stop both': 'หยุดทั้งคู่',
   'Stop all {n}': 'หยุดทั้ง {n} ตัว',
-  '{n} older than a day': 'เปิดค้างเกิน 1 วัน {n} ตัว',
   '↑↓ to choose': 'กด ↑↓ เพื่อเลือก',
   '↵ opens it': 'กด ↵ เพื่อกางออก',
   'Stopping {name}': 'กำลังปิด {name}',
   'Stopping {n} programs': 'กำลังปิด {n} ตัว',
-  'Port {port} is free': '{port} ว่าง',
   '{port} is free': '{port} ว่างแล้ว',
   '{port} is free, {size} back': '{port} ว่างแล้ว คืน {size}',
   '{n} stopped, {size} back': 'หยุดแล้ว {n} ตัว คืน {size}',
@@ -46,7 +38,6 @@ export const th = {
   // The big window
   'Version {version}': 'เวอร์ชัน {version}',
   Settings: 'ตั้งค่า',
-  'Memory of this list': 'RAM รวมของรายการนี้',
   'See what holds a port, and stop only that': 'ดูว่าใครใช้ port อยู่ แล้วหยุดแค่ตัวนั้น',
   'HeldBy lives in the menu bar.': 'HeldBy อยู่บนแถบเมนู',
   'HeldBy lives in the tray.': 'HeldBy อยู่ใน tray',
@@ -60,7 +51,6 @@ export const th = {
   'What you choose is shown here.': 'เลือกแถวไหน รายละเอียดจะขึ้นตรงนี้',
   Open: 'เปิดดู',
   'Copy link': 'คัดลอกลิงก์',
-  'Start again': 'เปิดใหม่',
   'Running for': 'เปิดมาแล้ว',
   Memory: 'RAM',
   'Started with': 'คำสั่งที่เปิด',
@@ -78,9 +68,7 @@ export const th = {
   'All of {name}': 'ทั้งโปรเจกต์ {name}',
   'Start all {n}': 'เปิดทั้ง {n} ตัว',
   'None of your projects holds a port': 'ไม่มีโปรเจกต์ไหนใช้ port อยู่',
-  'All clear': 'ไม่มีค้าง',
   'Nothing has been left on.': 'ไม่มีตัวไหนเปิดค้างไว้',
-  'Frees {size}': 'หยุดแล้วได้คืน {size}',
 
   // A new version
   'HeldBy {version} is ready': 'HeldBy {version} พร้อมแล้ว',

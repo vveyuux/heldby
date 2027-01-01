@@ -9,16 +9,16 @@ await shot('nothing')
 
 R.show(R.eight)
 await z(700)
-ok('a look that works puts the rows there', rows() === 8 && !text().includes(why()), text().slice(0, 400))
+ok('a look that works puts the rows there', rows() === 7 && !text().includes(why()), text().slice(0, 400))
 
 R.unread = R.fail('scan', { detail: 'netstat did not answer' })
 R.show(R.eight)
 await z(700)
-ok('an old list says that it is old', rows() === 8 && text().includes(why()) && !!$('.stale [role=alert]'), text().slice(-400))
+ok('an old list says that it is old', rows() === 7 && text().includes(why()) && !!$('.stale [role=alert]'), text().slice(-400))
 look('an old list')
 await shot('old')
 
 R.unread = null
 R.show(R.eight)
 await z(700)
-ok('until the next look', rows() === 8 && !text().includes(why()) && !$('.stale'), text().slice(-400))
+ok('until the next look', rows() === 7 && !text().includes(why()) && !$('.stale'), text().slice(-400))

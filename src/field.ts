@@ -6,7 +6,7 @@ import { chance, solve, type Dot } from './grains.ts'
 import { isDark } from './look.svelte.ts'
 import { COLUMN, columns, pick, scale } from './pick.ts'
 
-const WIDTH = 344
+const WIDTH = 328
 const HEIGHT = 62
 const ROWS = 8
 const LINE = 7.4
@@ -44,7 +44,7 @@ export function field(canvas: HTMLCanvasElement) {
     const pen = empty.getContext('2d')!
     pen.scale(sharp, sharp)
     pen.fillStyle = color
-    for (let i = 0; i < 95; i++) for (let j = 0; j < ROWS; j++) pen.fillRect(i * COLUMN, j * LINE + 2, TICK, HIGH)
+    for (let i = 0; i * COLUMN + TICK <= WIDTH; i++) for (let j = 0; j < ROWS; j++) pen.fillRect(i * COLUMN, j * LINE + 2, TICK, HIGH)
   }
 
   function draw(now: number) {
@@ -108,6 +108,7 @@ export function field(canvas: HTMLCanvasElement) {
     set(entries: Entry[], q: string, focus: string | null) {
       const shown = entries.filter((e) => e.state !== 'Stopped' && e.mem !== null)
       const hits = new Set(pick(entries, null, q).hits)
+      if (!entries.some((e) => is(e, focus))) focus = null // that one is in the tray
       const fits = scale(shown.map((e) => e.mem! / 1e6), WIDTH)
       mb = fits.mb
       grid(solve(canvas, 'light-dark(#00000012, #ffffff0c)'))

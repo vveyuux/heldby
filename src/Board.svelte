@@ -468,7 +468,7 @@
       <div>
         <Older entries={now && old} busy={old.length === 0 && desk.jobs.some((job) => job.entries.every((e) => e.old))} onpick={select} onstop={(entries) => desk.halt(entries)} />
         {#if chosen}
-          <Acts entry={chosen} {copy} say={(text) => desk.say(text)} onstop={(entry) => desk.halt([entry])} onstart={(entry) => desk.run(entry)} oncancel={(entry) => desk.cancel(entry.id)} />
+          <Acts entry={chosen} told={rows.some(({ entry }) => entry.id === chosen.id)} {copy} say={(text) => desk.say(text)} onstop={(entry) => desk.halt([entry])} onstart={(entry) => desk.run(entry)} oncancel={(entry) => desk.cancel(entry.id)} />
         {/if}
       </div>
     </div>

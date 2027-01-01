@@ -325,37 +325,6 @@ button > svg {
   stroke-linejoin: round;
 }
 
-.chip {
-  padding: 2px 9px;
-  border-radius: 99px;
-  font-size: 12px;
-}
-
-.pill {
-  flex: none;
-  padding: 2px 8px;
-  border-radius: 99px;
-  font: 500 10px/1.5 'Geist Mono Variable', 'Anuphan', ui-monospace, monospace;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
-.pill:lang(th) {
-  font-size: 12px;
-}
-
-.use {
-  background: light-dark(#e3a72f3d, #e3a72f21);
-  box-shadow: 0 0 0 1px light-dark(#b9800f59, #e3a72f3d) inset;
-  color: var(--warn);
-}
-
-.free {
-  background: light-dark(#55c87838, #55c8781f);
-  box-shadow: 0 0 0 1px light-dark(#2f9a5359, #55c8783d) inset;
-  color: var(--ok);
-}
-
 /* The whole of a text that is cut off, or what a mark stands for. It is there at once, over everything. */
 .tip {
   position: fixed;

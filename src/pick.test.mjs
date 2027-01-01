@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { aside, bar, digits, fresh, next, pick, scale, shelve } from './pick.ts'
+import { aside, digits, fresh, next, pick, scale, shelve } from './pick.ts'
 
 const entry = (ports, name, o = {}) => ({
   id: `${ports}`,
@@ -123,19 +123,6 @@ test('new data never picks a row, and lets go of one that is gone', () => {
   assert.equal(next('3000', '3000', four.slice(1), false), null)
   assert.equal(next('', '52103', [claude], false), '52103')
   assert.equal(next('', 'claude', [claude], false), 'claude')
-})
-
-test('the bar never puts another button under the pointer by itself', () => {
-  const show = (o) => bar({ q: '', pick: null, lost: false, busy: false, saidAt: 0, old: 2, now: 10_000, ...o })
-  assert.equal(show({ pick: '3000' }), 'stop')
-  assert.equal(show({ pick: '3000', busy: true, q: 'x' }), 'stop')
-  assert.equal(show({ busy: true }), 'said')
-  assert.equal(show({ saidAt: 7001 }), 'said')
-  assert.equal(show({ saidAt: 7000 }), 'old')
-  assert.equal(show({}), 'old')
-  assert.equal(show({ old: 0 }), 'said')
-  assert.equal(show({ lost: true }), 'said')
-  assert.equal(show({ q: '3' }), 'said')
 })
 
 test('numbers typed on a Thai keyboard are numbers', () => {
