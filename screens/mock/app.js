@@ -137,6 +137,8 @@
     /** Why the last looks failed. */
     unread: null,
     sounds: 0,
+    /** How high every one of them began, in Hz. */
+    tones: [],
     asleep: false,
     still: false,
     /** Is it dark, whatever the computer says? */
@@ -173,7 +175,7 @@
   // Nothing is heard, only counted.
   const part = () => {
     if (__rust.silent) throw Error('no sound')
-    return { connect: (to) => to, start: () => __rust.sounds++, stop() {}, frequency: ramp, gain: ramp }
+    return { connect: (to) => to, start: () => __rust.sounds++, stop() {}, frequency: { ...ramp, setValueAtTime: (pitch) => __rust.tones.push(pitch) }, gain: ramp }
   }
   const ramp = { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} }
   window.AudioContext = class {

@@ -3,7 +3,7 @@ import { cancel, start, stop, stopKeeper, stopMany, type Entry, type Fail, type 
 import { called, list, sum, weight } from './format.ts'
 import { language, t } from './i18n.svelte.ts'
 import { flat, fresh, holders } from './pick.ts'
-import { fill } from './sound.ts'
+import { bounce, click, clickAll } from './sound.ts'
 import { steadily } from './steady.ts'
 import { words } from './why.ts'
 
@@ -30,7 +30,7 @@ export class Desk {
   #now: () => Snapshot | null
   #freed: (job: Job) => void
 
-  /** `freed` comes when a stop is over and its port is gone. */
+  /** `freed` comes when a stop is over and nothing holds its port. */
   constructor(now: () => Snapshot | null, freed: (job: Job) => void) {
     this.#now = now
     this.#freed = freed
@@ -69,6 +69,8 @@ export class Desk {
     try {
       await (entries.length > 1 ? stopMany(entries.map((e) => e.id)) : stop(entries[0].id, yes))
     } catch (fail) {
+      // A question is no failure.
+      if (this.open && (fail as Fail | null)?.ask !== 'warned') bounce()
       return steadily(() => {
         this.jobs = this.jobs.filter((one) => one !== job)
         if (entries.length > 1 && (fail as Fail | null)?.code !== 'updating') {
@@ -127,7 +129,8 @@ export class Desk {
         if (entries.length > 1) return t('{n} stopped, {size} back', { n: entries.length, size: weight(back) })
         return back ? t('{port} is free, {size} back', { port, size: weight(back) }) : t('{port} is free', { port })
       })
-      this.#freed(job)
+      if (held === undefined) this.#freed(job)
+      else bounce()
     }
   }
 
@@ -137,22 +140,31 @@ export class Desk {
     this.#failed = []
   }
 
-  async run(entry: Entry) {
+  /** Starts these, and is heard once. */
+  async run(...entries: Entry[]) {
+    const started = (await Promise.all(entries.map((entry) => this.#start(entry)))).filter(Boolean).length
+    if (!started || !this.open) return
+    if (started > 1) clickAll(started)
+    else click()
+  }
+
+  /** Says whether it worked. */
+  async #start(entry: Entry) {
     this.starts = { ...this.starts, [entry.id]: false }
     this.#failed = []
     try {
       await start(entry.id)
     } catch (fail) {
-      return steadily(() => {
+      steadily(() => {
         const { [entry.id]: _, ...rest } = this.starts
         this.starts = rest
         this.refuse(entry.id, fail)
       })
+      return false
     }
     this.starts = { ...this.starts, [entry.id]: true }
-    if (!this.open) return
-    fill()
-    if (entry.dev && !told()) this.say(() => t("{name} runs again. Its log won't show in the old terminal.", { name: entry.name }), { long: 7000 })
+    if (this.open && entry.dev && !told()) this.say(() => t("{name} runs again. Its log won't show in the old terminal.", { name: entry.name }), { long: 7000 })
+    return true
   }
 
   cancel = (id: string, yes?: Yes) => cancel(id, yes).catch((fail) => this.refuse(id, fail))

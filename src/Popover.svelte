@@ -13,7 +13,7 @@
   import Num from './Num.svelte'
   import { digits, flat, fresh, holders, isPort, next, pick, shelve, stoppable, tucked } from './pick.ts'
   import Row from './Row.svelte'
-  import { fill, pour, thud } from './sound.ts'
+  import { eject, ejectAll, fill, free, held as owned, key, pick as touch } from './sound.ts'
   import { spell } from './spell.ts'
   import { moved, press, steadily } from './steady.ts'
   import Tray from './Tray.svelte'
@@ -137,7 +137,7 @@
   function freed({ entries, text }: Job) {
     const mine = !!text && text === typed
     leave(entries, mine)
-    if (mine) typed = ''
+    if (mine) typed = before = ''
     folding = false
   }
 
@@ -159,8 +159,9 @@
       flight?.fly(typing(), (i) => to[(i * 7) % to.length], { long: 300, spread: 100, bow: 26 })
       fill()
     }
-    thud(wait / 1000)
-    pour(wait / 1000 + 0.05)
+    const mbs = entries.map((e) => (e.mem ?? 0) / 1e6)
+    if (mbs.length > 1) ejectAll(mbs)
+    else eject(mbs[0], wait / 1000)
     leaving = [...leaving, ...entries]
     const sky = flight
     setTimeout(() => {
@@ -197,6 +198,7 @@
 
   const caret = () => (ends = input.selectionStart === input.value.length)
 
+  let before = ''
   function type() {
     caret()
     typed = digits(typed, pick(all, null, q).hits.length > 0)
@@ -204,9 +206,17 @@
     desk.said = null
     opened = {}
     picked = next(q, null, all, true)
+    // What was typed is heard, and what it found. Not what was deleted.
+    if (isPort(q) && typed.length > before.length) {
+      key(+q.at(-1)!)
+      if (held.length) owned()
+      else if (found.free) free()
+    }
+    before = typed
   }
 
   function choose(id: string | null) {
+    if (id) touch()
     picked = id
     waiting = false
     desk.said = null
@@ -298,7 +308,7 @@
     // Not on `shown`: it can come after the first digits, and clearing then would lose them.
     await onHidden(() => {
       desk.open = known = folding = away = false
-      typed = ''
+      typed = before = ''
       picked = over = desk.said = null
       opened = {}
       waiting = true

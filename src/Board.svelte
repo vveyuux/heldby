@@ -26,7 +26,7 @@
   import Rename from './Rename.svelte'
   import Row from './Row.svelte'
   import Settings from './Settings.svelte'
-  import { fill, pour, thud } from './sound.ts'
+  import { eject, ejectAll, fill, pick, pour } from './sound.ts'
   import { moved, press, shifted, steadily, type Spot } from './steady.ts'
   import Tray from './Tray.svelte'
   import Update from './Update.svelte'
@@ -38,9 +38,10 @@
   type Props = { now: Snapshot | null; fail: Fail | null; copy: (id: string, text?: string) => ReturnType<ComponentProps<typeof Row>['oncopy']> }
   let { now, fail, copy }: Props = $props()
 
-  const desk = new Desk(() => now, () => {
-    thud()
-    pour(0.05)
+  const desk = new Desk(() => now, ({ entries }) => {
+    const mbs = entries.map((e) => (e.mem ?? 0) / 1e6)
+    if (mbs.length > 1) ejectAll(mbs)
+    else eject(mbs[0])
   })
   desk.stay = 5000 // nothing else needs the place where it tells
   let picked = $state<string | null>(null)
@@ -238,6 +239,7 @@
 
   const first = () => (shelf.rows[0] ?? shelf.apps[0] ?? shelf.rest[0])?.id ?? null
   function choose(id: string) {
+    if (id !== picked) pick()
     picked = id
     desk.said = null
   }
@@ -440,7 +442,7 @@
                         aria-label={t('All of {name}', { name })}
                         data-id={whole({ stop, start })}
                         data-tip={stop.length ? t('Stop all {n}', { n: stop.length }) : waits ? undefined : t('Start all {n}', { n: start.length })}
-                        {...press(whole({ stop, start }), () => (stop.length ? void desk.halt(stop) : waits || start.forEach((e) => void desk.run(e))))}
+                        {...press(whole({ stop, start }), () => (stop.length ? void desk.halt(stop) : waits || void desk.run(...start)))}
                       ></button>
                     {/if}
                   </span>

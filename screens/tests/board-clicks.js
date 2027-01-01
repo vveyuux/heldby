@@ -235,3 +235,55 @@ await z(1300)
   ok('one that was started again elsewhere is not called stopped', says.includes(said('{port} just changed. Choose it again.', { port: 8080 }).toLowerCase()) && !says.includes(said('stopped')) && !says.includes('0 mb') && !acts(), detail.innerText)
   look('started elsewhere')
 }
+
+// What is heard. Each sound is known by how high its deep part is: 150 falls, 104 did not stop.
+{
+  const heard = async (what, ms = 60) => {
+    R.tones.length = 0
+    await what()
+    await z(ms)
+    const [stops, no] = [150, 104].map((pitch) => R.tones.filter((tone) => tone === pitch).length)
+    return [stops, no, R.tones.length].join()
+  }
+  await open()
+  await put(eight)
+  await z(1300)
+  const stop = async (end) => {
+    const it = slow()
+    click(key(5432), 0)
+    await z(20)
+    await end(it)
+    answers.stop = null
+  }
+  ok('a stop falls', (await heard(() => stop(async (it) => (await put(off([5432])), it.end())))).startsWith('1,0,'), R.tones)
+  await put(eight)
+  ok('one that is refused does not', (await heard(() => stop((it) => it.no(fail('denied'))))) === '0,1,5', R.tones)
+  await put(eight)
+  ok('nor one that came back', (await heard(() => stop((it) => it.no(fail('came_back', { detail: 'forever', ask: 'force' }))))) === '0,1,5', R.tones)
+  await put(eight)
+  ok('a question is silent', (await heard(() => stop((it) => it.no(fail('shared', { ask: 'warned' }))))) === '0,0,0', R.tones)
+  await put(eight)
+  const twin = entry(5432, 'twin', { ...of('blog'), id: 'twin' })
+  ok('a port that is still held is no stop', (await heard(() => stop(async (it) => (await put([...off([5432]), twin]), it.end())))) === '0,1,5', R.tones)
+  await put(eight)
+  ok('two that stop fall one after the other', (await heard(async () => {
+    const it = slow('stop_many')
+    click(stopOld(), 0)
+    await z(20)
+    await put(off([4173, 4175]))
+    it.end()
+    await z(20)
+    answers.stop_many = null
+  })).startsWith('2,0,'), R.tones)
+  ok('and start together', (await heard(async () => (click(whole('blog'), 0), await z(20)))) === '1,0,5', R.tones)
+  await put(eight)
+  pick(3000).click()
+  await z(1200)
+  ok('another row is soft, and the same one silent', (await heard(() => pick(8080).click(), 20)) === '0,0,1' && (await heard(() => pick(8080).click(), 20)) === '0,0,0', R.tones)
+  await z(1200)
+  ok('a link that is copied is heard', (await heard(() => find(acts(), said('Copy link')).click())) === '0,0,3', R.tones)
+  window.__nocopy = true
+  ok('one that is not copied is silent', (await heard(() => find(acts(), said('Copied')).click())) === '0,0,0', R.tones)
+  window.__nocopy = false
+  ok('so is the pointer', (await heard(async () => (tip(row(3000)), pick(3000).dispatchEvent(new PointerEvent('pointermove', { bubbles: true })), await z(150)))) === '0,0,0', R.tones)
+}

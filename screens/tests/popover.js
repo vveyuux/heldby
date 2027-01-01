@@ -718,6 +718,19 @@ ok('a row that comes later has to be chosen by hand', !chosen() && !go())
   ok('a click does not take the keys', down.defaultPrevented)
 }
 
+// Every digit is heard, and what the number finds.
+{
+  await open()
+  await put(eight)
+  const heard = async (text) => ((R.tones.length = 0), await type(text), R.tones.join())
+  ok('a digit has its own height', (await heard('3')) === `${1250 + 330}` && (await heard('30')) === '1250', R.tones)
+  ok('a number that is held', (await heard('3000')) === '1250,700', R.tones)
+  ok('what is deleted is silent', (await heard('300')) === '', R.tones)
+  ok('a free one', (await heard('3009')) === `${1250 + 990},2093,3136`, R.tones)
+  ok('letters are silent', (await heard('shop')) === '', R.tones)
+  await type('')
+}
+
 // Less motion.
 {
   R.still = true

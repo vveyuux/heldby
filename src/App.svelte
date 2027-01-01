@@ -6,6 +6,7 @@
   import './look.svelte.ts'
   import Popover from './Popover.svelte'
   import { mend } from './settings.svelte.ts'
+  import { copied } from './sound.ts'
   import { steadily } from './steady.ts'
   import { follow } from './update.svelte.ts'
 
@@ -38,7 +39,9 @@
     // As a promise: WebKit takes nothing that comes later than the click.
     const write = async () => navigator.clipboard.write([new ClipboardItem({ 'text/plain': said.then((l) => new Blob([l.text], { type: 'text/plain' })) })])
     const written = write().then(() => true, () => false)
-    return { ...(await said), copied: await written }
+    const took = await written
+    if (took) copied()
+    return { ...(await said), copied: took }
   }
 
   /** Not there yet when the first focus comes, as the opening screen takes it at once. */

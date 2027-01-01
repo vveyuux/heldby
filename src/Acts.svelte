@@ -5,6 +5,7 @@
   import { language, t } from './i18n.svelte.ts'
   import { stoppable } from './pick.ts'
   import Sign from './Sign.svelte'
+  import { leave } from './sound.ts'
   import { press } from './steady.ts'
   import { why } from './why.ts'
 
@@ -50,7 +51,7 @@
 <section class={{ acts: true, brief }} tabindex="-1">
   {#if entry.locked && !told}<p>{why[`locked_${entry.locked}`]?.[language.now]}</p>{/if}
   {#if !brief && runs && !entry.many.length && entry.kind !== 'System' && entry.kind !== 'Unknown'}
-    <button class="gh" data-id="open:{beside}" {...press(`open:${beside}`, () => openUrl(link).catch(() => say(() => t("The browser didn't open. Copy the link instead."))))}><Sign is="open" />{t('Open')}</button>
+    <button class="gh" data-id="open:{beside}" {...press(`open:${beside}`, () => openUrl(link).then(leave, () => say(() => t("The browser didn't open. Copy the link instead."))))}><Sign is="open" />{t('Open')}</button>
     <button class="gh" data-id="copy:{beside}" {...press(`copy:${beside}`, take)}>
       <Sign is={copied ? 'done' : 'copy'} />
       <span class="both"><span class={{ gone: copied }}>{t('Copy link')}</span><span class={{ gone: !copied }}>{t('Copied')}</span></span>
