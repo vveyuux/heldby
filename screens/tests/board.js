@@ -4,7 +4,7 @@ await z(1300)
 // As it opens.
 look('open')
 await shot('open')
-ok('the header counts them', $('header').innerText.includes(said('{n} ports in use', { n: 8 })), $('header').innerText)
+ok('the header counts the ports', $('header').innerText.includes(said('{n} ports in use', { n: 9 })), $('header').innerText)
 ok('the memory of the work', total() === '1.37 GB', total())
 ok('the work has rows, the app is in the tray, and nothing scrolls', lines().length === 7 && $$('.tray button').length === 1 && !!app(52154) && $('.scroll').scrollHeight <= $('.scroll').clientHeight, [lines(), $('.scroll').scrollHeight, $('.scroll').clientHeight])
 ok('the parts have the sizes of the design', $('.map').offsetHeight === 388 && detail.offsetHeight === 155, [$('.map').offsetHeight, detail.offsetHeight])
@@ -25,7 +25,7 @@ ok('no ticks behind the name of a project', $$('.project').every((p) => color(ge
 // A project is stopped as a whole, with the number of what it stops. The apps are not one.
 {
   const all = (n) => said('Stop all {n}', { n })
-  ok('the buttons for a whole project', stops('shop') === all(4) && stops('blog') === all(2) && !whole('landing'), $$('.project').map((p) => p.innerText))
+  ok('the buttons for a whole project', stops('shop') === all(4) && stops('blog') === all(2) && !whole('landing') && whole('shop').ariaLabel.endsWith(all(4)), $$('.project').map((p) => p.innerText))
   await put([...eight, entry(6463, 'Notes', { kind: 'App', dev: false }), entry(7000, 'Radio', { kind: 'App', dev: false })])
   ok('apps are none', $$('.tray button').length === 3 && $$('.project').length === 3 && $('.tray').innerText.startsWith(`${said('Apps')} 3`), $('.tray').innerText)
   look('three apps')

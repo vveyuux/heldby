@@ -52,7 +52,8 @@ await put(eight)
 // As it opens.
 look('open')
 await shot('open')
-ok('it counts them', bar() === said('{n} ports in use', { n: 8 }), bar())
+ok('it counts the ports, also the second one of a program', bar() === said('{n} ports in use', { n: 9 }), bar())
+ok('which a screen reader hears too', old().ariaLabel.endsWith(old().dataset.tip), old().outerHTML)
 ok('a switch for the old ones', old().dataset.tip === `${said('Stop all {n}', { n: 2 })} · ${said('{size} back', { size: '276 MB' })}`, old().outerHTML)
 ok('apps are in the tray, and are not counted as work', lines().length === 7 && $$('.tray button').length === 1, lines())
 {
@@ -241,7 +242,7 @@ ok('a row that comes later has to be chosen by hand', !chosen() && !go())
   look('stopped')
   await shot('stopped')
   await z(2000)
-  ok('the result is gone after 3 seconds', bar() === said('{n} ports in use', { n: 7 }), bar())
+  ok('the result is gone after 3 seconds', bar() === said('{n} ports in use', { n: 8 }), bar())
 }
 
 // What was away while something stood in the field is new under the pointer.
@@ -415,7 +416,7 @@ ok('a row that comes later has to be chosen by hand', !chosen() && !go())
   it.no(fail('denied'))
   await z(40)
   await open()
-  ok('no old news when it opens', bar() === said('{n} ports in use', { n: 8 }), bar())
+  ok('no old news when it opens', bar() === said('{n} ports in use', { n: 9 }), bar())
 }
 
 // The chosen row goes away by itself.
@@ -431,7 +432,7 @@ ok('a row that comes later has to be chosen by hand', !chosen() && !go())
   look('closed by itself')
   await type('5')
   await type('')
-  ok('until something is typed', bar() === said('{n} ports in use', { n: 7 }), bar())
+  ok('until something is typed', bar() === said('{n} ports in use', { n: 8 }), bar())
   await put(eight)
   $('.pick', row(3000)).click()
   await put([{ ...web, id: 'again' }, ...rest5])
@@ -749,6 +750,53 @@ ok('a row that comes later has to be chosen by hand', !chosen() && !go())
   R.still = false
 }
 
+// By hand: a row, and right after it the button that came with it.
+{
+  answers.stop = null
+  await open()
+  await put(eight.slice(0, 4))
+  await z(1300)
+  click($('.pick', row(3000)))
+  await z(300)
+  const n = count('stop')
+  click(go(), 2)
+  ok('the second click of a double click is not for the button', count('stop') === n)
+  click(go())
+  await z(20)
+  ok('the button that came with a choice can be pressed at once', count('stop') === n + 1 && last('stop').id === web.id, count('stop') - n)
+  await put(eight.slice(0, 4))
+  await z(1300)
+  click($('.pick', row(3000)))
+  await z(300)
+  click($('.pick', row(5432)))
+  await z(20)
+  ok('and so can another row, where the window hangs from the top', chosen() === '5432', chosen())
+  await put(eight)
+}
+
+// A folded app of the tray, by hand.
+{
+  const many = [0, 1, 2].map((i) => entry(52100 + i, 'Claude Code', { id: `one-${i}`, kind: 'App', dev: false, mem: 84e6 })),
+    group = { ...many[0], id: 'group', ports: many.map((e) => e.ports[0]), locked: 'group', mem: 252e6, many }
+  await open()
+  await put([web, group])
+  await z(1050)
+  click(app(52100))
+  await z(1050)
+  click($('.pick', row(52100)))
+  await z(30)
+  ok('a click on its row opens it', lines().length === 5 && !app(52100), lines())
+  await z(1050)
+  click($$('li').find((l) => l.dataset.id === 'one-1').querySelector('[role=switch]'))
+  await z(30)
+  ok('and it stays open while one of it stops', lines().length === 5 && last('stop').id === 'one-1', lines())
+  await put([web, group])
+  await z(1050)
+  click($('.pick', row(52100)))
+  await z(30)
+  ok('another click closes it', lines().length === 2, lines())
+}
+
 // The apps in the tray.
 {
   answers.stop = answers.start = null
@@ -815,6 +863,13 @@ await shot('many')
   await shot('long')
 }
 await type('')
+{
+  await put([...R.many, entry(44950, 'Figma', { kind: 'App', dev: false })])
+  app(44950).click()
+  await z(60)
+  ok('a choice in the tray does not scroll the list', $('.list').scrollTop === 0, $('.list').scrollTop)
+  await put(R.many)
+}
 for (let i = 0; i < 12; i++) tap('ArrowDown')
 await z(60)
 {

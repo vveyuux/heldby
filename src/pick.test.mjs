@@ -167,5 +167,7 @@ test('apps are in the tray until their row has something to say', () => {
   const both = app(5, { many: [app(6), app(7)] })
   assert.deepEqual(ids(shelve([both, web], null)), ['3000', '5', ''])
   for (const id of ['5', '7']) assert.deepEqual(ids(shelve([both, web], id)), ['5,3000', '', ''])
+  assert.deepEqual(ids(shelve([both, web], null, { 5: true })), ['5,3000', '', ''])
+  assert.deepEqual(ids(shelve([both, web], '3000', { 5: false })), ['3000', '5', ''])
   assert.deepEqual(ids(shelve([web, { ...system, fail: { code: 'denied' } }, app(1, { fail: { code: 'denied' } })], null)), ['3000,1,22', '', ''])
 })

@@ -70,6 +70,19 @@ if (screen === 'board') {
   const pick = $$('.pick')[2]
   await hand(pick)
   ok('a row that is clicked has it', at() === pick, is())
+  {
+    const long = 'a-service-with-a-name-that-is-as-long-as-a-name-can-ever-be',
+      api = { ...R.eight[3], name: long }
+    await R.show([R.eight[0], api, ...R.eight.slice(4)])
+    await z(1100)
+    await type(48, '\t')
+    $$('.pick')[1].focus()
+    await z(50)
+    const text = $('.tip').textContent
+    ok('a row that the keyboard is on says all of its name, and its other ports', $('.tip').matches(':popover-open') && text.includes(long) && text.includes('8443'), text)
+    await R.show(R.eight)
+    await z(1100)
+  }
   const one = $('.tray button')
   await hand(one)
   ok('so has one of the tray', at() === one && one.ariaPressed === 'true', is())
@@ -78,6 +91,7 @@ if (screen === 'board') {
   one.focus()
   ok('the keyboard shows what it is at once', $('.tip').matches(':popover-open') && $('.tip').textContent === one.dataset.tip, $('.tip').outerHTML)
   await type(49, ' ')
+  ok('until a key is pressed', !$('.tip').matches(':popover-open'))
   await z(100)
   ok('which hears the keyboard', one.ariaPressed === 'true', is())
 } else {

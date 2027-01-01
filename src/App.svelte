@@ -52,16 +52,23 @@
     about = null
     if (tip?.matches(':popover-open')) tip.hidePopover()
   }
+  /** All of a text that is cut off, or nothing. */
+  function cut(el: HTMLElement) {
+    const { textOverflow, webkitLineClamp } = getComputedStyle(el)
+    if (textOverflow !== 'ellipsis' && !(+webkitLineClamp > 0)) return
+    if (el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight) return el.innerText.replace(/\s+/g, ' ').trim()
+  }
   /** Says at once what a mark stands for, and all of a text that is cut off. */
   function tell(e: Event) {
     const from = e.target as HTMLElement
     if (!(from instanceof HTMLElement) || (e.type === 'focusin' && !from.matches(':focus-visible'))) return hush()
     let at = from.closest<HTMLElement>('[data-tip]')
     let text = at?.dataset.tip
-    for (let el: HTMLElement | null = from, i = 0; !text && el && i < 2; el = el.parentElement, i++) {
-      const { textOverflow, webkitLineClamp } = getComputedStyle(el)
-      if (textOverflow !== 'ellipsis' && !(+webkitLineClamp > 0)) continue
-      if (el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight) [at, text] = [el, el.innerText.replace(/\s+/g, ' ').trim()]
+    for (let el: HTMLElement | null = from, i = 0; !text && el && i < 2; el = el.parentElement, i++) if ((text = cut(el))) at = el
+    // The keyboard gets to the whole button only, so that tells of all that is in it.
+    if (!text && e.type === 'focusin') {
+      text = [...from.querySelectorAll<HTMLElement>('*')].flatMap((el) => el.dataset.tip ?? cut(el) ?? []).join(' · ')
+      at = from
     }
     if (!at || !text || !tip) return hush()
     if (at === about && tip.textContent === text) return
@@ -89,7 +96,7 @@
 </script>
 
 <!-- Only the keyboard needs a ring, see app.css. -->
-<svelte:window onpointerover={tell} onfocusin={tell} onfocusout={hush} onscrollcapture={hush} onmousedown={hold} onkeydowncapture={() => delete document.documentElement.dataset.hand} />
+<svelte:window onpointerover={tell} onfocusin={tell} onfocusout={hush} onscrollcapture={hush} onmousedown={hold} onkeydowncapture={() => (hush(), delete document.documentElement.dataset.hand)} />
 <svelte:document onpointerleave={hush} />
 
 {#if screen === 'popover'}

@@ -45,7 +45,7 @@ export const help: Record<Language, Topic[]> = {
         'A project has the name of its folder. Click the name in the big window to give it another one.',
         'Only HeldBy shows that name, and nothing in the project changes. [Use the folder name] brings the old one back.',
         'To find the project, HeldBy goes up from the folder that the program runs in. It takes the folder with `.git` in it, or else the nearest one with a file such as `package.json`. A container, a database or a dev server without a project is under [No project].',
-        'Other apps are small cartridges under [Apps], and what belongs to the system is at the end of them. Point at one to see its port and its name, and click it to stop it. A gray one is stopped. One that has something to tell you gets a row, and a search finds all of them.',
+        'Other apps are small cartridges under [Apps], and what belongs to the system is at the end of them. Point at one to see its port and its name, and click it to choose it, then press Stop. A gray one is stopped, and has a button that starts it again. One that has something to tell you gets a row, and a search finds all of them.',
       ],
     },
     {
@@ -233,7 +233,7 @@ export const help: Record<Language, Topic[]> = {
         'โปรเจกต์ใช้ชื่อเดียวกับ folder ถ้าอยากเปลี่ยน คลิกที่ชื่อในหน้าต่างใหญ่ได้เลย',
         'ชื่อใหม่เห็นแค่ใน HeldBy ไม่แตะอะไรในโปรเจกต์ กด [ใช้ชื่อ folder] เมื่ออยากได้ชื่อเดิมคืน',
         'HeldBy หาโปรเจกต์โดยไล่ขึ้นไปจาก folder ที่โปรแกรมรันอยู่ เจอ folder ที่มี `.git` ก็ใช้อันนั้น ถ้าไม่มีก็ใช้อันที่ใกล้ที่สุดที่มีไฟล์อย่าง `package.json` ส่วน container, database หรือ dev server ที่ไม่มีโปรเจกต์จะอยู่ใต้ [ไม่อยู่ในโปรเจกต์]',
-        'แอปอื่นๆ เป็นตลับเล็กๆ อยู่ใต้ [แอป] ของระบบอยู่ท้ายสุด ชี้แล้วเห็นเลข port กับชื่อ คลิกแล้วหยุดได้ ตลับสีเทาคือตัวที่หยุดแล้ว ตัวไหนมีเรื่องต้องบอกจะขึ้นมาเป็นแถว และค้นหาได้ทุกตัว',
+        'แอปอื่นๆ เป็นตลับเล็กๆ อยู่ใต้ [แอป] ของระบบอยู่ท้ายสุด ชี้แล้วเห็นเลข port กับชื่อ คลิกเพื่อเลือก แล้วค่อยกดหยุด ตลับสีเทาคือตัวที่หยุดแล้ว และมีปุ่มให้เปิดกลับ ตัวไหนมีเรื่องต้องบอกจะขึ้นมาเป็นแถว และค้นหาได้ทุกตัว',
       ],
     },
     {

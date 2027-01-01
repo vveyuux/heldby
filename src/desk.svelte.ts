@@ -92,7 +92,7 @@ export class Desk {
   }
 
   /** Brings a row into sight. */
-  reveal = (id: string) => document.querySelector(`li[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' })
+  reveal = (id: string) => document.querySelector(`li[data-id="${CSS.escape(id)}"]:not([inert])`)?.scrollIntoView({ block: 'nearest' })
 
   /** Shows why in the row, and the row. */
   refuse(id: string, fail: unknown) {

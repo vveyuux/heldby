@@ -22,7 +22,7 @@
   import Older from './Older.svelte'
   import Opening from './Opening.svelte'
   import Palette from './Palette.svelte'
-  import { flat, fresh, shelve, stoppable, tucked } from './pick.ts'
+  import { flat, fresh, held, shelve, stoppable, tucked } from './pick.ts'
   import Rename from './Rename.svelte'
   import Row from './Row.svelte'
   import Settings from './Settings.svelte'
@@ -95,7 +95,7 @@
   })
 
   const all = $derived(desk.all)
-  const ports = $derived(flat(all).filter((e) => e.state !== 'Stopped').length)
+  const ports = $derived(held(all))
   const main = $derived(all.filter((e) => !tucked(e)))
   /** Any row by its id, also one in a folded row. */
   const find = (id: string | null) => all.flatMap((e) => [e, ...e.many]).find((e) => e.id === id) ?? null
@@ -119,7 +119,7 @@
   // The map.
   /** The group of those that belong to the system or to nobody known. No project of Rust is called that. */
   const [OTHERS, APPS] = ['others', 'apps']
-  const shelf = $derived(shelve(all, picked))
+  const shelf = $derived(shelve(all, picked, opened))
   const rows = $derived(
     shelf.rows.flatMap((e) => [e, ...(opened[e.id] ? e.many : [])].map((entry) => ({ entry, group: tucked(e) ? OTHERS : entry.group }))),
   )
@@ -142,6 +142,7 @@
         stop,
         start,
         waits,
+        says: stop.length > 1 ? t('Stop all {n}', { n: stop.length }) : stop.length ? t('Stop {name}', { name: stop[0].ports[0] }) : waits ? undefined : start.length > 1 ? t('Start all {n}', { n: start.length }) : start.length ? t('Start {name} again', { name: start[0].ports[0] }) : undefined,
         many: stop.length + start.length + waits > 1,
         /** The name is another button when the one beside it comes or goes, as it slides then. */
         slides: `name:${group}:${stop.length + start.length + waits > 1}`,
@@ -423,7 +424,7 @@
               ></canvas>
             {/if}
             <div class="slide" bind:this={slide}>
-              {#each projects as { group, name, own, mem, off, on, stop, start, waits, many, slides } (group)}
+              {#each projects as { group, name, own, mem, off, on, stop, start, waits, says, many, slides } (group)}
                 <div class={{ project: true, dim: dim(group) }} data-group={group} tabindex="-1" {@attach place(group)}>
                   <span class="label">
                     {#if own}
@@ -439,9 +440,9 @@
                         role="switch"
                         aria-checked={on}
                         aria-disabled={!stop.length && waits > 0}
-                        aria-label={t('All of {name}', { name })}
+                        aria-label={[t('All of {name}', { name }), says].filter(Boolean).join(', ')}
                         data-id={whole({ stop, start })}
-                        data-tip={stop.length ? t('Stop all {n}', { n: stop.length }) : waits ? undefined : t('Start all {n}', { n: start.length })}
+                        data-tip={says}
                         {...press(whole({ stop, start }), () => (stop.length ? void desk.halt(stop) : waits || void desk.run(...start)))}
                       ></button>
                     {/if}

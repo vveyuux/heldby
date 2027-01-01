@@ -13,9 +13,9 @@
 
 <section class="older" tabindex="-1">
   <header>
-    <h2 id="older">{t('Older than a day')}</h2>
+    <h2>{t('Older than a day')}</h2>
     {#if entries?.length || busy}
-      <button class="switch" role="switch" aria-checked={!busy} aria-disabled={busy} aria-labelledby="older" data-id={button} data-tip={says} {...press(button, () => busy || onstop(entries!))}></button>
+      <button class="switch" role="switch" aria-checked={!busy} aria-disabled={busy} aria-label={[t('Older than a day'), says].filter(Boolean).join(', ')} data-id={button} data-tip={says} {...press(button, () => busy || onstop(entries!))}></button>
     {/if}
   </header>
   {#if entries?.length}

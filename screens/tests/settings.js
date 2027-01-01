@@ -25,7 +25,7 @@ if (document.startViewTransition) {
   ok('the menus get the language of the screen', last('speak')?.language === __language, last('speak'))
   await tell({ language: other, tint: 'Grape', theme: 'light', sound: false })
   ok('another window changed all of it', page.lang === other && page.dataset.tint === 'Grape' && page.dataset.theme === 'light' && last('plugin:window|set_theme')?.value === 'light', [page.lang, { ...page.dataset }, last('plugin:window|set_theme')])
-  ok('also what is written', $('h1').innerText === (other === 'th' ? __th.Ports : 'Ports') && last('speak').language === other, $('h1').innerText)
+  ok('also what is written', $(screen === 'board' ? 'h1' : 'footer span').innerText === (other === 'th' ? __th['{n} ports in use'] : '{n} ports in use').replace('{n}', 9) && last('speak').language === other, $('main').innerText.slice(0, 200))
   if (screen === 'popover') {
     const { height } = last('fit')
     R.emit('hidden')

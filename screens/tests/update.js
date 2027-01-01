@@ -234,7 +234,7 @@ if (small) {
   field.value = '3000'
   field.dispatchEvent(new Event('input', { bubbles: true }))
   await z(40)
-  ok('the button of a port is there with it', $('footer .go').innerText.includes('3000') && !!bar(), $('footer').innerText)
+  ok('the button of a port is there with it', $('.act .go').innerText.includes('3000') && !!bar(), $('main').innerText)
   await z(300)
   await shot('both')
   await type(36, '\r')

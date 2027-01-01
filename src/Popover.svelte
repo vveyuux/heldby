@@ -9,9 +9,10 @@
   import { called, sum, weight } from './format.ts'
   import { grains, letters, type Dot } from './grains.ts'
   import { language, t } from './i18n.svelte.ts'
+  import { MAC } from './keys.ts'
   import { look } from './look.svelte.ts'
   import Num from './Num.svelte'
-  import { digits, flat, fresh, holders, isPort, next, pick, shelve, stoppable, tucked } from './pick.ts'
+  import { digits, flat, fresh, held as count, holders, isPort, next, pick, shelve, stoppable, tucked } from './pick.ts'
   import Row from './Row.svelte'
   import { eject, ejectAll, fill, free, held as owned, key, pick as touch } from './sound.ts'
   import { spell } from './spell.ts'
@@ -49,9 +50,9 @@
   const q = $derived(typed.trim())
   const found = $derived(pick(all, known ? now!.taken : null, q))
   const main = $derived(all.filter((e) => !tucked(e)))
-  const ports = $derived(flat(all).filter((e) => e.state !== 'Stopped').length)
+  const ports = $derived(count(all))
   /** Apps are in the tray until something was typed. Then what was found is a row. */
-  const shelf = $derived(shelve(all, picked))
+  const shelf = $derived(shelve(all, picked, opened))
 
   const isOpen = (e: Entry) => opened[e.id] ?? (isPort(q) && e.many.some((one) => one.ports.includes(+q)))
   /** Every row in its place, the hidden ones too. Only the ones that were found change places, the best first. */
@@ -96,6 +97,7 @@
   const number = $derived(target && port !== null && target.ports.includes(port) ? port : undefined)
   const old = $derived(flat(main).filter((e) => e.old && stoppable(e)))
   const olds = $derived(`old:${old.map((e) => e.id).join()}`)
+  const stops = $derived(old.length ? `${old.length > 1 ? t('Stop all {n}', { n: old.length }) : t('Stop {name}', { name: old[0].ports[0] })} · ${t('{size} back', { size: weight(sum(old)) })}` : undefined)
   /** All of the old ones are being stopped. */
   const resting = $derived(!old.length && desk.jobs.some((job) => job.entries.every((e) => e.old)))
   const says = $derived.by(() => {
@@ -215,7 +217,10 @@
     before = typed
   }
 
+  /** When something was chosen, in ms: the window grows then for the button below all else. */
+  let chose = -Infinity
   function choose(id: string | null) {
+    chose = performance.now()
     if (id) touch()
     picked = id
     waiting = false
@@ -264,7 +269,9 @@
     const send = (height: number, again = false) => {
       if (height === sent && !again) return
       // A window above a taskbar goes up when it grows, with all that is in it. `steadily` cannot see that.
-      if (height > sent + 12 && !folding) moved([...document.querySelectorAll<HTMLElement>('[data-id]')].map((it) => it.dataset.id!), performance.now())
+      // After a choice only that button is new, in its own place. On a Mac the window hangs from the top, and nothing else moves.
+      const own = performance.now() - chose < 400
+      if (height > sent + 12 && !folding && !(own && MAC)) moved([...document.querySelectorAll<HTMLElement>(own ? 'main > :not(.act) [data-id]' : '[data-id]')].map((it) => it.dataset.id!), performance.now())
       void fit((sent = height)).catch(quiet)
     }
     const box = el.querySelector<HTMLElement>('.list')!
@@ -391,7 +398,7 @@
             selected={picked === entry.id}
             open={entry.many.length ? isOpen(entry) : undefined}
             onpick={() => {
-              choose(picked === entry.id ? null : entry.id)
+              choose(picked === entry.id && !entry.many.length ? null : entry.id)
               if (entry.many.length) toggle(entry)
             }}
             ontoggle={() => (entry.state === 'Running' ? halt([entry]) : run(entry))}
@@ -418,16 +425,16 @@
   {/if}
   {#if !q && (old.length || resting)}
     <div class="part old" {@attach below}>
-      <span id="old">{t('Older than a day')}</span>
+      <span>{t('Older than a day')}</span>
       <span class="m">{old.length || ''}</span>
       <button
         class="switch"
         role="switch"
         aria-checked={!resting}
         aria-disabled={resting}
-        aria-labelledby="old"
+        aria-label={[t('Older than a day'), stops].filter(Boolean).join(', ')}
         data-id={olds}
-        data-tip={old.length ? `${old.length > 1 ? t('Stop all {n}', { n: old.length }) : t('Stop {name}', { name: old[0].ports[0] })} · ${t('{size} back', { size: weight(sum(old)) })}` : undefined}
+        data-tip={stops}
         {...press(olds, () => resting || (input.focus(), halt(old)))}
       ></button>
     </div>
