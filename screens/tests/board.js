@@ -9,7 +9,7 @@ ok('the memory of the work', total() === '1.37 GB', total())
 ok('the work has rows, the app is in the tray, and nothing scrolls', lines().length === 7 && $$('.tray button').length === 1 && !!app(52154) && $('.scroll').scrollHeight <= $('.scroll').clientHeight, [lines(), $('.scroll').scrollHeight, $('.scroll').clientHeight])
 ok('the parts have the sizes of the design', $('.map').offsetHeight === 388 && detail.offsetHeight === 155, [$('.map').offsetHeight, detail.offsetHeight])
 ok('every row is beside its band', work.every(({ ports: [port] }) => band(port) > 0.01), work.map(({ ports: [port] }) => +band(port).toFixed(2)))
-ok('four buttons in the header, and the version is one', $$('main > header button').length === 4 && !$('header .version').disabled && $('header .version').innerText.trim() === '0.1.0', $('header').outerHTML)
+ok('four buttons in the header, and the version is one', $$('main > header button').length === 4 && !$('header .version').disabled && $('header .version').innerText.trim() === __version, $('header').outerHTML)
 // A label is there at once, for the pointer and for the keyboard.
 {
   const [more, name] = [$('.name small', row(8080)), app(52154)],

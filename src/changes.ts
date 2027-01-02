@@ -9,6 +9,19 @@ export type Version = { version: string; day: string; brief?: Line; new?: Change
 /** What changed, newest first. The first one is the version of the app, `pnpm test` checks that. */
 export const changes: Version[] = [
   {
+    version: '0.1.1',
+    day: '2027-01-02',
+    brief: { en: 'The small screen opens softly for its button, and the Mac installer looks like HeldBy.', th: 'จอเล็กเปิดรับปุ่มอย่างนุ่มนวล และหน้าต่างติดตั้งบน Mac หน้าตาเหมือน HeldBy แล้ว' },
+    better: [
+      { name: { en: 'The opening screen', th: 'หน้าแรก' }, en: 'It comes once with every version, and not only the first time on a computer.', th: 'ขึ้นหนึ่งครั้งทุกเวอร์ชัน ไม่ใช่แค่ครั้งแรกของเครื่อง' },
+      { name: { en: 'Choosing a row on the small screen', th: 'เลือกแถวบนจอเล็ก' }, en: 'The Stop button unfolds where it stays, and nothing above it moves. Before, it was there at once and the window jumped.', th: 'ปุ่มหยุดคลี่ออกมาตรงที่ของมัน ข้างบนไม่มีอะไรขยับ เมื่อก่อนปุ่มโผล่ทันทีและหน้าต่างกระโดด' },
+      { name: { en: 'The Mac installer', th: 'หน้าต่างติดตั้งบน Mac' }, en: 'Its window has a picture that shows what to do.', th: 'มีภาพบอกว่าต้องทำอะไร' },
+    ],
+    fixed: [
+      { name: { en: 'No ring around the map', th: 'ไม่มีกรอบรอบแผนที่' }, en: 'Keys such as Cmd, held to take a picture of the screen, put a ring around all of the map.', th: 'แค่กดปุ่มอย่าง Cmd ตอนถ่ายภาพหน้าจอ ก็มีกรอบขึ้นรอบแผนที่ทั้งหมด' },
+    ],
+  },
+  {
     version: '0.1.0',
     day: '2027-01-02',
     brief: { en: 'The first version. See what holds a port, stop exactly that, and start it again.', th: 'เวอร์ชันแรก ดูว่าใครใช้ port อยู่ หยุดแค่ตัวนั้น แล้วเปิดกลับมาใหม่ได้' },

@@ -17,7 +17,7 @@ if (screen === 'board') {
       const el = page(),
         { top, bottom, right } = box().getBoundingClientRect()
       ok(`${name}: it is inside the window`, top >= 0 && bottom <= innerHeight && right <= innerWidth && box().scrollHeight <= box().clientHeight, [top, bottom, innerHeight, box().scrollHeight, box().clientHeight])
-      ok(`${name}: no line is too long`, el.scrollWidth <= el.clientWidth && [...el.querySelectorAll('code,b,h3')].every((e) => e.getBoundingClientRect().right <= el.getBoundingClientRect().right - 12), [el.scrollWidth, el.clientWidth])
+      ok(`${name}: no line is too long`, el.scrollWidth <= el.clientWidth && [...el.querySelectorAll('code,b,time')].every((e) => e.getBoundingClientRect().right <= el.getBoundingClientRect().right - 12), [el.scrollWidth, el.clientWidth])
       el.scrollTop = 1e6
       const end = $$('p,li', el).at(-1).getBoundingClientRect().bottom
       ok(`${name}: the last line can be reached`, end < el.getBoundingClientRect().bottom - 8, [end, el.getBoundingClientRect().bottom])
@@ -31,7 +31,7 @@ if (screen === 'board') {
 
   await hand(version())
   await z(300)
-  ok("the version opens What's new", title() === said("What's new") && $('h3 [role=img]', box()).ariaLabel === '0.1.0', title())
+  ok("the version opens What's new", title() === said("What's new") && $('h3 [role=img]', box()).ariaLabel === __version, title())
   ok('the keys scroll it at once', at() === page() && page().contains($('h3', box())), is())
   look('changes')
   reads('changes')
