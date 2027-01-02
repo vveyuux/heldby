@@ -1,5 +1,5 @@
 import type { Entry } from './api.ts'
-import { awake } from './awake.ts'
+import { awake, rests } from './awake.ts'
 import { chance, solve } from './grains.ts'
 
 
@@ -90,6 +90,8 @@ export function flow(canvas: HTMLCanvasElement, box: HTMLElement, { still, place
   let [frame, last, wait] = [0, 0, 0]
   /** On the page, and `at` on the map. */
   const pointer = { x: 0, y: 0, at: [0, 0], here: false, near: 0 }
+  /** When somebody moved something, and whether all of it is where it goes: then the ticks only flow. */
+  let [moved, calm] = [0, false]
 
   const live = () => !still() && awake()
 
@@ -102,11 +104,16 @@ export function flow(canvas: HTMLCanvasElement, box: HTMLElement, { still, place
     const toward = (from: number, to: number, part: number) => (Math.abs(to - from) < 0.02 ? to : from + (to - from) * part)
     pointer.near = still() ? 0 : toward(pointer.near, +pointer.here, share(0.2))
     let more = wait > 0
-    for (const group of groups.values()) Object.assign(group, { at: toward(group.at, group.to, glide), h: 0 })
+    calm = !wait && pointer.near === +pointer.here
+    for (const group of groups.values()) {
+      calm &&= group.at === group.to
+      Object.assign(group, { at: toward(group.at, group.to, glide), h: 0 })
+    }
     for (const part of parts) {
       const runs = +(!part.gone && part.line.state !== 'Stopped')
       const lit = !over || (over.id ? over.id === part.line.id : over.group === part.line.group) ? (part.line.pale ? 0.4 : 1) : 0.13
       more ||= part.full > 0 || runs > 0 || part.at !== part.to.at || part.lit !== lit
+      calm &&= part.at === part.to.at && part.h === part.to.h && part.full === runs && part.lit === lit
       part.at = toward(part.at, part.to.at, glide)
       part.h = toward(part.h, part.to.h, glide)
       part.full = toward(part.full, runs, glide)
@@ -117,7 +124,9 @@ export function flow(canvas: HTMLCanvasElement, box: HTMLElement, { still, place
     }
     parts = parts.filter((part) => !part.gone || part.full > 0)
     for (const [id, group] of groups) {
-      group.lit = toward(group.lit, !over || over.group === id ? 1 : 0.25, turn)
+      const lit = !over || over.group === id ? 1 : 0.25
+      calm &&= group.lit === lit
+      group.lit = toward(group.lit, lit, turn)
       if (!parts.some((part) => part.line.group === id)) groups.delete(id)
     }
     return more && moves
@@ -225,6 +234,7 @@ export function flow(canvas: HTMLCanvasElement, box: HTMLElement, { still, place
   }
 
   function draw(now: number) {
+    if (calm && now - moved > 200 && rests(now, last) && live()) return void (frame = requestAnimationFrame(draw))
     const more = step(Math.min(50, now - last))
     last = now
     settle()
@@ -233,13 +243,18 @@ export function flow(canvas: HTMLCanvasElement, box: HTMLElement, { still, place
   }
   /** Goes on by itself while it may move, and is one picture else. */
   function wake() {
+    moved = performance.now()
     if (live()) return void (frame ||= requestAnimationFrame(draw))
     cancelAnimationFrame(frame)
     draw(performance.now())
   }
 
   const listening = new AbortController()
-  addEventListener('pointermove', (e) => void Object.assign(pointer, { x: e.clientX, y: e.clientY, here: true }), listening)
+  const point = (e: PointerEvent) => {
+    Object.assign(pointer, { x: e.clientX, y: e.clientY, here: true })
+    moved = performance.now()
+  }
+  addEventListener('pointermove', point, listening)
   document.documentElement.addEventListener('pointerleave', () => (pointer.here = false), listening)
   box.addEventListener('scroll', wake, listening)
   for (const event of ['focus', 'rest']) addEventListener(event, wake, listening)

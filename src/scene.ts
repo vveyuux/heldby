@@ -1,4 +1,4 @@
-import { awake } from './awake.ts'
+import { awake, rests } from './awake.ts'
 import { context, grid, isEmoji, letterPicture, letterTicks, load, ticks, type Tick } from './ticks.ts'
 import { linear, rgb, tones, type Art } from './tones.ts'
 
@@ -429,6 +429,8 @@ export function scene(
 
   let request = 0
   let last = 0
+  /** The picture before this one was left out, so this one is not late. */
+  let rested = false
   /** Late frames, how long they took, and how many of them in a row took so long that nothing seems to move. */
   let [slow, spent, stuck] = [0, 0, 0]
   /** 0 is a display that is slow itself, as one of 30 Hz: fewer pixels do not help it. */
@@ -478,8 +480,14 @@ export function scene(
 
   function frame(now: number) {
     request = 0
+    // in its slot, and only its light goes up and down
+    if (on && seated && since > 3 && rests(now, last)) {
+      rested = true
+      return go()
+    }
     const late = (now - last) / 1000 || 0.016
-    if (!keepsUp(late)) return onSlow?.()
+    if (!keepsUp(rested ? 0.016 : late)) return onSlow?.()
+    rested = false
     const dt = Math.min(0.034, late)
     last = now
     time += dt

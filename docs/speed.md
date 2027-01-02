@@ -70,6 +70,7 @@ In bold: over the limit. All rows below the memory did not change: they differ l
 3. **The small screen draws its empty ticks once for each look at the ports,** not for every picture, and copies them in between. CPU from 36 to 30 %.
 4. **The small screen makes 30 pictures a second while only its light goes up and down,** and 60 as soon as anything moves. CPU from 25 to 21 %, in turns with the version before it.
 5. **Docker is asked once where it is, not twice.** One command less every 10 seconds, about 0.15 % of CPU.
+6. **The big window makes 30 pictures a second while its ticks only flow and its cartridge only glows.** Both leave out the same ones. It is 60 again as soon as the pointer moves, something scrolls, or a row comes, goes or changes. CPU in use from 43.0 and 43.8 to 28.3 and 28.5 %, in turns with the version before it, 12 seconds each. Most of that is the graphics part of WebKit, from 24 to 12 %.
 
 ## What was tried and taken back
 
