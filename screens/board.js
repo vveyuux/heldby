@@ -5,6 +5,8 @@ const { entry, nobody, fail, of, eight, answers } = R,
   lines = () => $$('li[data-id]').map((l) => parseInt($('b', l).textContent)),
   key = (port) => $('[role=switch]', row(port)),
   pick = (port) => $('.pick', row(port)),
+  /** One that is chosen already stays so, as a press would let go of it. */
+  choose = (port) => row(port).matches('.selected') || pick(port).click(),
   project = (name) => $$('.project').find((p) => p.innerText.trim().startsWith(name)),
   /** The switch of a whole project, and what its label says. */
   whole = (name) => $('[role=switch]', project(name)),

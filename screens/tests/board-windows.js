@@ -4,7 +4,7 @@ await z(1300)
 {
   await open()
   await put(eight)
-  pick(5173).click()
+  choose(5173)
   await z(20)
   R.emit('hidden')
   await z(300)

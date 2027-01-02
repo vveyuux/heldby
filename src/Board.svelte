@@ -265,9 +265,9 @@
     none = false
     desk.said = null
   }
-  /** In the tray the same press lets go of it again, and closes its row. */
-  function toggle(id: string) {
-    if (id !== picked) return select(id)
+  /** The same press lets go of it again, and closes its row. */
+  function toggle(id: string, to = choose) {
+    if (id !== picked) return to(id)
     opened = { ...opened, [id]: false }
     picked = kept = desk.said = null
     none = true
@@ -420,7 +420,7 @@
       class="map"
       onpointermove={(e) => {
         const next = point(e)
-        // A press on a band chooses its row. What stands beside the bands has a pointer of its own.
+        // A press on a band is one on its row. What stands beside the bands has a pointer of its own.
         e.currentTarget.style.cursor = next?.id && !(e.target as Element).closest('li, .project') ? 'pointer' : ''
         // Between two rows it is still on the last one.
         aim(next ?? (e.clientX > list.getBoundingClientRect().left ? aimed : null))
@@ -428,7 +428,7 @@
       onpointerleave={() => aim(null)}
       onclick={(e) => {
         const id = (e.target as Element).closest('li, .project') ? undefined : point(e)?.id
-        if (id) choose(id)
+        if (id && e.detail < 2) toggle(id)
       }}
     >
       <div class="screen glass"></div>
@@ -494,7 +494,7 @@
 
     <div class="low">
       <div>
-        <Tray apps={shelf.apps} rest={shelf.rest} {picked} onpick={toggle} />
+        <Tray apps={shelf.apps} rest={shelf.rest} {picked} onpick={(id) => toggle(id, select)} />
         <Detail entry={chosen ?? kept} gone={!chosen} {news} {reading} open={lives} {copy} say={(text) => desk.say(text)} />
       </div>
       <div>
@@ -518,8 +518,10 @@
       place={placeRow}
       dim={dim(group, entry.id)}
       onpick={() => {
+        // the first press on a folded row opens it, also when it is the chosen one
+        if (!entry.many.length || opened[entry.id]) return toggle(entry.id)
         choose(entry.id)
-        if (entry.many.length) opened = { ...opened, [entry.id]: !opened[entry.id] }
+        opened = { ...opened, [entry.id]: true }
       }}
       ontoggle={() => void (entry.state === 'Running' ? desk.halt([entry]) : desk.run(entry))}
       onyes={(yes) => void (entry.state === 'Starting' ? desk.cancel(entry.id, yes) : desk.halt([entry], { yes }))}

@@ -57,7 +57,7 @@ Both versions in turns, two full runs of the old one and three of the new one. W
 
 **With a look for Mission Control,** 2027-01-02, one full run: 1.38 % without the focus. Four times a second HeldBy then asks the system which windows are on the screen, which takes 0.25 ms. In use 33 %, the small screen 78 ms from the click.
 
-**With a band for the app that is chosen,** later that day, one full run: 1.49 % without the focus, right under the limit, and 36 % in use. The run chooses no app by itself, so what that band costs is not measured. The small screen took 12 ms from the click, the slowest 29, and typing 13 and 16 ms.
+**With a band for the app that is chosen,** later that day, one full run: 1.49 % without the focus, right under the limit, and 36 % in use. The run chooses no app by itself, so what that band costs is not measured. The small screen took 12 ms from the click, the slowest 29, and typing 13 and 16 ms. With the group for Docker, three more runs of that part alone: 1.25, 1.26 and 1.28 % without the focus. Close Mission Control before you measure: the map moves while it is open, and then it was 32 %.
 
 In bold: over the limit. All rows below the memory did not change: they differ less than two runs of the same version. The memory right after a window was opened or closed says little: in the old version alone it was between 221 and 471 MB from run to run, mostly by what the graphics part of WebKit held at that moment.
 

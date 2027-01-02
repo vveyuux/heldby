@@ -32,7 +32,7 @@ export const help: Record<Language, Topic[]> = {
       id: 'memory',
       name: 'What the thickness means',
       text: [
-        'The thicker the band in the big window, the more memory the program takes. A stopped one has no band.',
+        'The thicker the band in the big window, the more memory the program takes. A stopped one has no band. Click a band or its row to choose the program, and click again to let go of it.',
         'The number in a row counts the program and what HeldBy stops together with it. So it is about what you get back.',
         '[Your work uses] is the sum of your projects and of what stands under [Docker] and [No project], not all the memory in use. What stands under [Apps] has a sum of its own there. Docker tells the memory of its containers a moment later than all else, and until then their bands are pale.',
         '`+1` beside a name means that the same program holds one more port. Point at it to see which.',
@@ -220,7 +220,7 @@ export const help: Record<Language, Topic[]> = {
       id: 'memory',
       name: 'แถบหนาหรือบาง บอกอะไร',
       text: [
-        'แถบในหน้าต่างใหญ่ยิ่งหนา โปรแกรมนั้นยิ่งกิน RAM มาก ตัวที่หยุดแล้วจะไม่มีแถบ',
+        'แถบในหน้าต่างใหญ่ยิ่งหนา โปรแกรมนั้นยิ่งกิน RAM มาก ตัวที่หยุดแล้วจะไม่มีแถบ คลิกที่แถบหรือที่แถวเพื่อเลือก คลิกซ้ำคือเลิกเลือก',
         'เลขในแต่ละแถวนับโปรแกรมนั้นรวมกับตัวที่ HeldBy จะหยุดไปพร้อมกัน เลยพอบอกได้ว่าหยุดแล้วจะได้ RAM คืนเท่าไร',
         '[งานของคุณใช้] คือผลรวมของโปรเจกต์คุณ รวมกับตัวที่อยู่ใต้ [Docker] และ [ไม่อยู่ในโปรเจกต์] ไม่ใช่ RAM ทั้งหมดที่เครื่องใช้ ส่วนตัวที่อยู่ใต้ [แอป] มียอดรวมแยกไว้ตรงนั้น Docker บอก RAM ของ container ช้ากว่าตัวอื่นนิดหน่อย ระหว่างรอแถบจะเป็นสีจาง',
         '`+1` ข้างชื่อ แปลว่าโปรแกรมเดียวกันใช้ port อื่นอยู่อีกหนึ่ง port ชี้ที่ตรงนั้นก็เห็นว่าเป็นเลขอะไร',

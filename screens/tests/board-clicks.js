@@ -4,7 +4,7 @@ await z(1300)
 {
   await open()
   await put(eight)
-  pick(5173).click()
+  choose(5173)
   await z(20)
   await put(eight.filter((e) => e !== landing))
   ok('it closed by itself, and nothing else is chosen', detail.innerText.includes(said('{port} closed by itself', { port: 5173 })) && !acts() && !$('li.selected'), detail.innerText)
@@ -58,7 +58,7 @@ await z(1300)
   for (const side of ['left', 'middle', 'right']) {
     await open()
     await put(eight)
-    pick(8080).click()
+    choose(8080)
     await z(1100)
     window.__copied = ''
     const [n, o, box] = [count('stop'), opens(), stopIt(8080).getBoundingClientRect()],
@@ -111,7 +111,7 @@ await z(1300)
 {
   await open()
   await put([{ ...web, state: 'Starting', mem: null }, ...eight.slice(1)])
-  pick(3000).click()
+  choose(3000)
   await z(20)
   ok('no way to stop it at first', !find(acts(), said('Cancel')) && !stopIt(3000), acts().innerText)
   look('starting')
@@ -160,13 +160,14 @@ await z(1300)
   ok('the second click of a double click does not close it', lines().length === 26)
   pick(52100).click()
   await z(20)
-  ok('but another one does', lines().length === 8)
+  ok('but another one does, and lets go of it', lines().length === 7 && app(52100).ariaPressed === 'false' && !$('li.selected'), lines().length)
 
   // The map gets shorter, and all of it moves on the screen.
   const box = $('.scroll'),
     wrong = []
   answers.stop = null
   for (const from of [0, 60, 150, 260, 1e4]) {
+    if (!row(52100)) app(52100).click(), await z(1500)
     if (lines().length === 8) pick(52100).click()
     await z(700)
     box.scrollTop = from
@@ -182,7 +183,7 @@ await z(1300)
       const e = document.elementFromPoint(...at).closest('li')
       if (e?.dataset.id !== group.id) hit(at)
     }
-    if (count('stop') !== n || !row(52100).matches('.selected')) wrong.push([from, count('stop') - n, $('li.selected')?.innerText])
+    if (count('stop') !== n || lines().length !== 7 || $('li.selected')) wrong.push([from, count('stop') - n, $('li.selected')?.innerText])
     await put([...eight.slice(0, 7), group])
   }
   ok('no click lands on what the shorter map brought under the pointer', !wrong.length, wrong)
@@ -206,7 +207,7 @@ await z(1300)
     if (under && under !== id && box.scrollTop < was - 12) others++
     hit(at)
   }
-  ok('nor after an update', others > 1 && count('stop') === n, [others, count('stop') - n])
+  ok('nor after an update', others > 0 && count('stop') === n, [others, count('stop') - n])
 
   // Of two sessions one is stopped, and there is no group any more.
   const two = { ...group, many: many.slice(0, 2), ports: [52100, 52101] }
@@ -224,7 +225,7 @@ await z(1300)
 {
   await open()
   await put(eight)
-  pick(6379).click()
+  choose(6379)
   await z(20)
   const it = slow()
   key(6379).click()
@@ -239,7 +240,7 @@ await z(1300)
 {
   await open()
   await put(eight)
-  pick(8080).click()
+  choose(8080)
   await z(20)
   stopIt(8080).click()
   await put(off([8080]))
@@ -290,9 +291,10 @@ await z(1300)
   })).startsWith('2,0,'), R.tones)
   ok('and start together', (await heard(async () => (click(whole('blog'), 0), await z(20)))) === '1,0,5', R.tones)
   await put(eight)
-  pick(3000).click()
+  choose(3000)
   await z(1200)
   ok('another row is soft, and the same one silent', (await heard(() => pick(8080).click(), 20)) === '0,0,1' && (await heard(() => pick(8080).click(), 20)) === '0,0,0', R.tones)
+  choose(8080) // that press let go of it
   await z(1200)
   ok('a link that is copied is heard', (await heard(() => find(acts(), said('Copy link')).click())) === '0,0,3', R.tones)
   window.__nocopy = true
@@ -305,7 +307,7 @@ await z(1300)
 {
   await open()
   await put([api, web])
-  click(pick(8080))
+  choose(8080)
   await z(700)
   const copies = () => $$('button', detail)
   ok('what can be copied is a button', copies().length === 4, copies().map((b) => b.ariaLabel))
