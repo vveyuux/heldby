@@ -13,7 +13,7 @@ export const changes: Version[] = [
     day: '2027-01-02',
     brief: { en: 'The first version. See what holds a port, stop exactly that, and start it again.', th: 'เวอร์ชันแรก ดูว่าใครใช้ port อยู่ หยุดแค่ตัวนั้น แล้วเปิดกลับมาใหม่ได้' },
     new: [
-      { name: { en: 'Type a port, press Enter', th: 'พิมพ์เลข port แล้วกด Enter' }, en: 'That stops the program that holds it. The small screen opens from the menu bar or the tray, or with a shortcut.', th: 'ตัวที่ใช้ port นั้นอยู่ก็หยุด จอเล็กเปิดได้จากแถบเมนู, tray หรือคีย์ลัด' },
+      { name: { en: 'Type a port, press Enter', th: 'พิมพ์เลข port แล้วกด Enter' }, en: 'That stops the program that holds it. The small screen opens from the menu bar or the tray, or with a shortcut. Its buttons open the big window, look for a new version and quit.', th: 'ตัวที่ใช้ port นั้นอยู่ก็หยุด จอเล็กเปิดได้จากแถบเมนู, tray หรือคีย์ลัด มีปุ่มเปิดหน้าต่างใหญ่ เช็คเวอร์ชันใหม่ และออกจากแอปในตัว' },
       { name: { en: 'See what takes memory', th: 'เห็นว่าใครกิน RAM' }, en: 'The big window opens when you start HeldBy. It shows how much every program takes, project by project. Apps stand in a tray of their own.', th: 'เปิด HeldBy แล้วหน้าต่างใหญ่ขึ้นเลย เห็นว่าแต่ละโปรแกรมกินเท่าไร แยกตามโปรเจกต์ ส่วนแอปอยู่ในถาดแยก' },
       { name: { en: 'No surprises', th: 'ไม่ดับตัวอื่นเงียบๆ' }, en: 'If other servers would close too, HeldBy says which ones before it stops anything.', th: 'ถ้าหยุดแล้ว server อื่นจะดับตาม HeldBy จะบอกก่อนว่ามีตัวไหนบ้าง' },
       { name: { en: 'Start it again', th: 'เปิดกลับได้' }, en: 'One switch, with the same command in the same folder. It works for a whole project too.', th: 'สวิตช์เดียว ใช้คำสั่งเดิม ใน folder เดิม ทั้งโปรเจกต์ก็ทำได้' },

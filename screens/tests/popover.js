@@ -91,8 +91,22 @@ ok('apps are in the tray, and are not counted as work', lines().length === 7 && 
   delete context.drawImage
   ok('light alone takes half as many pictures', pictures > 3 && pictures < 25, pictures)
 }
-$('footer button').click()
-ok('the big window opens', count('open_board') === 1)
+{
+  const below = (text) => $$('footer button').find((b) => b.ariaLabel === said(text))
+  ok('the last of the three opens the big window', $$('footer button').length === 3 && $$('footer button').at(-1) === below('Open the window'), $$('footer button').map((b) => b.ariaLabel))
+  below('Open the window').click()
+  ok('the big window opens', count('open_board') === 1 && !last('open_board').show)
+  below('Check for updates').click()
+  ok('and looks for a new version', count('open_board') === 2 && last('open_board').show === 'update', last('open_board'))
+  below('Quit HeldBy').click()
+  ok('nothing would be lost, so it quits', count('quit') === 1 && count('open_board') === 2)
+  await R.show(eight.map((e, i) => (i ? e : { ...e, state: 'Stopped' })))
+  await z(60)
+  below('Quit HeldBy').click()
+  ok('a stopped one would be lost, so the big window asks first', count('quit') === 1 && last('open_board').show === 'quit', last('open_board'))
+  await R.show(eight)
+  await z(60)
+}
 
 // A number.
 await type('3000')

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick, type ComponentProps } from 'svelte'
   import { prefersReducedMotion, Tween } from 'svelte/motion'
-  import { fit, hide, onHidden, onShown, openBoard, type Entry, type Fail, type Snapshot, type Yes } from './api.ts'
+  import { fit, hide, onHidden, onShown, openBoard, quit, type Entry, type Fail, type Snapshot, type Yes } from './api.ts'
   import Acts from './Acts.svelte'
   import { Desk, type Job } from './desk.svelte.ts'
   import { art } from './faces.svelte.ts'
@@ -335,6 +335,9 @@
   }
 
   const quiet = () => {}
+  const version = $derived(updates.ready ? t('HeldBy {version} is ready', { version: updates.ready }) : t('Check for updates'))
+  /** The big window asks first when stopped programs would be lost, as it does for the menu of the icon. */
+  const end = () => void (now?.restartable ? openBoard('quit') : quit()).catch(quiet)
 </script>
 
 <!-- A click leaves the keys in the field. Only a command can be selected. -->
@@ -446,9 +449,20 @@
   {/if}
   <footer class="part" {@attach below}>
     <span class={{ m: !says }} role="status">{says || t(ports === 1 ? '{n} port in use' : '{n} ports in use', { n: ports })}</span>
-    <button class="ic" aria-label={t('Open the window')} data-tip={t('Open the window')} onclick={() => openBoard().catch(quiet)}>
-      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 2.5h4v4M13.2 2.8 9 7M6.5 13.5h-4v-4M2.8 13.2 7 9" /></svg>
-    </button>
+    <!-- The same as in the menu of the icon. -->
+    <div>
+      <button class="ic" data-id="quit" aria-label={t('Quit HeldBy')} data-tip={t('Quit HeldBy')} {...press('quit', end)}>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.3v5.2M4.9 4.4a5 5 0 1 0 6.2 0" /></svg>
+      </button>
+      {#if updates.able}
+        <button class="ic" aria-label={version} data-tip={version} onclick={() => openBoard('update').catch(quiet)}>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6M13.2 2.2v2.7h-2.7" /></svg>
+        </button>
+      {/if}
+      <button class="ic" aria-label={t('Open the window')} data-tip={t('Open the window')} onclick={() => openBoard().catch(quiet)}>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 2.5h4v4M13.2 2.8 9 7M6.5 13.5h-4v-4M2.8 13.2 7 9" /></svg>
+      </button>
+    </div>
   </footer>
   {#if chosen}
     <div class="part act" {@attach below}>
@@ -629,8 +643,10 @@
     white-space: normal;
   }
 
-  .ic {
+  footer div {
+    display: flex;
     flex: none;
+    gap: 4px;
   }
 
   .fx {

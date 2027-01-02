@@ -3,6 +3,7 @@
 //   ffmpeg -i readme-board-dark-en-window.png -c:v libwebp -quality 90 window-dark.webp
 //   the same for look, with -vf crop=1004:680, and for readme-popover-dark-en-small.png
 //   ffmpeg -framerate 25 -i readme-popover-dark-en-stop-%03d.png -c:v libwebp_anim -quality 80 -loop 0 stop-dark.webp
+//   With Pillow that one needs minimize_size=True, or it is four times as large.
 const take = (name) => webkit.messageHandlers.shot.postMessage([name, []]),
   size = (width, height) => webkit.messageHandlers.size.postMessage([width, height])
 calm.remove()
