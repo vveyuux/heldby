@@ -19,9 +19,9 @@ export function changed() {
   return before !== version
 }
 
-/** The opening screen comes until somebody pressed its button. */
-export const met = () => !!kept(undefined, 'met')
-export const meet = () => void kept('yes', 'met')
+/** The opening screen comes with every version, until somebody pressed its button. Up to 0.1.0 it came only once, and `yes` was kept. */
+export const met = () => kept(undefined, 'met') === version
+export const meet = () => void kept(version, 'met')
 
 export function read() {
   versions.unread = false

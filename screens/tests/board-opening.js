@@ -1,4 +1,4 @@
-// The first time HeldBy opens.
+// The first time a version of HeldBy opens.
 const guide = () => $('section h1')?.closest('section'),
   drawn = () => {
     const c = $('canvas', guide()),
@@ -48,8 +48,11 @@ await z(120)
 await webkit.messageHandlers.shot.postMessage(['leaves', []]) // a falling tick can lie where the colour of the floor is read
 await z(900)
 ok('then the ports are there', !guide() && !$('main').inert && !!$('.map canvas[aria-hidden]') && lines().length === 7 && document.activeElement !== document.body, document.activeElement.outerHTML.slice(0, 80))
+tap('Meta', { metaKey: true })
+await z(30)
+ok('a picture of the screen shows no ring around the whole map', document.activeElement === $('.scroll') && color(getComputedStyle($('.scroll')).outlineColor)[3] < 0.5, getComputedStyle($('.scroll')).outlineColor)
 await open()
-ok('and it does not come again', !guide() && localStorage.getItem('met') === 'yes')
+ok('and it does not come again', !guide() && localStorage.getItem('met') === __version)
 await shot('after')
 
 // The button in the header brings it back, and Escape goes on from there.

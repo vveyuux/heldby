@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { build, preview } from 'vite'
 import { icons } from '../src/films.ts'
 import { th } from '../src/th.ts'
+import pkg from '../package.json' with { type: 'json' }
 
 const here = import.meta.dirname
 const out = join(here, '../node_modules/.cache/screens')
@@ -38,7 +39,7 @@ const server = await preview({ logLevel: 'error', build: { outDir: join(out, 'di
 const url = server.resolvedUrls.local[0]
 
 for (const language of ['en', 'th']) {
-  const known = { __language: language, __th: th, __credits: credits, __icons: drawn, __err: [] }
+  const known = { __language: language, __version: pkg.version, __th: th, __credits: credits, __icons: drawn, __err: [] }
   const errors = `addEventListener('error',e=>__err.push(e.message));addEventListener('unhandledrejection',e=>__err.push(String(e.reason)));`
   writeFileSync(join(out, `${language}.js`), `Object.assign(window,${JSON.stringify(known)});${errors}\n${read('mock/app.js')}`)
 }

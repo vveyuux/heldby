@@ -64,7 +64,7 @@
   /** The window that lies over this one, besides Rename and the list of Cmd+K. */
   let pane = $state<Pane | null>(null)
   let asking = $state(false)
-  /** The opening screen: by itself once on every computer, and after that with its button. The ticks fall while all else comes in behind them. */
+  /** The opening screen: by itself once with every version, and after that with its button. The ticks fall while all else comes in behind them. */
   let opening = $state<'' | 'on' | 'leaving'>(met() ? '' : 'on')
   const lives = $derived(desk.open && opening !== 'on')
   function home() {
