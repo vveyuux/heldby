@@ -212,6 +212,10 @@ async function short() {
   await rest()
   tell('CPU, big window in use', await cpu(), '%', Infinity, 2)
   tell('Memory, big window open', await memory(), 'MB')
+  ask('point')
+  await wait(1000)
+  tell('CPU, with the pointer on its map', await cpu(), '%', Infinity, 2)
+  ask('leave')
   ask('away')
   await wait(8000) // it goes on moving for a moment, see src/awake.ts
   // a whole minute, as that is how often it reads everything then

@@ -158,6 +158,9 @@ fn act(app: &AppHandle, wish: &str) {
             panel::open_board(app, None);
         }
         "close" => window("board").close().unwrap(),
+        // A pointer in the middle of the map, which the page cannot tell from a real one, and off it again.
+        "point" => window("board").eval("{const {x,y,width,height}=document.querySelector('.map').getBoundingClientRect();dispatchEvent(new PointerEvent('pointermove',{clientX:x+width/2,clientY:y+height/2}))}").unwrap(),
+        "leave" => window("board").eval("document.documentElement.dispatchEvent(new PointerEvent('pointerleave'))").unwrap(),
         "away" => focus(0),
         "back" => focus(window("board").ns_window().unwrap() as usize),
         // Only the port that was given at the start, as text for the field and nothing else.

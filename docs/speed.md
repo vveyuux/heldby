@@ -59,7 +59,7 @@ Both versions in turns, two full runs of the old one and three of the new one. W
 
 **With a band for the app that is chosen,** later that day, one full run: 1.49 % without the focus, right under the limit, and 36 % in use. The run chooses no app by itself, so what that band costs is not measured. The small screen took 12 ms from the click, the slowest 29, and typing 13 and 16 ms. With the group for Docker, three more runs of that part alone: 1.25, 1.26 and 1.28 % without the focus. Close Mission Control before you measure: the map moves while it is open, and then it was 32 %.
 
-**Right before 0.1.0,** the same day, one full run with all of what is below: 1.37 % without the focus, 28 % in use, 18 % with the small screen open and 0.25 % with all closed. The small screen took 89 ms from the click, the slowest 127, and typing 18 and 30 ms. All limits were kept.
+**Right before 0.1.0,** the same day, one full run with all of what is below: 1.43 % without the focus, 28 % in use, 35 % with the pointer on the map, 17 % with the small screen open and 0.35 % with all closed. The small screen took 13 ms from the click, the slowest 32, and typing 13 and 16 ms. All limits were kept.
 
 In bold: over the limit. All rows below the memory did not change: they differ less than two runs of the same version. The memory right after a window was opened or closed says little: in the old version alone it was between 221 and 471 MB from run to run, mostly by what the graphics part of WebKit held at that moment.
 
@@ -86,6 +86,7 @@ In bold: over the limit. All rows below the memory did not change: they differ l
 | Emptying the canvas when a screen closes | the memory did not change |
 | One buffer for the commands of all processes | 2 ms less in a loop, nothing in the running app |
 | Leaving out the bars of the map that are out of sight | smaller than the difference between two runs |
+| Giving the picture of the bars back when the window closes | the memory was the same, 150 to 183 MB with all closed after 20 openings, also without that picture |
 | Sleeping with a timer over the pictures that are left out | worse: 33 and not 27 to 28 % with the big window, and 1 % less at most with the small screen |
 
 What is left, in the same build with one part switched off at a time: of 24.7 % with the big window in use, the ticks are 6, the cartridge 4 and the pale ground of the bands 1.5. Of 15.6 % with the small screen open, the ticks are 2.3 and the empty ones 0.5 to 1.4. The rest is there as long as anything moves at all.
