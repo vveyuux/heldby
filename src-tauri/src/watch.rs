@@ -17,6 +17,8 @@ pub use crate::state::Snapshot;
 
 /// Between two looks at the ports while a screen is open.
 const TICK: Duration = Duration::from_secs(2);
+/// An unused window asks for the ports of the system and of other users only every so many looks.
+const OTHERS: u32 = 3;
 /// Between two looks for who opened a stopped program again.
 const BACK: Duration = Duration::from_millis(200);
 /// How long Docker may take to tell its containers.
@@ -161,6 +163,7 @@ impl Watch {
         let _ = self.ask.send(());
         let (mut looked, mut logged) = (Instant::now(), Instant::now());
         let mut awake = caught(|| (self.open)()) != Ok(View::Closed);
+        let mut turn = 0u32;
         loop {
             let logs = locked(&self.logs).busy().then(|| logged + LOGS);
             let next = [awake.then(|| looked + TICK), logs].into_iter().flatten();
@@ -178,7 +181,8 @@ impl Watch {
             if look {
                 looked = Instant::now();
                 // after a panic it tries again, a tick later
-                awake = caught(|| self.round(opened)).unwrap_or(true);
+                turn = turn.wrapping_add(1);
+                awake = caught(|| self.round(opened, turn.is_multiple_of(OTHERS))).unwrap_or(true);
             }
             if logs.is_some_and(|at| Instant::now() >= at) {
                 logged = Instant::now();
@@ -188,7 +192,7 @@ impl Watch {
     }
 
     /// One look at the ports, when there is someone to see it. False = there is nobody, until the bell rings.
-    fn round(self: &Arc<Self>, opened: bool) -> bool {
+    fn round(self: &Arc<Self>, opened: bool, others: bool) -> bool {
         if opened {
             self.tell(|_, _| ()); // what is known, at once
         }
@@ -199,7 +203,7 @@ impl Watch {
             .state()
             .due(matches!(view, View::Open | View::Idle), now);
         let last = self.state().calm(now).filter(|_| view == View::Idle);
-        if due && !last.is_some_and(|last| same_ports(&last)) {
+        if due && !last.is_some_and(|last| same_ports(&last, others)) {
             let _ = self.look();
             if self.state().asks(now) {
                 let _ = self.ask.send(());

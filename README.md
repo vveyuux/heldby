@@ -204,7 +204,7 @@ Turn off **Open with the computer** if you turned it on, quit HeldBy, then remov
 
 ## How it works
 
-- **Who holds a port:** the system tells which of your programs waits at each TCP port. HeldBy then reads how that program was started, in which folder, when, and how much memory it takes. It looks every 2 seconds while one of its screens is open. While you use another app, the big window only looks for ports that came or went, and reads the rest once a minute.
+- **Who holds a port:** the system tells which of your programs waits at each TCP port. HeldBy then reads how that program was started, in which folder, when, and how much memory it takes. It looks every 2 seconds while one of its screens is open. While you use another app, the big window only looks for ports that came or went, every 6 seconds for those of the system, and reads the rest once a minute.
 - **Which project:** HeldBy goes up from the folder the program runs in, to the one with `.git` in it, or else to the nearest one with a file such as `package.json`.
 - **Stopping:** the program is asked to close. A dev server such as Vite or Next.js gets 3 seconds and is then forced. Any other program gets 10 seconds, and is only forced when you press **Force close**. What isn't saved is lost then. Windows can only ask a program that has a window. There a dev server is forced at once, and for any other program without a window you get **Force close** right away.
 - **After a stop,** HeldBy looks for 2 more seconds. If another program opened it again, the row says which one.

@@ -256,14 +256,18 @@ pub fn scan() -> Result<Scan, Fail> {
 }
 
 /// Are the ports still those of this look, each with the same program? Much quicker than another look.
-pub fn same_ports(last: &Scan) -> bool {
-    let (Ok(held), Ok(mut taken)) = (held(), taken()) else {
-        return false;
-    };
-    taken.extend(held.iter().map(|(_, port)| port));
+/// all = also those that nobody knows the holder of, which takes as long again.
+pub fn same_ports(last: &Scan, all: bool) -> bool {
+    let Ok(held) = held() else { return false };
     let before = last.ports.iter();
     let before = before.flat_map(|(pid, ports)| ports.iter().map(|port| (*pid, *port)));
-    taken == last.taken && held == before.collect()
+    if held != before.collect() {
+        return false;
+    }
+    !all || taken().is_ok_and(|mut taken| {
+        taken.extend(held.iter().map(|(_, port)| port));
+        taken == last.taken
+    })
 }
 
 pub fn listening(pid: u32) -> Result<Vec<u16>, Fail> {
@@ -890,6 +894,17 @@ mod tests {
             cmd.into_iter().map(|a| a.into_string().unwrap()).collect(),
             whole,
         )
+    }
+
+    #[test]
+    fn a_port_without_a_known_holder_is_only_looked_for_when_all_are() {
+        // other programs open and close ports too
+        let seen = (0..50).any(|_| {
+            let mut last = scan().unwrap();
+            last.taken.insert(1);
+            same_ports(&last, false) && !same_ports(&last, true)
+        });
+        assert!(seen);
     }
 
     #[test]

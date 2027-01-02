@@ -67,6 +67,8 @@ export function layout(entries: Line[], height: number, notes: Record<string, nu
 
 /** A row as it is on the map now: its middle, how thick it is, and how much of its light is on, which all glide to where they go. */
 type Part = { line: Line; color: string; seed: number; at: number; h: number; full: number; lit: number; to: { at: number; h: number }; phase: number; back: boolean; gone: boolean }
+/** One of the thin lines where the bands begin, split and end. */
+type Bar = { x: number; y: number; h: number; color: string; light: number }
 type Group = { at: number; to: number; lit: number; color: string; h: number }
 /** What the pointer is on: one row, or a whole project. */
 export type Over = { group: string; id?: string } | null
@@ -75,6 +77,8 @@ export type Over = { group: string; id?: string } | null
 const across = (width: number) => [166, (152 + width) / 2, width - 14]
 /** How far the pointer pushes a tick, and from how far away. */
 const NEAR = 44
+/** How far the light of a bar goes to each side. */
+const GLOW = 24
 const smooth = (t: number) => t * t * (3 - 2 * t)
 
 /** The memory of the rows as ticks that flow from the computer to its projects and on to their ports, in a box that scrolls.
@@ -82,6 +86,9 @@ const smooth = (t: number) => t * t * (3 - 2 * t)
  * The canvas stays in sight, and `scroll` moves all that is beside the bands. The browser would scroll that before the next picture is ready. */
 export function flow(canvas: HTMLCanvasElement, box: HTMLElement, { still, place, scroll }: { still(): boolean; place(id: string, y: number): void; scroll(y: number): void }) {
   const pen = canvas.getContext('2d')!
+  /** The bars of the last picture, and what they looked like. Their glow costs a lot, and most of the time nothing about them changes. */
+  const kept = document.createElement('canvas')
+  let looked = ''
   let parts: Part[] = []
   const groups = new Map<string, Group>()
   let tall = 0
@@ -177,7 +184,7 @@ export function flow(canvas: HTMLCanvasElement, box: HTMLElement, { still, place
     }
   }
 
-  function bar(x: number, y: number, h: number, color: string, light = 1) {
+  function bar(pen: CanvasRenderingContext2D, { x, y, h, color, light }: Bar) {
     pen.save() // WebKit forgets the alpha of a shape with a shadow when the one before it had the same
     pen.globalAlpha = light
     pen.fillStyle = pen.shadowColor = color
@@ -227,10 +234,27 @@ export function flow(canvas: HTMLCanvasElement, box: HTMLElement, { still, place
       band(part, 0, [xs[0] + 5, ys[0]], [xs[1] - 5, ys[1]], range)
       band(part, 9, [xs[1] + 5, ys[1]], [xs[2] - 5, ys[2]], range)
     }
-    const line = (x: number, middle: number, h: number, color: string, light = 1) => bar(x, middle - Math.max(3, h) / 2, Math.max(3, h), color, light)
+    const bars: Bar[] = []
+    const line = (x: number, middle: number, h: number, color: string, light = 1) => bars.push({ x, y: middle - Math.max(3, h) / 2, h: Math.max(3, h), color, light })
     if (parts.length) line(xs[0], box.scrollTop + seen / 2, all, all ? ink : low)
     for (const [id, { at, h, color, lit }] of groups) line(xs[1], at, h, parts.some((part) => part.line.group === id && part.full) ? color : low, lit)
     for (const { at, h, color, full, lit, gone } of parts) if (!gone) line(xs[2], at, h, full ? color : low, Math.max(0.25, lit))
+    const looks = JSON.stringify([wide, high, dots, top, bars])
+    if (looks !== looked) {
+      looked = looks
+      Object.assign(kept, { width: wide, height: high }) // which also clears it
+      const pen = kept.getContext('2d')!
+      pen.setTransform(dots, 0, 0, dots, 0, -top * dots)
+      for (const one of bars) bar(pen, one)
+    }
+    pen.setTransform(1, 0, 0, 1, 0, 0)
+    pen.globalAlpha = 1
+    if (!wide || !high) return // a canvas without a size cannot be copied
+    for (const x of xs) {
+      const from = Math.round((x - GLOW) * dots)
+      const part = Math.min(Math.round(GLOW * 2 * dots), wide - from)
+      pen.drawImage(kept, from, 0, part, high, from, 0, part, high) // pixel for pixel
+    }
   }
 
   function draw(now: number) {
@@ -265,6 +289,7 @@ export function flow(canvas: HTMLCanvasElement, box: HTMLElement, { still, place
   return {
     /** Puts these on the map. A row that stops flows back, and what goes away gets thin first. */
     set(lines: (Line & { color: string })[], colors: Record<string, string>, plan: ReturnType<typeof layout>) {
+      looked = '' // drawn again after every look, as the system can drop what was kept
       // In a window of another size all of it is there at once.
       const jumps = tall !== box.clientHeight
       tall = box.clientHeight
