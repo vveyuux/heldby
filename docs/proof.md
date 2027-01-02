@@ -58,11 +58,11 @@ Start with the app not running. Typed digits show under the field, and after clo
 | A click outside closes it | not tried yet | not tried yet | not tried yet | not tried yet |
 | It opens over another app in full screen | not tried yet | not tried yet | not tried yet | not tried yet |
 | Ctrl+Alt+P (Ctrl+Option+P on a Mac) opens it | not tried yet | not tried yet | not tried yet | not tried yet |
-| Right click on the icon: Open and Quit work | not tried yet | not tried yet | not tried yet | not tried yet |
+| Right click on the icon: it opens the small screen, on Linux a menu where Open and Quit work | opens, closes, and the icon does not stay lit: with clicks sent to the icon, not by hand | not tried yet | not tried yet | not tried yet |
 | The icon is easy to see on a light and on a dark bar | not tried yet | not tried yet | not tried yet | not tried yet |
 | A real folder permission prompt: answer it, then type and press Esc | not tried yet | - | - | - |
 | Leave the prompt open and click another app: the small screen closes | not tried yet | - | - | - |
-| Control + click on the icon shows only the menu | not tried yet | - | - | - |
+| Control + click on the icon opens the small screen | the same | - | - | - |
 | Cmd+H, then open it again | not tried yet | - | - | - |
 
 On Windows and Ubuntu 22.04 the unit tests passed and the installers were built, in the CI run of commit 94ae7d6. Nobody has opened the screen there yet.

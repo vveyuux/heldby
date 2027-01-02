@@ -52,7 +52,7 @@ static THAI: AtomicBool = AtomicBool::new(false);
 /// What gives an entry of a menu another text, and its text in English and in Thai.
 static ENTRIES: Mutex<Vec<(Rename, [&str; 2])>> = Mutex::new(vec![]);
 type Rename = Arc<dyn Fn(&str) -> tauri::Result<()> + Send + Sync>;
-/// The entry of the tray for a new version. None when HeldBy cannot replace itself.
+/// The entry of the tray for a new version. None when HeldBy cannot replace itself, and where the tray has no menu.
 static UPDATE: Mutex<Option<MenuItem<Wry>>> = Mutex::new(None);
 /// The icon that was chosen, as a PNG.
 static ICON: Mutex<Option<Vec<u8>>> = Mutex::new(None);
@@ -570,20 +570,10 @@ fn wear_big(app: &AppHandle) {
 }
 
 fn tray(app: &AppHandle) -> tauri::Result<()> {
-    let open = entry(app, "open", ["Open", "เปิด"], None)?;
-    let quit = entry(app, "quit", ["Quit", "ออก"], None)?;
-    let menu = Menu::with_items(app, &[&open, &quit])?;
-    if update::now().able {
-        let new = MenuItem::with_id(app, "update", about_update(""), true, None::<&str>)?;
-        menu.insert(&new, 1)?;
-        *UPDATE.lock().unwrap() = Some(new);
-    }
-    TrayIconBuilder::with_id("heldby")
+    let mut tray = TrayIconBuilder::with_id("heldby")
         // Grey, to be seen on a light and on a dark taskbar; macOS picks its own colour.
         .icon_templated(tauri::include_image!("icons/tray.png"))
         .tooltip("HeldBy")
-        .menu(&menu)
-        .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "open" => show(app, None),
             "update" => board_soon(app, Some("update")),
@@ -592,33 +582,53 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
-            // Control and a click opens the menu.
-            #[cfg(target_os = "macos")]
-            if objc2_app_kit::NSEvent::modifierFlags_class()
-                .contains(objc2_app_kit::NSEventModifierFlags::Control)
-            {
-                return;
-            }
-            // Linux only tells when the button goes up.
-            let press = if cfg!(target_os = "linux") {
-                MouseButtonState::Up
-            } else {
-                MouseButtonState::Down
-            };
-            if let TrayIconEvent::Click {
-                button: MouseButton::Left,
+            let TrayIconEvent::Click {
+                button,
                 button_state,
                 rect,
                 ..
             } = event
-            {
-                if button_state == press {
-                    toggle(tray.app_handle(), Some(rect));
-                }
+            else {
+                return;
+            };
+            // Linux only tells when the button goes up, and there the right one opens the menu.
+            let (press, right) = if cfg!(target_os = "linux") {
+                (MouseButtonState::Up, false)
+            } else {
+                (MouseButtonState::Down, button == MouseButton::Right)
+            };
+            #[cfg(target_os = "macos")]
+            if right && button_state == MouseButtonState::Up {
+                unlight(tray);
             }
-        })
-        .build(app)?;
+            if button_state == press && (right || button == MouseButton::Left) {
+                toggle(tray.app_handle(), Some(rect));
+            }
+        });
+    // The small screen has a button for each of these. But many a Linux opens only a menu from an icon.
+    if cfg!(target_os = "linux") {
+        let open = entry(app, "open", ["Open", "เปิด"], None)?;
+        let quit = entry(app, "quit", ["Quit", "ออก"], None)?;
+        let menu = Menu::with_items(app, &[&open, &quit])?;
+        if update::now().able {
+            let new = MenuItem::with_id(app, "update", about_update(""), true, None::<&str>)?;
+            menu.insert(&new, 1)?;
+            *UPDATE.lock().unwrap() = Some(new);
+        }
+        tray = tray.menu(&menu).show_menu_on_left_click(false);
+    }
+    tray.build(app)?;
     Ok(())
+}
+
+/// After a right click without a menu the icon would stay lit: only the left button turns that off by itself.
+#[cfg(target_os = "macos")]
+fn unlight(tray: &tauri::tray::TrayIcon) {
+    let _ = tray.with_inner_tray_icon(|icon| {
+        let main = objc2::MainThreadMarker::new()?;
+        icon.ns_status_item()?.button(main)?.highlight(false);
+        Some(())
+    });
 }
 
 /// The menu of a Mac, as Tauri makes it, but in the language of the screens and with a Quit of our own, as nothing can hold back the one of the system.

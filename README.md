@@ -69,7 +69,7 @@ HeldBy tells you when there is a new version, and installs it when you press **U
 
 ## Use it
 
-1. **Open the small screen.** Click the icon of HeldBy in the menu bar of a Mac, or in the tray on Windows and Linux. `Ctrl+Alt+P` opens it from any app, which is `⌃⌥P` on a Mac. When you start HeldBy yourself, the big window opens instead, which is the way when your Linux has no tray.
+1. **Open the small screen.** Click the icon of HeldBy in the menu bar of a Mac, or in the tray on Windows and Linux. On a Mac and on Windows, both mouse buttons do that. `Ctrl+Alt+P` opens it from any app, which is `⌃⌥P` on a Mac. When you start HeldBy yourself, the big window opens instead, which is the way when your Linux has no tray.
 2. **Type a port**, such as `3000`. You see which program holds it, or **Free**.
 3. **Press Enter** to stop that program.
 4. **Need it again?** It stays there, but pale. Its switch starts it again, until you quit HeldBy.
@@ -82,7 +82,7 @@ You can paste an address such as `localhost:3000` too. If more than one program 
 
 The button at the bottom right of the small screen opens the big window. It has every server, database and container that waits at a port, under the project it belongs to, and containers without one are under Docker. The thicker the band, the more memory the program takes. Other apps stand below as small cartridges, and parts of the system at the end of them. Point at one to see what it is. Click it, and it gets a row and a band too, until you click it again.
 
-The other two buttons at the bottom of the small screen look for a new version and quit HeldBy, as the menu of its icon does.
+The other two buttons at the bottom of the small screen look for a new version and quit HeldBy. On Linux the menu of its icon has them too.
 
 <div align="center">
 
@@ -182,7 +182,7 @@ A project of yours is probably in it. HeldBy reads a folder there for .NET progr
 <summary><b>What happens when I quit HeldBy?</b></summary>
 <br>
 
-What runs keeps running. What you stopped can no longer be started from HeldBy. If you would lose the switch of a stopped program, **Quit** in the small screen or in the menu of its icon asks you first. Quit in the Dock of a Mac does not ask.
+What runs keeps running. What you stopped can no longer be started from HeldBy. If you would lose the switch of a stopped program, the button that quits asks you first. Quit in the Dock of a Mac does not ask.
 
 If your Linux has no tray, open the big window, press **Ctrl with K** and choose **Quit HeldBy**.
 

@@ -140,7 +140,7 @@ export const help: Record<Language, Topic[]> = {
       name: 'When you quit HeldBy',
       text: [
         'What runs keeps running, also what HeldBy started again. What you stopped can no longer be started from here.',
-        'Closing the window does not quit. HeldBy stays in the menu bar or the tray, and you quit with the button in the small screen or from the menu of that icon. Without a tray, press Ctrl or ⌘ with K in the big window and choose [Quit HeldBy]. If you would lose stopped programs that still have a switch, it asks you first. Rows that only have a command to copy go without a question.',
+        'Closing the window does not quit. HeldBy stays in the menu bar or the tray, and you quit with the button in the small screen. Without a tray, press Ctrl or ⌘ with K in the big window and choose [Quit HeldBy]. If you would lose stopped programs that still have a switch, it asks you first. Rows that only have a command to copy go without a question.',
         'Quit in the Dock of a Mac does not ask, and neither does shutting down. The stopped rows are then lost. Start what you still need before that.',
       ],
     },
@@ -188,7 +188,7 @@ export const help: Record<Language, Topic[]> = {
       id: 'update',
       name: 'New versions',
       text: [
-        "When there is a new version, both screens say so, and so does the menu of the icon. Nothing is installed until you press [Update]. [Later] puts it away until the next version, or until HeldBy starts again. Until then you find it in [What's new] and in that menu.",
+        "When there is a new version, both screens say so. Nothing is installed until you press [Update]. [Later] puts it away until the next version, or until HeldBy starts again. Until then you find it in [What's new] and behind the button in the small screen.",
         "HeldBy then downloads the file and checks who signed it. It installs only what is signed with HeldBy's own key, for that version. After that it closes, and the new one opens by itself. Your computer may ask for a password first, if the app is in a protected place.",
         'What runs keeps running, also what HeldBy started again. If it is still stopping something, it waits for that first. While it installs, nothing else can be stopped. What you stopped can no longer be started from here. If you would lose stopped programs that still have a switch, it asks you first. Rows that only have a command to copy go without a question.',
         'If it does not work, HeldBy says why, and you can press [Update] again. On Windows an installer does the last step, after HeldBy has closed. If something goes wrong there, the installer says it.',
@@ -330,7 +330,7 @@ export const help: Record<Language, Topic[]> = {
       name: 'ออกจาก HeldBy แล้วเป็นยังไง',
       text: [
         'ตัวที่รันอยู่ก็รันต่อ รวมถึงตัวที่ HeldBy เปิดให้ใหม่ ส่วนตัวที่หยุดไว้จะเปิดกลับจากตรงนี้ไม่ได้แล้ว',
-        'ปิดหน้าต่างยังไม่ใช่การออก HeldBy ยังอยู่บนแถบเมนูหรือใน tray ถ้าจะออก ให้กดปุ่มในจอเล็กหรือใช้เมนูของ icon ตรงนั้น ถ้าเครื่องไม่มี tray ให้กด Ctrl หรือ ⌘ กับ K ในหน้าต่างใหญ่ แล้วเลือก [ออกจาก HeldBy] ถ้ามีตัวที่หยุดไว้และยังมีสวิตช์ให้เปิดกลับ แอปจะถามก่อน ส่วนแถวที่มีแค่ปุ่มคัดลอกคำสั่งจะหายไปโดยไม่ถาม',
+        'ปิดหน้าต่างยังไม่ใช่การออก HeldBy ยังอยู่บนแถบเมนูหรือใน tray ถ้าจะออก ให้กดปุ่มในจอเล็ก ถ้าเครื่องไม่มี tray ให้กด Ctrl หรือ ⌘ กับ K ในหน้าต่างใหญ่ แล้วเลือก [ออกจาก HeldBy] ถ้ามีตัวที่หยุดไว้และยังมีสวิตช์ให้เปิดกลับ แอปจะถามก่อน ส่วนแถวที่มีแค่ปุ่มคัดลอกคำสั่งจะหายไปโดยไม่ถาม',
         'แต่ถ้าสั่งออกจาก Dock ของ Mac หรือปิดเครื่อง แอปจะไม่ถาม แถวที่หยุดไว้หายไปเลย ตัวไหนยังต้องใช้ให้เปิดกลับก่อน',
       ],
     },
@@ -378,7 +378,7 @@ export const help: Record<Language, Topic[]> = {
       id: 'update',
       name: 'เวอร์ชันใหม่',
       text: [
-        'พอมีเวอร์ชันใหม่ จะมีบอกทั้งในจอเล็ก หน้าต่างใหญ่ และเมนูของ icon ถ้ายังไม่กด [อัปเดต] ก็จะไม่ติดตั้งอะไร กด [ไว้ก่อน] แล้วจะไม่ขึ้นมาอีกจนกว่าจะมีเวอร์ชันใหม่กว่านั้น หรือเปิด HeldBy ใหม่ ระหว่างนั้นไปดูได้ใน [มีอะไรใหม่] หรือเมนูของ icon',
+        'พอมีเวอร์ชันใหม่ จะมีบอกทั้งในจอเล็กและหน้าต่างใหญ่ ถ้ายังไม่กด [อัปเดต] ก็จะไม่ติดตั้งอะไร กด [ไว้ก่อน] แล้วจะไม่ขึ้นมาอีกจนกว่าจะมีเวอร์ชันใหม่กว่านั้น หรือเปิด HeldBy ใหม่ ระหว่างนั้นไปดูได้ใน [มีอะไรใหม่] หรือกดปุ่มในจอเล็ก',
         'กดแล้ว HeldBy จะโหลดไฟล์มาเช็คก่อนว่าใครเซ็น ติดตั้งเฉพาะไฟล์ของเวอร์ชันนั้นที่เซ็นด้วย key ของ HeldBy เอง เสร็จแล้วแอปจะปิด แล้วเปิดเวอร์ชันใหม่ให้เลย ถ้าแอปอยู่ในที่ที่ระบบป้องกันไว้ เครื่องอาจถามรหัสผ่านก่อน',
         'ตัวที่รันอยู่ก็รันต่อ รวมถึงตัวที่ HeldBy เปิดให้ใหม่ ถ้ากำลังหยุดตัวไหนอยู่ จะรอให้หยุดเสร็จก่อน ระหว่างติดตั้งจะสั่งหยุดตัวอื่นไม่ได้ ส่วนตัวที่หยุดไว้จะเปิดกลับจากตรงนี้ไม่ได้แล้ว ถ้ามีตัวที่หยุดไว้และยังมีสวิตช์ให้เปิดกลับ แอปจะถามก่อน ส่วนแถวที่มีแค่ปุ่มคัดลอกคำสั่งจะหายไปโดยไม่ถาม',
         'ถ้าอัปเดตไม่สำเร็จ HeldBy จะบอกเหตุผล แล้วกด [อัปเดต] ใหม่ได้ บน Windows ขั้นสุดท้ายเป็นหน้าที่ของตัวติดตั้ง ซึ่งทำหลังจาก HeldBy ปิดไปแล้ว ถ้าติดอะไรตรงนั้น ตัวติดตั้งจะบอกเอง',
