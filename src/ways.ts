@@ -3,7 +3,7 @@ import type { Entry } from './api.ts'
 import { find, spot } from './find.ts'
 import { NOBODY } from './format.ts'
 import type { Text } from './i18n.svelte.ts'
-import { aside, flat, holders, isPort, names, pick, stoppable, tucked } from './pick.ts'
+import { flat, holders, isPort, names, pick, rank, stoppable, tucked } from './pick.ts'
 import { th } from './th.ts'
 import type { Art } from './tones.ts'
 
@@ -40,9 +40,8 @@ export const stopAllOf = (entries: Entry[], group: string) => (group === 'apps' 
 const fill = (text: string, values: Record<string, string | number> = {}) => text.replace(/\{(\w+)\}/g, (hole, k) => String(values[k] ?? hole))
 
 export function ways(entries: Entry[], text: (key: Text, values?: Record<string, string | number>) => string): Way[] {
-  // As on the map: the projects, work without one, and what stands in the tray.
-  const last = (e: Entry) => (tucked(e) ? 3 : aside(e) ? 2 : e.group === 'apps' ? 1 : 0)
-  const rows = entries.toSorted((a, b) => last(a) - last(b)).flatMap((e) => [e, ...e.many])
+  // As on the map.
+  const rows = entries.toSorted((a, b) => rank(a) - rank(b)).flatMap((e) => [e, ...e.many])
   /** A command is found by its words in both languages, whatever language is on. */
   const way = (act: Way['act'], key: Text, values: Record<string, string | number>, section: string, kind: string, also: string): Way => ({
     act,
@@ -56,7 +55,7 @@ export function ways(entries: Entry[], text: (key: Text, values?: Record<string,
     [e.ports, e.many.map((one) => one.ports), e.name, e.project === 'apps' ? '' : e.project, e.group.split(/[\\/:]/).at(-1)!, e.dir, e.cmd, e.face.kind === 'Set' ? e.face.is : '']
       .flat(2)
       .join(' ')
-  const shows = rows.map((e): Way => ({ act: { do: 'show', id: e.id }, label: `${e.ports[0]} ${named(e)}`, section: last(e) ? text((['No project', 'Apps', 'Others'] as const)[last(e) - 1]) : e.project, kind: e.many.length ? `×${e.many.length}` : '', also: about(e) }))
+  const shows = rows.map((e): Way => ({ act: { do: 'show', id: e.id }, label: `${e.ports[0]} ${named(e)}`, section: rank(e) ? text((['Docker', 'No project', 'Apps', 'Others'] as const)[rank(e) - 1]) : e.project, kind: e.many.length ? `×${e.many.length}` : '', also: about(e) }))
   const commands = rows.flatMap((e) =>
     (
       [

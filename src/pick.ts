@@ -1,5 +1,6 @@
 import type { Entry } from './api.ts'
 import { find, spot } from './find.ts'
+import { team } from './format.ts'
 
 /** Only digits: then it is a port and nothing else. */
 export const isPort = (q: string) => /^\d+$/.test(q)
@@ -16,13 +17,16 @@ export const tucked = (e: Entry) => e.kind === 'System' || e.kind === 'Unknown'
 /** An app that only happens to hold a port. Containers, databases and dev servers outside of a project are work, so they are none. */
 export const aside = (e: Entry) => e.kind === 'App' && !e.id.startsWith('docker:') && !e.dev && !e.db
 
+/** Where it stands, in both windows and in a search: the projects, containers without one, other work without one, and the two parts of the tray. */
+export const rank = (e: Entry) => (tucked(e) ? 4 : aside(e) ? 3 : team(e) === 'docker' ? 1 : e.group === 'apps' ? 2 : 0)
+
 /** What has a row of its own, and what is only a cartridge in the tray: apps, and after them what nobody has to stop.
  * One that has something to read or to press gets a row as well, after the work. It stays in the tray, where somebody saw it last. `picked` is the chosen one, as a folded row can be opened then, and it stays until it is closed: `opened` says which are open. With `each` the chosen one always gets a row. */
 export function shelve(entries: Entry[], picked: string | null, opened: Record<string, boolean> = {}, each = false): { rows: Entry[]; apps: Entry[]; rest: Entry[] } {
   const tells = (e: Entry): boolean =>
     (each && e.id === picked) || !!e.fail || !!e.rest?.gone.length || !!e.rest?.still.length || (e.state === 'Stopped' && e.again !== 'Switch') || e.many.some((one) => one.id === picked || tells(one)) || (e.many.length > 0 && (e.id === picked || !!opened[e.id]))
   const out = entries.filter((e) => !(aside(e) || tucked(e)) || tells(e))
-  return { rows: [...out.filter((e) => !aside(e) && !tucked(e)), ...out.filter(aside), ...out.filter(tucked)], apps: entries.filter(aside), rest: entries.filter(tucked) }
+  return { rows: out.toSorted((a, b) => rank(a) - rank(b)), apps: entries.filter(aside), rest: entries.filter(tucked) }
 }
 
 /** How many ports these hold, each one counted once. */

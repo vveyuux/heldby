@@ -6,7 +6,7 @@
   import { Desk, type Job } from './desk.svelte.ts'
   import { art } from './faces.svelte.ts'
   import { field } from './field.ts'
-  import { called, sum, weight } from './format.ts'
+  import { called, sum, team, weight } from './format.ts'
   import { grains, type Dot } from './grains.ts'
   import { language, t } from './i18n.svelte.ts'
   import { MAC } from './keys.ts'
@@ -66,7 +66,7 @@
         const hit = q ? hits.has(e) : part === shelf.rows
         const inside = hit && isOpen(row)
         /** The first one of a project has room above it. */
-        const apart = !q && hit && i > 0 && e.group !== part[i - 1].group
+        const apart = !q && hit && i > 0 && team(e) !== team(part[i - 1])
         return [{ e: row, hit, apart }, ...row.many.map((one) => ({ e: one, apart: false, hit: inside && (!isPort(q) || one.ports.some((p) => `${p}`.startsWith(q))) }))]
       }),
     )

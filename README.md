@@ -80,7 +80,7 @@ You can paste an address such as `localhost:3000` too. If more than one program 
 
 ### See what your ports are for
 
-The button at the bottom right of the small screen opens the big window. It has every server, database and container that waits at a port, under the project it belongs to. The thicker the band, the more memory the program takes. Other apps stand below as small cartridges, and parts of the system at the end of them. Point at one to see what it is. Click it, and it gets a row and a band too, until you click it again.
+The button at the bottom right of the small screen opens the big window. It has every server, database and container that waits at a port, under the project it belongs to, and containers without one are under Docker. The thicker the band, the more memory the program takes. Other apps stand below as small cartridges, and parts of the system at the end of them. Point at one to see what it is. Click it, and it gets a row and a band too, until you click it again.
 
 <div align="center">
 

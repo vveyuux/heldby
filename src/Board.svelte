@@ -13,7 +13,7 @@
   import Detail from './Detail.svelte'
   import { art } from './faces.svelte.ts'
   import { flow, layout, ROW, type Over } from './flow.ts'
-  import { called, hue, shade, size, sum, weight } from './format.ts'
+  import { called, hue, shade, size, sum, team, weight } from './format.ts'
   import Help from './Help.svelte'
   import { language, t } from './i18n.svelte.ts'
   import { look } from './look.svelte.ts'
@@ -118,9 +118,9 @@
   const says = $derived(desk.said && desk.clock - desk.said.at >= 3000 ? '' : desk.says)
 
   // The map.
-  /** The groups that are no project: work without one, and what stands in the tray, an app or one of the system. Rust has only the first. */
-  const NONE: Record<string, 'No project' | 'Apps' | 'Others'> = { apps: 'No project', tray: 'Apps', others: 'Others' }
-  const within = (e: Entry) => (tucked(e) ? 'others' : aside(e) ? 'tray' : e.group)
+  /** The groups that are no project: work without one, in Docker or not, and what stands in the tray, an app or one of the system. Rust has only `apps`. */
+  const NONE: Record<string, 'Docker' | 'No project' | 'Apps' | 'Others'> = { docker: 'Docker', apps: 'No project', tray: 'Apps', others: 'Others' }
+  const within = (e: Entry) => (tucked(e) ? 'others' : aside(e) ? 'tray' : team(e))
   /** The tray has a sum of its own, so a row of it is no part of the work, and its band comes from there. */
   const counts = (group: string) => group !== 'tray' && group !== 'others'
   const shelf = $derived(shelve(all, picked, opened, true))
@@ -203,7 +203,7 @@
   )
   const plan = $derived(layout(streams, height, notes))
   function color(group: string) {
-    const at = group in NONE ? -1 : hue(group, colours())
+    const at = group in NONE && group !== 'docker' ? -1 : hue(group, colours())
     return at < 0 ? 'var(--apps)' : `var(--p${at})`
   }
   $effect(() => {

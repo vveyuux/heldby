@@ -240,9 +240,9 @@ test('after a verb without a space only a whole name or port stops', () => {
 
 test('the list is in sections, as on the map, and the best one is still the first', () => {
   const app = (port, name, o = {}) => row(port, name, { group: 'apps', project: 'apps', kind: 'App', ...o })
-  const rows = [app(22, 'sshd', { kind: 'System' }), app(5000, 'Radio'), app(5432, 'db', { id: 'docker:db' }), web, other(4173, 'my-blog', 'blog'), folded]
+  const rows = [app(22, 'sshd', { kind: 'System' }), app(5000, 'Radio'), app(5432, 'db', { id: 'docker:db' }), app(5433, 'pg', { db: true }), web, other(4173, 'my-blog', 'blog'), folded]
   const names = (q) => sections(search(rows, q)).map(({ name }) => name)
-  assert.deepEqual(names(''), ['shop', 'blog', 'No project', 'Apps', 'Others', 'Projects', 'Commands', 'HeldBy'])
+  assert.deepEqual(names(''), ['shop', 'blog', 'Docker', 'No project', 'Apps', 'Others', 'Projects', 'Commands', 'HeldBy'])
   for (const q of ['', '3000', 'stop 3000', 'o']) {
     const all = sections(search(rows, q))
     assert.deepEqual(all[0].ways[0].act, search(rows, q)[0].act, q)

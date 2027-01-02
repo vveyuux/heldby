@@ -2,7 +2,7 @@ import { hues } from './format.ts'
 
 let known = $state.raw<Record<string, number>>({})
 
-/** The colour of every project, from the first time it was seen. */
+/** The colour of every project and of Docker, from the first time it was seen. */
 export const colours = () => known
 
 /** What both windows keep. Anything can stand in the storage, and only a colour counts. */

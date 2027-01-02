@@ -65,6 +65,7 @@ export const th = {
   '{n} port in use': '{n} port ใช้อยู่',
   '{n} ports in use': '{n} port ใช้อยู่',
   'Type a port or a name': 'พิมพ์เลข port หรือชื่อ',
+  Docker: 'Docker',
   'No project': 'ไม่อยู่ในโปรเจกต์',
   'Your work uses': 'งานของคุณใช้',
   'All of {name}': 'ทั้งโปรเจกต์ {name}',

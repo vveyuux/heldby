@@ -32,6 +32,9 @@ export function list(names: string[], lang: Language): string {
 
 const KEPT = 200
 
+/** The group that a row is shown in. Containers without a project are one of their own. */
+export const team = ({ id, group }: Entry) => (group === 'apps' && id.startsWith('docker:') ? 'docker' : group)
+
 /** Gives every new group the colour that is used least, first of all by those on the screen. `known` stays as it is when nothing is new. */
 export function hues(groups: string[], known: Record<string, number>): Record<string, number> {
   const here = new Set(groups.filter((g) => g !== 'apps'))
@@ -44,13 +47,13 @@ export function hues(groups: string[], known: Record<string, number>): Record<st
   return Object.fromEntries(all.slice(-Math.max(KEPT, here.size)))
 }
 
-/** Which of the four project colours, 0 to 3. The apps have none: -1. */
+/** Which of the four project colours, 0 to 3. Work without a project has none: -1. */
 export const hue = (group: string, known: Record<string, number>) => (group === 'apps' ? -1 : (known[group] ?? 0))
 
 /** The colour of a row, as CSS. The rows of one project get paler, one after the other. */
 export function shade(entry: Entry, all: Entry[], known: Record<string, number>): string {
-  const at = hue(entry.group, known)
+  const at = hue(team(entry), known)
   if (at < 0) return 'var(--apps)'
-  const place = all.filter((e) => e.group === entry.group).findIndex((e) => e.id === entry.id)
+  const place = all.filter((e) => team(e) === team(entry)).findIndex((e) => e.id === entry.id)
   return `color-mix(in oklab, var(--card) ${Math.min(45, place * 15)}%, var(--p${at}))`
 }

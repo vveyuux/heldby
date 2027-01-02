@@ -17,6 +17,21 @@ await put(some)
 await z(1200)
 ok('a container and a database are work, apps are not', lines().join() === '3000,1025,5434' && $$('button', tray()).length === 3, lines())
 ok('the tray says how many, and how much they take', $('p', tray()).innerText.replace(/\s+/g, ' ').trim() === `${said('Apps')} 3 900 MB` && total() === '462 MB', [tray().innerText, total()])
+{
+  const names = $$('.project').map((p) => p.innerText.trim().split('\n')[0]),
+    { left, top, height } = $('.map canvas').getBoundingClientRect(),
+    at = middle(row(1025)),
+    colour = (x, y) => {
+      const c = $('.map canvas'), d = c.width / c.getBoundingClientRect().width,
+        data = c.getContext('2d').getImageData((x - left) * d, (y - top) * d, 60 * d, 14 * d).data
+      let [grey, all] = [0, 0]
+      for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 60) all++, (grey += Math.max(data[i], data[i + 1], data[i + 2]) - Math.min(data[i], data[i + 1], data[i + 2]) < 25)
+      return [all, grey]
+    },
+    [box, pg] = [at, middle(row(5434))].map((y) => colour(row(1025).getBoundingClientRect().x - 90, y - 7))
+  ok('a container without a project is under Docker, other work is not', names[1] === 'Docker' && names[2] === said('No project') && names.length === 3, names)
+  ok('and its band has a colour, as that of a project', box[0] > 0 && box[1] < box[0] / 2 && pg[0] > 0 && pg[1] === pg[0], [box, pg, height])
+}
 look('a tray')
 
 // Chosen, stopped and started from there.

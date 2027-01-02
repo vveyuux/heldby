@@ -166,6 +166,9 @@ test('apps are in the tray until their row has something to say', () => {
   const ids = ({ rows, apps, rest }) => [rows, apps, rest].map((some) => some.map((e) => e.id).join())
   const system = app(22, { kind: 'System', locked: 'system' })
   assert.deepEqual(ids(shelve([app(1), web, system, app(2)], null)), ['3000', '1,2', '22'])
+  // containers without a project stand together, before the other work without one
+  const box = (port) => app(port, { id: `docker:${port}` })
+  assert.deepEqual(ids(shelve([box(4), app(5, { db: true }), box(6), { ...box(7), ...of('shop') }, app(1)], null)), ['docker:7,docker:4,docker:6,5', '1', ''])
   assert.deepEqual(ids(shelve([app(1, { state: 'Stopped' }), app(2)], '2')), ['', '1,2', ''])
   for (const o of [{ fail: { code: 'shared' } }, { rest: { gone: ['worker'], still: [] } }, { rest: { gone: [], still: ['worker'] } }, { state: 'Stopped', again: 'Copy' }])
     assert.deepEqual(ids(shelve([system, app(1), app(2, o), web], null)), ['3000,2', '1,2', '22'])

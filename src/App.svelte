@@ -3,6 +3,7 @@
   import { line, onPorts, snapshot, type Fail, type Snapshot } from './api.ts'
   import Board from './Board.svelte'
   import { see } from './colours.svelte.ts'
+  import { team } from './format.ts'
   import './look.svelte.ts'
   import Popover from './Popover.svelte'
   import { mend } from './settings.svelte.ts'
@@ -25,7 +26,7 @@
     steadily(() => {
       const before = now
       now = next
-      see(next.entries.map((e) => e.group))
+      see(next.entries.map(team))
       shown?.took(before)
     })
   }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { age, called, hue, hues, list, shade, size } from './format.ts'
+import { age, called, hue, hues, list, shade, size, team } from './format.ts'
 import { others, reasons, why, words } from './why.ts'
 import { th } from './th.ts'
 
@@ -57,6 +57,12 @@ test('the rows of a project go from its full colour towards the card', () => {
     [0, 15, 30, 45, 45].map((n) => `color-mix(in oklab, var(--card) ${n}%, var(--p2))`),
   )
   assert.equal(shade({ id: 'x', group: 'apps' }, rows, {}), 'var(--apps)')
+})
+
+test('containers without a project are a group with a colour', () => {
+  const rows = [{ id: 'x', group: 'apps' }, { id: 'docker:a', group: 'apps' }, { id: 'docker:b', group: 'apps' }, { id: 'docker:c', group: '/a' }]
+  assert.deepEqual(rows.map(team), ['apps', 'docker', 'docker', '/a'])
+  assert.equal(shade(rows[2], rows, hues(rows.map(team), {})), 'color-mix(in oklab, var(--card) 15%, var(--p0))')
 })
 
 const codes =

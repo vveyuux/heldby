@@ -34,7 +34,7 @@ export const help: Record<Language, Topic[]> = {
       text: [
         'The thicker the band in the big window, the more memory the program takes. A stopped one has no band.',
         'The number in a row counts the program and what HeldBy stops together with it. So it is about what you get back.',
-        '[Your work uses] is the sum of your projects and of what stands under [No project], not all the memory in use. What stands under [Apps] has a sum of its own there. Docker tells the memory of its containers a moment later than all else, and until then their bands are pale.',
+        '[Your work uses] is the sum of your projects and of what stands under [Docker] and [No project], not all the memory in use. What stands under [Apps] has a sum of its own there. Docker tells the memory of its containers a moment later than all else, and until then their bands are pale.',
         '`+1` beside a name means that the same program holds one more port. Point at it to see which.',
       ],
     },
@@ -44,7 +44,7 @@ export const help: Record<Language, Topic[]> = {
       text: [
         'A project has the name of its folder. Click the name in the big window to give it another one.',
         'Only HeldBy shows that name, and nothing in the project changes. [Use the folder name] brings the old one back.',
-        'To find the project, HeldBy goes up from the folder that the program runs in. It takes the folder with `.git` in it, or else the nearest one with a file such as `package.json`. A container, a database or a dev server without a project is under [No project].',
+        'To find the project, HeldBy goes up from the folder that the program runs in. It takes the folder with `.git` in it, or else the nearest one with a file such as `package.json`. A container without a project is under [Docker], and a database or a dev server without one is under [No project].',
         'Other apps are small cartridges under [Apps], and what belongs to the system is at the end of them. Point at one to see its port and its name, and click it to choose it, then press Stop. Another click lets go of it. In the big window it then has a row and a band too, and an app of several programs can be opened there, to stop just one. A gray one is stopped, and has a button that starts it again. One that has something to tell you gets a row as well. A search finds all of them.',
       ],
     },
@@ -222,7 +222,7 @@ export const help: Record<Language, Topic[]> = {
       text: [
         'แถบในหน้าต่างใหญ่ยิ่งหนา โปรแกรมนั้นยิ่งกิน RAM มาก ตัวที่หยุดแล้วจะไม่มีแถบ',
         'เลขในแต่ละแถวนับโปรแกรมนั้นรวมกับตัวที่ HeldBy จะหยุดไปพร้อมกัน เลยพอบอกได้ว่าหยุดแล้วจะได้ RAM คืนเท่าไร',
-        '[งานของคุณใช้] คือผลรวมของโปรเจกต์คุณกับตัวที่อยู่ใต้ [ไม่อยู่ในโปรเจกต์] ไม่ใช่ RAM ทั้งหมดที่เครื่องใช้ ส่วนตัวที่อยู่ใต้ [แอป] มียอดรวมแยกไว้ตรงนั้น Docker บอก RAM ของ container ช้ากว่าตัวอื่นนิดหน่อย ระหว่างรอแถบจะเป็นสีจาง',
+        '[งานของคุณใช้] คือผลรวมของโปรเจกต์คุณ รวมกับตัวที่อยู่ใต้ [Docker] และ [ไม่อยู่ในโปรเจกต์] ไม่ใช่ RAM ทั้งหมดที่เครื่องใช้ ส่วนตัวที่อยู่ใต้ [แอป] มียอดรวมแยกไว้ตรงนั้น Docker บอก RAM ของ container ช้ากว่าตัวอื่นนิดหน่อย ระหว่างรอแถบจะเป็นสีจาง',
         '`+1` ข้างชื่อ แปลว่าโปรแกรมเดียวกันใช้ port อื่นอยู่อีกหนึ่ง port ชี้ที่ตรงนั้นก็เห็นว่าเป็นเลขอะไร',
       ],
     },
@@ -232,7 +232,7 @@ export const help: Record<Language, Topic[]> = {
       text: [
         'โปรเจกต์ใช้ชื่อเดียวกับ folder ถ้าอยากเปลี่ยน คลิกที่ชื่อในหน้าต่างใหญ่ได้เลย',
         'ชื่อใหม่เห็นแค่ใน HeldBy ไม่แตะอะไรในโปรเจกต์ กด [ใช้ชื่อ folder] เมื่ออยากได้ชื่อเดิมคืน',
-        'HeldBy หาโปรเจกต์โดยไล่ขึ้นไปจาก folder ที่โปรแกรมรันอยู่ เจอ folder ที่มี `.git` ก็ใช้อันนั้น ถ้าไม่มีก็ใช้อันที่ใกล้ที่สุดที่มีไฟล์อย่าง `package.json` ส่วน container, database หรือ dev server ที่ไม่มีโปรเจกต์จะอยู่ใต้ [ไม่อยู่ในโปรเจกต์]',
+        'HeldBy หาโปรเจกต์โดยไล่ขึ้นไปจาก folder ที่โปรแกรมรันอยู่ เจอ folder ที่มี `.git` ก็ใช้อันนั้น ถ้าไม่มีก็ใช้อันที่ใกล้ที่สุดที่มีไฟล์อย่าง `package.json` ส่วน container ที่ไม่มีโปรเจกต์จะอยู่ใต้ [Docker] และ database หรือ dev server ที่ไม่มีโปรเจกต์จะอยู่ใต้ [ไม่อยู่ในโปรเจกต์]',
         'แอปอื่นๆ เป็นตลับเล็กๆ อยู่ใต้ [แอป] ของระบบอยู่ท้ายสุด ชี้แล้วเห็นเลข port กับชื่อ คลิกเพื่อเลือก แล้วค่อยกดหยุด คลิกซ้ำคือเลิกเลือก ในหน้าต่างใหญ่ตัวที่เลือกจะมีแถวกับเส้นขึ้นมาด้วย ถ้าเป็นแอปที่มีหลายโปรแกรมก็กางดูแล้วหยุดแค่ตัวเดียวได้ ตลับสีเทาคือตัวที่หยุดแล้ว และมีปุ่มให้เปิดกลับ ตัวไหนมีเรื่องต้องบอกจะมีแถวขึ้นมาด้วย และค้นหาได้ทุกตัว',
       ],
     },
