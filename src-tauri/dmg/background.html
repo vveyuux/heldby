@@ -3,11 +3,12 @@
 <title>The window of the Mac installer</title>
 <!--
   background.tiff is a picture of this page, as Finder can show nothing else. After a change, take it again in any browser
-  with WebGL at 660 by 372, once with one pixel for a point as dmg.png, and once with two as dmg@2x.png. The names count:
+  with WebGL at 2000 by 1300, once with one pixel for a point as dmg.png, and once with two as dmg@2x.png. The names count:
     tiffutil -cathidpicheck dmg.png dmg@2x.png -out background.tiff
   Where the two icons stand is in tauri.conf.json, and both have to agree. Finder writes their names into the lit slots, in
   black on macOS 26, and white can be read there too. It wants 131 points below the middle of an icon, or it shows a scroll
-  bar. The title bar takes 32 of the 400 points of the window, and 28 before macOS 26, so the picture is 372 high.
+  bar. The title bar takes 32 of the 400 points of the window, and 28 before macOS 26, so 660 by 372 of the picture
+  are what people see. The rest is for a window that somebody makes bigger, which would be white there.
 -->
 <style>
   @font-face {
@@ -22,9 +23,9 @@
     background: #000;
   }
   canvas {
-    display: block;
-    width: 660px;
-    height: 372px;
+    display: block; /* wider than the body, which centers the words */
+    width: 2000px;
+    height: 1300px;
   }
   p {
     position: absolute;
@@ -91,13 +92,15 @@
 
   void main() {
     vec3 c = vec3(0.);
-    for (int i = 0; i < 9; i++) c += look(vec2(gl_FragCoord.x, 372. * dots - gl_FragCoord.y) / dots + (vec2(i % 3, i / 3) - 1.) / 3. / dots);
-    color = vec4(c / 9. + (hash(gl_FragCoord.xy * .013) - .5) / 220., 1.); // noise hides the bands
+    for (int i = 0; i < 9; i++) c += look(vec2(gl_FragCoord.x, 1300. * dots - gl_FragCoord.y) / dots + (vec2(i % 3, i / 3) - 1.) / 3. / dots);
+    // Noise hides the bands. Beyond the window it is dark, and there noise would only make the file three times as big.
+    vec2 past = max(vec2(gl_FragCoord.x - 660. * dots, 928. * dots - gl_FragCoord.y), 0.) / dots;
+    color = vec4(c / 9. + (hash(gl_FragCoord.xy * .013) - .5) / 220. * smoothstep(160., 0., length(past)), 1.);
   }`
 
   const canvas = document.querySelector('canvas')
   const dots = devicePixelRatio
-  Object.assign(canvas, { width: 660 * dots, height: 372 * dots })
+  Object.assign(canvas, { width: 2000 * dots, height: 1300 * dots })
   const gl = canvas.getContext('webgl2', { preserveDrawingBuffer: true })
   const program = gl.createProgram()
   for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
