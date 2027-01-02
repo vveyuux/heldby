@@ -86,6 +86,14 @@ export const why: Record<string, Record<Language, string>> = {
     en: 'This turns off the whole virtual machine in {detail}, like pulling the plug. Shut it down from inside if you can.',
     th: 'จะปิดเครื่องจำลองทั้งเครื่องใน {detail} เหมือนดึงปลั๊ก ถ้าปิดจากข้างในเครื่องนั้นได้จะดีกว่า',
   },
+  cluster: {
+    en: 'This is a part of the Kubernetes cluster {detail}, which does not work while it is stopped. The switch brings it back.',
+    th: 'ตัวนี้เป็นส่วนหนึ่งของ Kubernetes cluster {detail} ระหว่างที่หยุดอยู่ cluster จะใช้ไม่ได้ เปิดกลับได้ด้วยสวิตช์',
+  },
+  minikube: {
+    en: 'This is the whole Kubernetes cluster {detail}. The switch does not bring all of it back. For that, run minikube start -p {detail} in a terminal.',
+    th: 'ตัวนี้คือ Kubernetes cluster {detail} ทั้งก้อน เปิดกลับด้วยสวิตช์อย่างเดียวยังใช้ไม่ได้ ต้องรัน minikube start -p {detail} ใน terminal ด้วย',
+  },
   shared: {
     en: '{detail} may also close {others}.',
     th: '{detail} อาจปิด {others} ด้วย',

@@ -90,6 +90,7 @@ export const help: Record<Language, Topic[]> = {
         'The switch starts the same container again. One that was started with `--rm` deletes itself when it stops, so HeldBy warns you first and cannot bring it back.',
         'Only containers with a port on this computer are listed. The rest of the list also works when Docker is off.',
         'OrbStack, Colima, Rancher Desktop and Podman work too, when the `docker` command on your computer speaks to them. HeldBy shows the containers of one of them at a time.',
+        'A container of kind, k3d or minikube is a part of a Kubernetes cluster, so HeldBy warns you first. The switch brings kind and k3d back, and minikube also needs `minikube start`. Each `kubectl port-forward` has the name of what it leads to, such as `svc/api`.',
       ],
     },
     {
@@ -279,6 +280,7 @@ export const help: Record<Language, Topic[]> = {
         'เปิดสวิตช์แล้วจะได้ container ตัวเดิมกลับมา ยกเว้นตัวที่เปิดด้วย `--rm` ซึ่งจะลบตัวเองทันทีที่หยุด HeldBy จะเตือนก่อน เพราะเปิดกลับมาให้ไม่ได้',
         'ในรายการมีเฉพาะ container ที่เปิด port บนเครื่องนี้ ถ้า Docker ปิดอยู่ แถวอื่นๆ ก็ยังใช้ได้ตามปกติ',
         'ใช้กับ OrbStack, Colima, Rancher Desktop และ Podman ได้ด้วย ถ้าคำสั่ง `docker` ในเครื่องชี้ไปที่ตัวนั้น HeldBy แสดง container ได้ทีละยี่ห้อ',
+        'container ของ kind, k3d และ minikube เป็นส่วนหนึ่งของ Kubernetes cluster HeldBy จะเตือนก่อนหยุด ถ้าเป็น kind หรือ k3d เปิดสวิตช์แล้วกลับมาได้เลย ส่วน minikube ต้องรัน `minikube start` ด้วย และ `kubectl port-forward` แต่ละตัวใช้ชื่อปลายทาง เช่น `svc/api`',
       ],
     },
     {

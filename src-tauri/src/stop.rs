@@ -366,6 +366,13 @@ impl<'a> Row<'a> {
         if let What::Container(Container { rm: true, name, .. }) = self.what {
             all.push(warn("removes", name));
         }
+        if let What::Container(Container {
+            cluster: Some((code, name)),
+            ..
+        }) = self.what
+        {
+            all.push(warn(code, name));
+        }
         all.extend(self.service.iter().map(|line| warn("service", line)));
         if procs().any(|p| chain::machine(p, root)) {
             all.push(warn("machine", &self.e.name));
@@ -1040,6 +1047,7 @@ mod tests {
             image: "redis:8".into(),
             project: None,
             dir: None,
+            cluster: None,
             cmd: vec![],
             ports: vec![6379],
             started: 100,
@@ -1178,6 +1186,31 @@ mod tests {
             for c in [Some(&other), None] {
                 assert_eq!(code(Row::of(&e, c, &scan, &System::default())), "changed");
             }
+        }
+    }
+
+    #[test]
+    fn a_cluster_is_warned_of() {
+        let scan = look(vec![(
+            proc(1, 0, "node server.js", Path::new("/heldby-none")),
+            &[3000],
+        )]);
+        for code in ["cluster", "minikube"] {
+            let c = Container {
+                rm: false,
+                cluster: Some((code, "try".into())),
+                ..container()
+            };
+            let e = Entry {
+                id: format!("docker:{}", c.id),
+                ..shown(&scan, 3000)
+            };
+            let row = Row::of(&e, Some(&c), &scan, &System::default())
+                .ok()
+                .unwrap();
+            let all = row.warn(&[], &scan);
+            assert_eq!((all.len(), all[0].code, &*all[0].detail), (1, code, "try"));
+            assert_eq!(all[0].ask, Yes::Warned);
         }
     }
 

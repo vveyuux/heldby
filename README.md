@@ -102,6 +102,7 @@ HeldBy asks before it goes on when:
 - other programs would close too. Small helpers from the same command, such as Tailwind, close without a question. HeldBy names them afterwards.
 - the system would start the program again, for example with `brew services`. Then you get the command that really ends it.
 - a container would delete itself, or a virtual machine would turn off
+- a container is a part of a Kubernetes cluster
 - an app on Linux may have work that isn't saved
 
 The switch beside the name of a project stops all of it, and starts it again later. Programs with such a warning stay on until you have read it.
@@ -121,6 +122,8 @@ When HeldBy could not read all it needs, the row has a button that copies the co
 Each container with a port on this computer is a row of its own. Only that container is stopped. Docker and the other containers go on.
 
 HeldBy asks the `docker` command, so it also works with **OrbStack**, **Colima**, **Rancher Desktop** (with `dockerd`) and **Podman** when that command speaks to them. It shows the containers of one of them at a time. All of them stand under **Docker**. Podman without the `docker` command, `nerdctl` and the `container` command of Apple are not read: you see a program that holds the port, but not the container.
+
+A container of **kind**, **k3d** or **minikube** is a part of a Kubernetes cluster, so HeldBy warns you before it stops one. The switch brings a cluster of kind or k3d back. For minikube you also have to run `minikube start`. A Kubernetes that is built into Docker Desktop or a tool like it cannot be stopped from here. Each `kubectl port-forward` is a row with the name of what it leads to, such as `svc/api`.
 
 ### Search and shortcuts
 

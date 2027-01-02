@@ -129,7 +129,10 @@ pub const DATABASES: &[&str] = &[
     "meilisearch", "typesense", "typesense-server", "surreal", "arangod", "questdb",
     "couchbase", "dynamodblocal", "scylla", "keydb-server", "dragonfly", "pocketbase", "sqld",
     "pglite-server", "tidb-server", "tikv-server", "yb-tserver", "yb-master", "firebird",
-    "rethinkdb", "h2", "minio", "azurite",
+    "rethinkdb", "h2", "minio", "azurite", "activemq", "clickhouse-server", "consul", "dolt",
+    "ferretdb", "immudb", "influxdb3", "kvrocks", "mongos", "mosquitto", "nats-server",
+    "orientdb", "postmaster", "ravendb", "redpanda", "rqlited", "rustfs", "solr", "temporal",
+    "temporal-server", "tigerbeetle", "vault", "victoria-metrics", "zookeeper",
 ];
 /// Dev:db is a database, not a dev server
 pub const DB_WORDS: &[&str] = all![DATABASES, &[
@@ -858,6 +861,33 @@ fn typed(p: &Proc) -> bool {
 /// Keeps its work in memory.
 pub fn memory(p: &Proc) -> bool {
     hits(names(p), &[MEMORY]) || java(p, JAVA_MEMORY) || typed(p)
+}
+
+/// What `kubectl port-forward` leads to, such as svc/api. All of them are called kubectl.
+pub fn forward(p: &Proc) -> Option<String> {
+    // the only options without a value
+    const ALONE: &[&str] = &[
+        "--disable-compression",
+        "--insecure-skip-tls-verify",
+        "--match-server-version",
+        "--warnings-as-errors",
+    ];
+    if !["kubectl", "oc"].contains(&&*names(p)[0]) {
+        return None;
+    }
+    let mut args = told(p).cmd.iter().skip_while(|a| *a != "port-forward");
+    args.next();
+    while let Some(arg) = args.next() {
+        if !arg.starts_with('-') {
+            return Some(arg.clone());
+        }
+        // not -nshop or --namespace=shop, which have it with them
+        let short = arg.len() == 2 || arg.starts_with("--");
+        if short && !arg.contains('=') && !ALONE.contains(&&**arg) {
+            args.next();
+        }
+    }
+    None
 }
 
 /// A virtual machine: goes down like a power cut.

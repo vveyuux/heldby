@@ -87,7 +87,10 @@ pub const DB_IMAGES: &[&str] = &[
     "kafka", "postgis", "timescale", "pgvector", "chroma", "qdrant", "weaviate", "milvus",
     "meilisearch", "typesense", "surreal", "arango", "questdb", "oracle", "db2", "couchbase",
     "dynamodb", "scylla", "keydb", "dragonfly", "tidb", "tikv", "yugabyte", "firebird",
-    "rethinkdb", "rabbitmq", "minio", "redpanda", "pulsar",
+    "rethinkdb", "rabbitmq", "minio", "redpanda", "pulsar", "activemq", "azure-sql", "azurite",
+    "consul", "convex", "dolt", "ferretdb", "immudb", "kvrocks", "localstack", "mosquitto", "nats",
+    "orientdb", "ravendb", "rqlite", "rustfs", "seaweedfs", "solr", "temporal", "tigerbeetle",
+    "vault", "victoria", "zookeeper",
 ];
 
 /// The rows, in the order of the screens: projects by name, then apps, then what only a search finds.
@@ -387,7 +390,10 @@ fn contained(
     let row = nobody(format!("docker:{}", c.id), ports, c.name.clone());
     let mut row = Entry {
         kind: Kind::App,
-        face: set(icons::image(&image), &c.name),
+        face: match c.cluster {
+            Some(_) => Face::Set("kubernetes".into()),
+            None => set(icons::image(&image), &c.name),
+        },
         cmd: c.image.clone(),
         started: c.started,
         db: DB_IMAGES.iter().any(|name| image.contains(name)) || {
@@ -466,6 +472,10 @@ fn running(
     let (name, face) = match (by, place) {
         (Some("wsl"), _) => ("WSL".into(), letter("WSL")),
         (Some(_), _) => ("Docker".into(), Face::Set("docker".into())),
+        _ if chain::forward(p).is_some() => (
+            chain::forward(p).unwrap_or_default(),
+            Face::Set("kubernetes".into()),
+        ),
         (None, Some(place)) if kind == Kind::Project => {
             (place.name.clone(), face(&hits, p, &place.name))
         }
@@ -734,6 +744,7 @@ mod tests {
             image: image.into(),
             project: None,
             dir: None,
+            cluster: None,
             cmd: vec!["/entry.sh".into()],
             ports: ports.to_vec(),
             started: NOW - 3 * DAY,
@@ -844,6 +855,30 @@ mod tests {
     }
 
     #[test]
+    fn a_forward_has_the_name_of_where_it_leads() {
+        let w = World::new(&[]);
+        let row = |cmd: &str| w.one(vec![(w.proc(1, 0, cmd, ""), &[8080])]);
+        for cmd in [
+            "kubectl port-forward svc/api 8080:80",
+            "kubectl port-forward -n shop --context=dev svc/api 8080:80",
+            "/usr/local/bin/kubectl -n shop port-forward --address 0.0.0.0 svc/api :80",
+            "kubectl port-forward -nshop --insecure-skip-tls-verify svc/api 8080:80",
+            "oc port-forward svc/api 80",
+        ] {
+            let row = row(cmd);
+            assert_eq!(row.name, "svc/api", "{cmd}");
+            assert_eq!(row.face, Face::Set("kubernetes".into()));
+        }
+        for cmd in [
+            "kubectl proxy",
+            "kubectl port-forward",
+            "ssh port-forward svc/api",
+        ] {
+            assert_ne!(row(cmd).name, "svc/api", "{cmd}");
+        }
+    }
+
+    #[test]
     fn knows_a_container_that_is_a_database() {
         let w = World::new(&[]);
         let row = |c: Container| {
@@ -860,6 +895,9 @@ mod tests {
             "bitnami/postgresql:17",
             "timescale/timescaledb:latest-pg17",
             "mysql:8",
+            "hashicorp/vault:1.21",
+            "dolthub/dolt-sql-server:2",
+            "mcr.microsoft.com/azure-sql-edge:latest",
         ] {
             assert!(row(container("x", image, &[1000])).db, "{image}");
         }
@@ -1129,7 +1167,7 @@ mod tests {
         for (held, want) in [
             (alone("/usr/bin/ssh -L 1:2:3 h"), app("ssh")),
             (
-                alone("/opt/homebrew/bin/kubectl port-forward x"),
+                alone("/opt/homebrew/bin/kubectl proxy"),
                 app("kubectl"),
             ),
             (alone(agent), app("some-agent")),

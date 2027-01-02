@@ -263,3 +263,17 @@ Not read by HeldBy, only looked at:
 - `container` 1.8.0 of Apple: a row called `container-runtime-linux` for each container. Stopping it turns off its virtual machine at once, so HeldBy warns first. Its own list then says `stopped`, and it could be started again.
 
 Found by it: `podman ps` leaves out paused containers, so HeldBy now asks for them.
+
+### Kubernetes
+
+On the same day, in a Colima of its own, with real clusters. All of it was deleted afterwards.
+
+| | In HeldBy | Stopped and started again |
+| --- | --- | --- |
+| kind 0.33.0 | `try-control-plane`, with a warning | Docker had to force it, as it does not close by itself, not even in 90 seconds. The node was ready again and its deployment ran. |
+| k3d 5.9.0 | `k3d-try2-serverlb`, with a warning: only this one has ports | both nodes ready again |
+| minikube 1.39.0 | `minikube`, with a warning | the container runs, the cluster does not. `minikube start` brought it back in 10 seconds. |
+| The k3s in Colima | one row called Docker, with the ports of its services | cannot be stopped |
+| `kubectl port-forward`, two of them | `svc/web` and `deployment/web` | only looked at |
+
+Docker Desktop, OrbStack and Rancher Desktop have a Kubernetes too, which was not tried. Their ports are held by the same programs as above, which HeldBy never stops.

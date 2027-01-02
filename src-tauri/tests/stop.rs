@@ -863,6 +863,7 @@ fn a_container_warns_about_its_neighbours() {
         image: "redis:8".into(),
         project: None,
         dir: None,
+        cluster: None,
         cmd: vec![],
         ports: vec![6379],
         started: 0,

@@ -243,6 +243,8 @@ const states = [
   entry(5432, 'postgres', { fail: fail('service', { detail: 'brew services stop postgresql@17', ask: 'warned' }) }),
   entry(5433, 'QEMU', { fail: fail('machine', { detail: 'QEMU', ask: 'warned' }) }),
   entry(5434, 'Notes', { fail: fail('unsaved', { ask: 'warned' }) }),
+  entry(5437, 'try-control-plane', { fail: fail('cluster', { detail: 'try', ask: 'warned' }) }),
+  entry(5438, 'minikube', { fail: fail('minikube', { detail: 'minikube', ask: 'warned' }) }),
   entry(5435, 'chroma', { fail: fail('slow', { ask: 'force' }) }),
 ]
 const others = [

@@ -15,6 +15,8 @@ pub struct Container {
     pub image: String,
     pub project: Option<String>,
     pub dir: Option<PathBuf>,
+    /// The Kubernetes cluster that it is a part of: what to warn of before a stop, and its name.
+    pub cluster: Option<(&'static str, String)>,
     pub cmd: Vec<String>,
     /// On this computer, not in the container. Never empty.
     pub ports: Vec<u16>,
@@ -54,6 +56,13 @@ const ENGINES: &[(&[&str], &[&str])] = &[
     (&["colima", "/.lima/", "/.rd/"], &["limactl", "ssh"]),
     (&["/.rd/"], &["host-switch"]),
     (&["podman"], &["gvproxy", "vfkit", "krunkit"]),
+];
+
+/// The labels with the name of a cluster, as kind, k3d and minikube write them. The last one does not work again when its container is only started.
+const CLUSTERS: &[(&str, &str)] = &[
+    ("io.x-k8s.kind.cluster", "cluster"),
+    ("k3d.cluster", "cluster"),
+    ("name.minikube.sigs.k8s.io", "minikube"),
 ];
 
 /// The long options of `docker run` and `podman run` that take no value.
@@ -378,6 +387,9 @@ fn container(v: &Value) -> Option<Container> {
         image: text(&config["Image"]).unwrap_or_default(),
         project: label("com.docker.compose.project"),
         dir: label("com.docker.compose.project.working_dir").map(PathBuf::from),
+        cluster: CLUSTERS
+            .iter()
+            .find_map(|(key, code)| Some((*code, label(key)?))),
         cmd: [&v["Path"]]
             .into_iter()
             .chain(args)
@@ -448,6 +460,7 @@ mod tests {
             image: image.into(),
             project: dir.map(|_| "shop".into()),
             dir: dir.map(PathBuf::from),
+            cluster: None,
             cmd: vec![],
             ports: vec![6379],
             started: 100,
@@ -596,6 +609,23 @@ mod tests {
         closed[1]["Config"]["StopSignal"] = "".into();
         let left = parse(&closed.to_string());
         assert_eq!((left.len(), &*left[0].signal), (1, "SIGTERM"));
+    }
+
+    #[test]
+    fn knows_the_containers_of_a_cluster() {
+        let mut all: Value = serde_json::from_str(INSPECT).unwrap();
+        for (label, want) in [
+            ("io.x-k8s.kind.cluster", Some(("cluster", "try".into()))),
+            ("k3d.cluster", Some(("cluster", "try".into()))),
+            (
+                "name.minikube.sigs.k8s.io",
+                Some(("minikube", "try".into())),
+            ),
+            ("app", None),
+        ] {
+            all[0]["Config"]["Labels"] = serde_json::json!({ label: "try" });
+            assert_eq!(parse(&all.to_string())[0].cluster, want, "{label}");
+        }
     }
 
     #[test]

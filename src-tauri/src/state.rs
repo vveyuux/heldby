@@ -1150,6 +1150,7 @@ mod tests {
             image: "redis:8".into(),
             project: None,
             dir: None,
+            cluster: None,
             cmd: vec![],
             ports: vec![port],
             started: 100,
