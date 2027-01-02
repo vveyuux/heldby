@@ -241,7 +241,7 @@ if (screen === 'popover') {
   ok('a member of a folded row is opened and chosen', row(52155)?.matches('.selected'), row(52155)?.outerHTML.slice(0, 80))
   await ask('631')
   await enter()
-  ok('one of the tray is chosen there', $('.tray [aria-pressed=true]')?.ariaLabel.startsWith('631 ') && !row(631), $('.tray').innerText)
+  ok('one of the tray is chosen there', $('.tray [aria-pressed=true]')?.ariaLabel.startsWith('631 ') && !!row(631), $('.tray').innerText)
   await ask('5173')
   await enter()
   ok('and a normal one', row(5173).matches('.selected'))

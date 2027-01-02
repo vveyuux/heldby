@@ -86,7 +86,9 @@ if (screen === 'board') {
   const one = $('.tray button')
   await hand(one)
   ok('so has one of the tray', at() === one && one.ariaPressed === 'true', is())
-  await hand(pick)
+  await z(1100) // its row moved the others
+  await hand($$('.pick')[2]) // the one before went away with its row
+  ok('and a row takes the choice from it', one.ariaPressed === 'false', is())
   await type(48, '\t')
   one.focus()
   ok('the keyboard shows what it is at once', $('.tip').matches(':popover-open') && $('.tip').textContent === one.dataset.tip, $('.tip').outerHTML)

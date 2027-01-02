@@ -16,7 +16,7 @@
   import Row from './Row.svelte'
   import { eject, ejectAll, fill, free, held as owned, key, pick as touch } from './sound.ts'
   import { spell } from './spell.ts'
-  import { moved, press, steadily } from './steady.ts'
+  import { moved, press, spot, steadily } from './steady.ts'
   import Tray from './Tray.svelte'
   import Update from './Update.svelte'
   import { told, updates } from './update.svelte.ts'
@@ -276,7 +276,7 @@
       // A window above a taskbar goes up when it grows, with all that is in it. `steadily` cannot see that.
       // After a choice only that button is new, in its own place. On a Mac the window hangs from the top, and nothing else moves.
       const own = performance.now() - chose < 400
-      if (height > sent + 12 && !folding && !(own && MAC)) moved([...document.querySelectorAll<HTMLElement>(own ? 'main > :not(.act) [data-id]' : '[data-id]')].map((it) => it.dataset.id!), performance.now())
+      if (height > sent + 12 && !folding && !(own && MAC)) moved([...document.querySelectorAll<HTMLElement>(own ? 'main > :not(.act) [data-id]' : '[data-id]')].map((it) => spot(it).id), performance.now())
       void fit((sent = height)).catch(quiet)
     }
     const box = el.querySelector<HTMLElement>('.list')!

@@ -21,18 +21,34 @@ look('a tray')
 
 // Chosen, stopped and started from there.
 await hand(app(44950))
-ok('a click chooses it, and it stays there', app(44950).ariaPressed === 'true' && !row(44950) && !$('li.selected') && detail.innerText.includes('Figma') && !!stopIt(44950) && document.activeElement === app(44950), detail.innerText)
+ok('a click chooses it, and it stays there', app(44950).ariaPressed === 'true' && row(44950)?.matches('.selected') && detail.innerText.includes('Figma') && !!stopIt(44950) && document.activeElement === app(44950), detail.innerText)
+$('.map').dispatchEvent(new PointerEvent('pointerleave')) // or the others are dim
 await z(1100)
-await shot('chosen')
+{
+  const { left, bottom } = $('.map canvas').getBoundingClientRect(),
+    up = () => ink(left + 200, bottom - 40, 220, 38)
+  ok('its band comes up from the tray, and is no part of the work', (await soon(() => up() > 0.01)) && total() === '462 MB', [up(), total()])
+  await shot('chosen')
+  await hand(app(44950))
+  await z(700)
+  ok('the same press again lets go of it', app(44950).ariaPressed === 'false' && !row(44950) && !$('li.selected') && up() === 0 && detail.innerText.trim() === said('What you choose is shown here.'), [up(), detail.innerText])
+  look('nothing is chosen')
+  await shot('none-chosen')
+  await put(some)
+  ok('and nothing else is chosen instead', !$('li.selected') && !$('[aria-pressed=true]'), $('li.selected')?.innerText)
+  await z(1100)
+  await hand(app(44950))
+  await z(1100)
+}
 {
   const it = slow()
   click(stopIt(44950))
   await z(20)
-  ok('it stops', last('stop').id === figma.id && app(44950).ariaLabel.includes(said('stopping')) && !row(44950), app(44950).ariaLabel)
+  ok('it stops', last('stop').id === figma.id && app(44950).ariaLabel.includes(said('stopping')), app(44950).ariaLabel)
   await put(as({ state: 'Stopped' }))
   it.end()
   await z(40)
-  ok('stopped, it is grey and stays', !row(44950) && !!$('.dim', app(44950)) && tip(app(44950)) === `44950 Figma (${said('stopped')})` && $$('.tray .dim').length === 1, app(44950).outerHTML)
+  ok('stopped, it is grey and stays', !!$('.dim', app(44950)) && tip(app(44950)) === `44950 Figma (${said('stopped')})` && $$('.tray .dim').length === 1, app(44950).outerHTML)
   ok('and can be started again', !!find(acts(), said('Start {name} again', { name: 44950 })), acts().innerText)
   look('a stopped app')
   await shot('stopped')
@@ -48,7 +64,7 @@ for (const [name, code, o] of [
   const long = [...R.many.slice(0, 40).map((e) => ({ ...e, old: false })), ...some.slice(1)]
   await put(long)
   $('.scroll').scrollTop = 0
-  app(44950).click()
+  if (app(44950).ariaPressed !== 'true') app(44950).click() // the same press would let go of it
   await z(1100)
   const it = slow()
   click(stopIt(44950))
@@ -60,7 +76,7 @@ for (const [name, code, o] of [
   ok('and stays one while it says so', !!$('[role=alert]', row(44950)))
   if (name === 'asks') look('an app that asks'), await shot('asks')
   await put(long)
-  ok('until there is nothing to say', !row(44950) && !!app(44950))
+  ok('until there is nothing to say', !$('[role=alert]', row(44950)) && !!app(44950))
   answers.stop = null
 }
 await put(as({ state: 'Stopped', again: 'Copy' }))

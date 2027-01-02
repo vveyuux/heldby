@@ -123,7 +123,7 @@
   const within = (e: Entry) => (tucked(e) ? 'others' : aside(e) ? 'tray' : e.group)
   /** The tray has a sum of its own, so a row of it is no part of the work, and its band comes from there. */
   const counts = (group: string) => group !== 'tray' && group !== 'others'
-  const shelf = $derived(shelve(all, picked, opened))
+  const shelf = $derived(shelve(all, picked, opened, true))
   const rows = $derived(
     shelf.rows.flatMap((e) => [e, ...(opened[e.id] ? e.many : [])].map((entry) => ({ entry, group: within(e) }))),
   )
@@ -236,9 +236,9 @@
   desk.reveal = (id) =>
     void requestAnimationFrame(() =>
       setTimeout(() => {
+        document.querySelector(`.tray [data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' })
         const at = plan.rows[id]
-        if (!at) return document.querySelector(`.tray [data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' })
-        if (!box) return
+        if (!at || !box) return
         const top = at.y + (at.h - ROW) / 2
         const to = Math.max(0, Math.min(top - 12, Math.max(box.scrollTop, top + ROW + (notes[id] ?? 0) + 12 - box.clientHeight)))
         if (Math.abs(to - box.scrollTop) < 1) return
@@ -257,10 +257,20 @@
   const dim = (group: string, id?: string) => !!lit && (lit.id && id ? lit.id !== id : lit.group !== group)
 
   const first = () => (shelf.rows[0] ?? shelf.apps[0] ?? shelf.rest[0])?.id ?? null
+  /** Somebody let go of the chosen one, so nothing is chosen for them until the window opens again. */
+  let none = false
   function choose(id: string) {
     if (id !== picked) pick()
     picked = id
+    none = false
     desk.said = null
+  }
+  /** In the tray the same press lets go of it again, and closes its row. */
+  function toggle(id: string) {
+    if (id !== picked) return select(id)
+    opened = { ...opened, [id]: false }
+    picked = kept = desk.said = null
+    none = true
   }
   /** Shows a row, wherever it is folded away. */
   export function select(id: string) {
@@ -293,7 +303,7 @@
       const known = new Set(flat(before?.entries ?? []).map((e) => e.id))
       picked = flat(main).find((e) => !known.has(e.id) && e.group === was.group && e.name === was.name)?.id ?? picked
     }
-    picked ??= first()
+    if (!none) picked ??= first()
     if (!picked) kept = null
     desk.settle()
   }
@@ -325,7 +335,7 @@
     await onShown((at) => {
       desk.open = true
       since = { at, looks: desk.looks }
-      known = false
+      known = none = false
       if (!chosen) steadily(() => (kept = find((picked = first()))))
     })
     await onHidden(() => {
@@ -484,7 +494,7 @@
 
     <div class="low">
       <div>
-        <Tray apps={shelf.apps} rest={shelf.rest} {picked} onpick={select} />
+        <Tray apps={shelf.apps} rest={shelf.rest} {picked} onpick={toggle} />
         <Detail entry={chosen ?? kept} gone={!chosen} {news} {reading} open={lives} {copy} say={(text) => desk.say(text)} />
       </div>
       <div>

@@ -169,6 +169,8 @@ test('apps are in the tray until their row has something to say', () => {
   assert.deepEqual(ids(shelve([app(1, { state: 'Stopped' }), app(2)], '2')), ['', '1,2', ''])
   for (const o of [{ fail: { code: 'shared' } }, { rest: { gone: ['worker'], still: [] } }, { rest: { gone: [], still: ['worker'] } }, { state: 'Stopped', again: 'Copy' }])
     assert.deepEqual(ids(shelve([system, app(1), app(2, o), web], null)), ['3000,2', '1,2', '22'])
+  // in the big window the chosen one has a row, and so a band
+  assert.deepEqual(ids(shelve([app(1), app(2), web, system], '2', {}, true)), ['3000,2', '1,2', '22'])
   const both = app(5, { many: [app(6), app(7)] })
   assert.deepEqual(ids(shelve([both, web], null)), ['3000', '5', ''])
   // what is in the tray stays there, also when it has a row

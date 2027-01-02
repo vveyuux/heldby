@@ -17,10 +17,10 @@ export const tucked = (e: Entry) => e.kind === 'System' || e.kind === 'Unknown'
 export const aside = (e: Entry) => e.kind === 'App' && !e.id.startsWith('docker:') && !e.dev && !e.db
 
 /** What has a row of its own, and what is only a cartridge in the tray: apps, and after them what nobody has to stop.
- * One that has something to read or to press gets a row as well, after the work. It stays in the tray, where somebody saw it last. `picked` is the chosen one, as a folded row can be opened then, and it stays until it is closed: `opened` says which are open. */
-export function shelve(entries: Entry[], picked: string | null, opened: Record<string, boolean> = {}): { rows: Entry[]; apps: Entry[]; rest: Entry[] } {
+ * One that has something to read or to press gets a row as well, after the work. It stays in the tray, where somebody saw it last. `picked` is the chosen one, as a folded row can be opened then, and it stays until it is closed: `opened` says which are open. With `each` the chosen one always gets a row. */
+export function shelve(entries: Entry[], picked: string | null, opened: Record<string, boolean> = {}, each = false): { rows: Entry[]; apps: Entry[]; rest: Entry[] } {
   const tells = (e: Entry): boolean =>
-    !!e.fail || !!e.rest?.gone.length || !!e.rest?.still.length || (e.state === 'Stopped' && e.again !== 'Switch') || e.many.some((one) => one.id === picked || tells(one)) || (e.many.length > 0 && (e.id === picked || !!opened[e.id]))
+    (each && e.id === picked) || !!e.fail || !!e.rest?.gone.length || !!e.rest?.still.length || (e.state === 'Stopped' && e.again !== 'Switch') || e.many.some((one) => one.id === picked || tells(one)) || (e.many.length > 0 && (e.id === picked || !!opened[e.id]))
   const out = entries.filter((e) => !(aside(e) || tucked(e)) || tells(e))
   return { rows: [...out.filter((e) => !aside(e) && !tucked(e)), ...out.filter(aside), ...out.filter(tucked)], apps: entries.filter(aside), rest: entries.filter(tucked) }
 }

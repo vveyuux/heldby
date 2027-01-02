@@ -209,9 +209,9 @@ mod exposed {
         let turn = TURN.fetch_add(1, Ordering::Relaxed) + 1;
         let app = app.clone();
         std::thread::spawn(move || {
-            let mut was = false;
+            let mut was = None;
             let mut tell = |is: bool| {
-                if is != std::mem::replace(&mut was, is) {
+                if was.replace(is) != Some(is) {
                     let _ = app.emit_to("board", "exposed", is);
                 }
             };
@@ -219,11 +219,20 @@ mod exposed {
                 let other = USED.load(Ordering::Relaxed) || CLOSED.load(Ordering::Relaxed);
                 !other && TURN.load(Ordering::Relaxed) == turn
             };
+            // minimized or hidden there is nothing to move
+            let seen = || {
+                window(&app, "board").is_ok_and(|w| {
+                    w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(true)
+                })
+            };
             while waits() {
-                tell(now());
+                tell(seen() && now());
                 std::thread::sleep(Duration::from_millis(250));
             }
-            tell(false);
+            // a later one tells by itself
+            if TURN.load(Ordering::Relaxed) == turn {
+                tell(false);
+            }
         });
     }
 }

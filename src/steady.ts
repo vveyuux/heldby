@@ -34,7 +34,7 @@ export const press = (id: string, run: () => void) => ({
 
 /** A cartridge in the tray, which can have a row too. */
 export const inTray = (id: string) => `tray:${id}`
-const spot = (el: HTMLElement): Spot => {
+export const spot = (el: HTMLElement): Spot => {
   const { top, left } = el.getBoundingClientRect()
   // In the tray a neighbour comes from the side.
   return el.closest('.tray') ? { id: inTray(el.dataset.id!), y: top + left } : { id: el.dataset.id!, y: top }

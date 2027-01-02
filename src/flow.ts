@@ -18,7 +18,7 @@ const MOST = 0.55
 
 /** Where the bands of the map are: all of the memory, every project and every row. The rows of a project stand together.
  * `notes` is how high the text below a row is. The bands take the room that the rows leave: all of them get thinner before one row goes out of sight.
- * Only when the rows by themselves need more than `height` is the map higher. It scrolls then anyway, so the bands are as thick as ever. */
+ * Only when next to nothing would be left of them is the map higher instead, and scrolls. */
 export function layout(entries: Line[], height: number, notes: Record<string, number> = {}) {
   const mem = (e: Line) => (e.state === 'Stopped' ? 0 : (e.mem ?? 0) / 1e6)
   const all = entries.reduce((sum, e) => sum + mem(e), 0)
@@ -43,15 +43,21 @@ export function layout(entries: Line[], height: number, notes: Record<string, nu
     const clear = its.every((group, i) => !i || group.y - NAME >= its[i - 1].y + its[i - 1].h)
     return { rows, groups, top, clear, high: y - top + 8 }
   }
-  const most = place(0).high > height ? Infinity : height
-  let [thick, over] = [0, Math.min(THICK, (height * MOST) / (all || 1))]
-  for (let i = 0; i < 24; i++) {
-    const next = i ? (thick + over) / 2 : over // most of the time there is room for all of it
-    const { high, clear } = place(next)
-    if (high <= most && clear) thick = next
-    else over = next
-    if (thick === over) break
+  const wanted = Math.min(THICK, (height * MOST) / (all || 1))
+  /** As thick as it can be on a map that is this high. */
+  const within = (most: number) => {
+    let [thick, over] = [0, wanted]
+    for (let i = 0; i < 24; i++) {
+      const next = i ? (thick + over) / 2 : over // most of the time there is room for all of it
+      const { high, clear } = place(next)
+      if (high <= most && clear) thick = next
+      else over = next
+      if (thick === over) break
+    }
+    return thick
   }
+  const fits = within(height)
+  const thick = fits < wanted / 6 ? within(Infinity) : fits
   const { rows, groups, top, high } = place(thick)
   const full = Math.max(height, high)
   const down = (full - high + 8) / 2 - top

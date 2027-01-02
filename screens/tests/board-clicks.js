@@ -211,7 +211,7 @@ await z(1300)
   // Of two sessions one is stopped, and there is no group any more.
   const two = { ...group, many: many.slice(0, 2), ports: [52100, 52101] }
   await put([...eight.slice(0, 7), two])
-  app(52100)?.click()
+  if (app(52100).ariaPressed !== 'true') app(52100).click() // a chosen one would be let go
   await z(20)
   if (!$$('li[data-id]').some((l) => l.dataset.id === 'one-0')) pick(52100).click()
   await z(20)

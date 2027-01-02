@@ -93,3 +93,9 @@ test('the bands stay when the rows alone are higher than the map', () => {
   assert.ok(bands.web.h > 4 && bands['box-2'].h > 6, JSON.stringify([bands.web, bands['box-2']]))
   assert.ok(groups.one.y >= 25, 'the name of the first one is in sight')
 })
+
+test('no height makes them vanish', () => {
+  const rows = [row('web', 'one', 79), ...[12, 26, 115].map((mb, i) => row(`box-${i}`, 'apps', mb)), ...Array.from({ length: 6 }, (_, i) => row(`claude-${i}`, 'tray', 72))]
+  const thick = (height) => layout(rows, height).total.h
+  for (let height = 290; height < 400; height++) assert.ok(thick(height) > thick(400) / 7, `${height}: ${thick(height)} of ${thick(400)}`)
+})
