@@ -1,0 +1,87 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>The window of the Mac installer</title>
+<!--
+  background.tiff is a picture of this page, as Finder can show nothing else. After a change, take it again in any browser
+  at 660 by 320, once with one pixel for a point as dmg.png, and once with two as dmg@2x.png. The names count:
+    tiffutil -cathidpicheck dmg.png dmg@2x.png -out background.tiff
+  Where the two icons stand is in tauri.conf.json, and both have to agree. Finder writes their names into the bar, in black or
+  in white as the computer is light or dark: both can be read there. The window ends at 288, what is below is only for a
+  system with a lower title bar.
+-->
+<style>
+  @font-face {
+    font-family: Geist;
+    src: url(../../node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2);
+    font-weight: 100 900;
+  }
+  body {
+    margin: 0;
+  }
+  canvas {
+    display: block;
+    width: 660px;
+    height: 320px;
+  }
+</style>
+<canvas></canvas>
+<script type="module">
+  const [WIDE, HIGH] = [660, 320]
+  const [APP, FOLDER, MIDDLE] = [170, 490, 176]
+  const [TINT, INK] = ['#ff6a2b', '#f1f1ed']
+  const canvas = document.querySelector('canvas')
+  const pen = canvas.getContext('2d')
+  const dots = devicePixelRatio
+  Object.assign(canvas, { width: WIDE * dots, height: HIGH * dots })
+  pen.scale(dots, dots)
+  await document.fonts.load('450 20px Geist')
+
+  const block = (color, ...box) => {
+    pen.fillStyle = color
+    pen.beginPath()
+    pen.roundRect(...box)
+    pen.fill()
+  }
+  block('#262725', 0, 0, WIDE, HIGH, 0)
+  block('#f0601f', 10, 242, 640, 36, 8) // a bit darker than the tint, for names in white
+  block('#10110f', 10, 10, 640, 224, 8)
+  pen.clip()
+
+  // As on the map: what the app is flows to where it will be.
+  const [from, to] = [APP + 50, FOLDER - 72]
+  const long = to - from
+  const half = (t) => 7 + 45 * t * t * (3 - 2 * t)
+  const glow = pen.createRadialGradient(to, MIDDLE, 0, to, MIDDLE, 150)
+  glow.addColorStop(0, '#ff6a2b3c')
+  glow.addColorStop(1, '#ff6a2b00')
+  pen.fillStyle = glow
+  pen.fillRect(0, 0, WIDE, HIGH)
+  pen.fillStyle = TINT
+  pen.globalAlpha = 0.1
+  pen.beginPath()
+  for (let i = 0; i <= 40; i++) pen.lineTo(from + (long * i) / 40, MIDDLE - half(i / 40))
+  for (let i = 40; i >= 0; i--) pen.lineTo(from + (long * i) / 40, MIDDLE + half(i / 40))
+  pen.fill()
+  /** The same number for the same tick every time, as in src/grains.ts. */
+  const chance = (n) => Math.abs((Math.sin(n * 127.1) * 43758.5453) % 1)
+  const LANES = 25
+  for (let j = 0; j < LANES; j++)
+    for (let k = 0; k < 24; k++) {
+      const own = chance(j * 17.3 + k * 1.9 + 4)
+      const way = ((k + chance(j * 3.7)) * 8.6) / long
+      // At the start there is no room for all of the lanes.
+      if (own < 0.14 || way > 0.96 || chance(j * 5.1) > 0.3 + way * 1.2) continue
+      const hot = own > 0.93
+      pen.globalAlpha = (hot ? 1 : 0.5 + own * 0.5) * (0.65 + 0.35 * way)
+      pen.fillStyle = hot ? INK : TINT
+      pen.fillRect(from + way * long, MIDDLE + (((j + 0.5) / LANES) * 2 - 1) * (half(way) - 2) - 0.8, 5, 1.6)
+    }
+  pen.globalAlpha = 1
+  pen.shadowColor = TINT
+  pen.shadowBlur = 14 * dots
+  block(TINT, to, MIDDLE - 52, 3, 104, 1.5)
+  pen.shadowBlur = 0
+  pen.fillStyle = INK
+  pen.font = '450 20px Geist'
+  pen.fillText('Drag HeldBy to Applications', 30, 50)
+</script>

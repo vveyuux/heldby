@@ -42,6 +42,8 @@ jobs:
           # only this runner has a Docker for Linux containers
           HELDBY_DOCKER: ${{ runner.os == 'Linux' && '1' || '' }}
       - run: pnpm tauri build
+        env:
+          TAURI_BUNDLER_DMG_IGNORE_CI: true # or the icons in the Mac installer lie anywhere
       - uses: actions/upload-artifact@v4
         with:
           name: HeldBy-${{ runner.os }}
