@@ -61,6 +61,16 @@ if (screen === 'board') {
   ok('Escape gives the focus back to the glass', !box() && at() === glass, is())
 
   const name = $('button.name')
+  // The keys of a picture of the screen, or of another app.
+  const held = async () => {
+    for (const o of [{ key: 'Meta', metaKey: true }, { key: 'Shift', metaKey: true, shiftKey: true }, { key: 'Control', ctrlKey: true }, { key: '$', metaKey: true, shiftKey: true }]) at().dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...o }))
+    await z(30)
+  }
+  await hand($('.total'))
+  ok('a click on the map has the keys there', at() === $('.scroll'), is())
+  await held()
+  ok('and keys that only hold, or are for the system, put no ring around all of it', !ring(), is())
+
   await hand(name)
   await z(300)
   ok('the name of a project', box() && at() === $('input', box()) && ring(), is())

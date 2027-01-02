@@ -96,8 +96,8 @@
   }
 </script>
 
-<!-- Only the keyboard needs a ring, see app.css. -->
-<svelte:window onpointerover={tell} onfocusin={tell} onfocusout={hush} onscrollcapture={hush} onmousedown={hold} onkeydowncapture={() => (hush(), delete document.documentElement.dataset.hand)} />
+<!-- Only the keyboard needs a ring, see app.css. Keys that are held for another one move nothing here: a picture of the screen would have a ring around the whole map. -->
+<svelte:window onpointerover={tell} onfocusin={tell} onfocusout={hush} onscrollcapture={hush} onmousedown={hold} onkeydowncapture={(e) => (hush(), e.metaKey || e.ctrlKey || e.altKey || e.key === 'Shift' || delete document.documentElement.dataset.hand)} />
 <svelte:document onpointerleave={hush} />
 
 {#if screen === 'popover'}
