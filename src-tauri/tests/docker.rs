@@ -84,8 +84,10 @@ fn stops_one_and_starts_it_again() {
     }
     let own = Own::new(&[], &[]).start();
     let c = own.found().expect("not in the list");
-    assert_eq!((&c.name, &*c.image), (&own.name, "redis:8-alpine"));
-    assert_eq!((&*c.ports, &*c.signal), (&[own.port][..], "SIGTERM"));
+    // Podman says where it is from too
+    assert!(c.name == own.name && c.image.ends_with("redis:8-alpine"));
+    assert_eq!(c.ports, [own.port]);
+    assert!(["SIGTERM", "15"].contains(&&*c.signal)); // a number in Podman
     assert!(c.cmd.iter().any(|a| a == "redis-server") && !c.rm);
     let now = SystemTime::UNIX_EPOCH.elapsed().unwrap().as_secs();
     // the clock of the virtual machine can be a little off

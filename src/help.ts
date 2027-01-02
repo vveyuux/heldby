@@ -89,6 +89,7 @@ export const help: Record<Language, Topic[]> = {
         'Docker asks the container to close, and forces it when that takes too long. A database gets 10 seconds from HeldBy, and is only forced when you press [Force close].',
         'The switch starts the same container again. One that was started with `--rm` deletes itself when it stops, so HeldBy warns you first and cannot bring it back.',
         'Only containers with a port on this computer are listed. The rest of the list also works when Docker is off.',
+        'OrbStack, Colima, Rancher Desktop and Podman work too, when the `docker` command on your computer speaks to them. HeldBy shows the containers of one of them at a time.',
       ],
     },
     {
@@ -277,6 +278,7 @@ export const help: Record<Language, Topic[]> = {
         'Docker จะขอให้ container ปิดตัวเองก่อน ถ้านานเกินไปถึงจะบังคับปิด แต่ถ้าเป็น database HeldBy จะรอ 10 วินาที และบังคับปิดเฉพาะตอนที่คุณกด [บังคับปิด]',
         'เปิดสวิตช์แล้วจะได้ container ตัวเดิมกลับมา ยกเว้นตัวที่เปิดด้วย `--rm` ซึ่งจะลบตัวเองทันทีที่หยุด HeldBy จะเตือนก่อน เพราะเปิดกลับมาให้ไม่ได้',
         'ในรายการมีเฉพาะ container ที่เปิด port บนเครื่องนี้ ถ้า Docker ปิดอยู่ แถวอื่นๆ ก็ยังใช้ได้ตามปกติ',
+        'ใช้กับ OrbStack, Colima, Rancher Desktop และ Podman ได้ด้วย ถ้าคำสั่ง `docker` ในเครื่องชี้ไปที่ตัวนั้น HeldBy แสดง container ได้ทีละยี่ห้อ',
       ],
     },
     {

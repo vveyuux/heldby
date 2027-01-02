@@ -36,6 +36,13 @@ pub enum Docker {
     Ready(Vec<Container>),
 }
 
+/// Every container that is not stopped. Podman leaves out a paused one unless it is asked for.
+#[rustfmt::skip]
+const LIVE: &[&str] = &[
+    "ps", "-q", "--no-trunc",
+    "--filter", "status=running", "--filter", "status=paused", "--filter", "status=restarting",
+];
+
 /// For a stop or a start: a container can have its own, longer time to close.
 pub const ACT: Duration = Duration::from_secs(60);
 pub const LOOK: Duration = Duration::from_secs(10);
@@ -112,7 +119,7 @@ fn end(c: &Container, args: &[&str], limit: Duration) -> Result<(), Fail> {
 // Not `inspect`, which fails for a container that removed itself like it does for a Docker that is off.
 fn running(c: &Container) -> Result<bool, Fail> {
     let only = format!("id={}", c.id);
-    act(c, &["ps", "-q", "--filter", &only], LOOK).map(|ids| !ids.trim().is_empty())
+    act(c, &[LIVE, &["--filter", &only]].concat(), LOOK).map(|ids| !ids.trim().is_empty())
 }
 
 fn act(c: &Container, args: &[&str], limit: Duration) -> Result<String, Fail> {
@@ -267,7 +274,7 @@ fn list_with(docker: &Path, told: Option<String>, limit: Duration) -> Docker {
     };
     // again when a container ended between the two questions
     for _ in 0..2 {
-        let ids = match ask(docker, &host, &["ps", "-q", "--no-trunc"], left()) {
+        let ids = match ask(docker, &host, LIVE, left()) {
             Ok(ids) => ids,
             Err(Miss::Late) => return Docker::Slow,
             Err(Miss::Failed(_)) => return Docker::Off,

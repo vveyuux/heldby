@@ -120,6 +120,8 @@ When HeldBy could not read all it needs, the row has a button that copies the co
 
 Each container with a port on this computer is a row of its own. Only that container is stopped. Docker and the other containers go on.
 
+HeldBy asks the `docker` command, so it also works with **OrbStack**, **Colima**, **Rancher Desktop** (with `dockerd`) and **Podman** when that command speaks to them. It shows the containers of one of them at a time. All of them stand under **Docker**. Podman without the `docker` command, `nerdctl` and the `container` command of Apple are not read: you see a program that holds the port, but not the container.
+
 ### Search and shortcuts
 
 In the big window, press **Ctrl or Cmd with K**. Type `3000` and press Enter to go to that row, or `stop 3000` and Enter to stop it. The name of a project or a program finds it too. You can choose another shortcut for the small screen in **Settings**.

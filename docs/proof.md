@@ -245,3 +245,21 @@ Not tried:
 HeldBy asked only for `latest.json` and the file, with `tauri-plugin-updater/2.14.1` as its name and nothing about HeldBy or its version.
 
 Not tried yet: a real release from GitHub, an app in Applications that macOS keeps from being changed, and Windows and Linux.
+
+## 7. Other tools for containers
+
+On 2027-01-02, macOS 26.5.2 on an M5, each from a temporary folder and deleted afterwards. `src-tauri/tests/docker.rs` ran against each one: it lists, stops, forces and starts real containers.
+
+| | Tests | Holds the port |
+| --- | --- | --- |
+| OrbStack, Docker 29.10.2 | 7 of 7 | `OrbStack` |
+| Colima 0.10.3, Docker 29.5.2 | 7 of 7, once 6: a new container was not in the first look | `ssh` |
+| Rancher Desktop 1.25.0 with `dockerd` 29.9.2 | 7 of 7 | `limactl` |
+| Podman 6.2.1, through the `docker` command | 6 of 7: it does not ask a paused container to close, only forcing works | `gvproxy` |
+
+Not read by HeldBy, only looked at:
+
+- `nerdctl` in Colima: one row called Docker, which cannot be stopped.
+- `container` 1.8.0 of Apple: a row called `container-runtime-linux` for each container. Stopping it turns off its virtual machine at once, so HeldBy warns first. Its own list then says `stopped`, and it could be started again.
+
+Found by it: `podman ps` leaves out paused containers, so HeldBy now asks for them.
