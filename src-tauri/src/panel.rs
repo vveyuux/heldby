@@ -859,6 +859,8 @@ fn resize(popover: &WebviewWindow, size: LogicalSize<f64>, up: f64) -> tauri::Re
     frame.size.width = size.width;
     frame.size.height = size.height;
     panel.as_panel().setFrame_display(frame, true);
+    // The body of the page can have opened since the last time, in a window that was as high before.
+    panel.as_panel().invalidateShadow();
     Ok(())
 }
 

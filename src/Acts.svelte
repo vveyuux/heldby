@@ -84,6 +84,23 @@
     border-radius: 6px;
   }
 
+  /* It comes up where it stays. Another row only changes what it says. */
+  @media (prefers-reduced-motion: no-preference) {
+    section {
+      transition: opacity 0.16s, transform 0.24s cubic-bezier(0.2, 0.9, 0.3, 1);
+
+      @starting-style {
+        opacity: 0;
+        transform: translateY(10px) scale(0.97);
+      }
+
+      /* There the body opens for it, see Popover. */
+      &.brief {
+        transform: none;
+      }
+    }
+  }
+
   p {
     grid-column: 1 / -1;
     margin: 0;
@@ -128,6 +145,10 @@
 
   .brief small {
     margin-left: 2px;
+  }
+
+  .brief .big > :global(*) {
+    opacity: var(--said, 1);
   }
 
   .both {

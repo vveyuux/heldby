@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick, type ComponentProps } from 'svelte'
+  import { cubicOut } from 'svelte/easing'
   import { prefersReducedMotion, Tween } from 'svelte/motion'
   import { fit, hide, onHidden, onShown, openBoard, quit, type Entry, type Fail, type Snapshot, type Yes } from './api.ts'
   import Acts from './Acts.svelte'
@@ -270,12 +271,20 @@
   /** Asks for a window as high as all that is in it: what is below stays free to click. It grows before the rows do, and shrinks after them.
    * On a low screen Rust gives less, and then the list gives way. */
   function fits(el: HTMLElement) {
-    let [sent, timer] = [0, 0]
+    let [sent, timer, hold] = [0, 0, 0]
+    const grown = () => (el.style.maxHeight = '')
+    addEventListener('resize', grown)
     const send = (height: number, again = false) => {
       if (height === sent && !again) return
       // A window above a taskbar goes up when it grows, with all that is in it. `steadily` cannot see that.
       // After a choice only that button is new, in its own place. On a Mac the window hangs from the top, and nothing else moves.
       const own = performance.now() - chose < 400
+      // Until the window has grown the list would give way, and jump back. On a low screen it has to.
+      if (height > sent && innerHeight >= sent) {
+        el.style.maxHeight = `${height}px`
+        clearTimeout(hold)
+        hold = setTimeout(grown, 150)
+      }
       if (height > sent + 12 && !folding && !(own && MAC)) moved([...document.querySelectorAll<HTMLElement>(own ? 'main > :not(.act) [data-id]' : '[data-id]')].map((it) => spot(it).id), performance.now())
       void fit((sent = height)).catch(quiet)
     }
@@ -293,7 +302,29 @@
     }
     const watch = new ResizeObserver(() => measure())
     watch.observe(rows)
-    return () => watch.disconnect()
+    return () => {
+      watch.disconnect()
+      removeEventListener('resize', grown)
+    }
+  }
+
+  /** The body opens for the button of the chosen row, and closes over it. The window is high enough all that time, and clear where the body does not reach.
+   * shortcut: only on a Mac, where the window hangs from the top. Above a taskbar all of it goes up at once, so there only the button comes softly, see Acts. */
+  function opens(el: HTMLElement) {
+    const body = el.closest('main')!
+    const high = el.offsetHeight + 8
+    if (!MAC || !desk.open || prefersReducedMotion.current) return { duration: 0 }
+    return {
+      delay: 30, // the window has grown by then
+      duration: chosen ? 220 : 150,
+      easing: cubicOut,
+      // The button has its own corners, and the edge of the body below it, all the way.
+      tick(_: number, left: number) {
+        body.style.clipPath = left ? `inset(0 0 ${left * high}px round 14px)` : ''
+        el.style.clipPath = left ? `inset(0 0 ${left * high}px round 6px)` : ''
+        el.style.setProperty('--said', left ? `${Math.max(0, 1 - left * 2.4)}` : '') // no text that is cut in half
+      },
+    }
   }
 
   /** What comes below the bar, or gets longer there. */
@@ -465,7 +496,8 @@
     </div>
   </footer>
   {#if chosen}
-    <div class="part act" {@attach below}>
+    <!-- Once more when it is there, as a Mac draws the shadow only with a new size. -->
+    <div class="part act" transition:opens onintroend={() => measure(true)} onoutroend={(e) => (e.currentTarget.closest('main')!.style.clipPath = '')} {@attach below}>
       <Acts
         entry={chosen}
         port={number}

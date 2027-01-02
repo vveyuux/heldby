@@ -4,7 +4,7 @@ const { entry, nobody, fail, of, eight, answers } = R,
   key = (port) => $('[role=switch]', row(port)),
   lines = () => $$('li[data-id]:not([inert])').map((l) => parseInt($('b', l).textContent)),
   /** The big button for the chosen one, and the switch for those that are left on. */
-  go = () => $('.act .go'),
+  go = () => $('.act:not([inert]) .go'),
   old = () => $('.old .switch'),
   app = (port) => $$('.tray button').find((b) => b.ariaLabel.startsWith(`${port} `)),
   bar = () => $('footer').innerText.replace(/\s+/g, ' ').trim(),
@@ -580,7 +580,7 @@ ok('a row that comes later has to be chosen by hand', !chosen() && !go())
   await type('300')
   await z(700)
   const asked = R.calls.slice(from).flatMap(([cmd, args]) => (cmd === 'fit' ? args.height : []))
-  ok('no height is higher than the last one', asked.length > 0 && Math.max(...asked) === asked.at(-1), asked)
+  ok('it ends as low as it can be, and has more on the way only for the button that closes', asked.length > 0 && Math.min(...asked) === asked.at(-1) && [0, 54].includes(Math.max(...asked) - asked.at(-1)), asked)
 }
 
 // The Enter and the arrows of an input method are not for the list.
@@ -842,7 +842,7 @@ ok('a row that comes later has to be chosen by hand', !chosen() && !go())
   await z(1050)
   click(app(44950))
   await z(1050)
-  click($('.act button'))
+  click($('.act:not([inert]) button'))
   await z(20)
   ok('and can be started again', last('start').id === apps[1].id, $('.act')?.innerText)
   await put(rows)
