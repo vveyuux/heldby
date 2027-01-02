@@ -3,11 +3,11 @@
 <title>The window of the Mac installer</title>
 <!--
   background.tiff is a picture of this page, as Finder can show nothing else. After a change, take it again in any browser
-  at 660 by 320, once with one pixel for a point as dmg.png, and once with two as dmg@2x.png. The names count:
+  with WebGL at 660 by 372, once with one pixel for a point as dmg.png, and once with two as dmg@2x.png. The names count:
     tiffutil -cathidpicheck dmg.png dmg@2x.png -out background.tiff
-  Where the two icons stand is in tauri.conf.json, and both have to agree. Finder writes their names into the bar, in black or
-  in white as the computer is light or dark: both can be read there. The window ends at 288, what is below is only for a
-  system with a lower title bar.
+  Where the two icons stand is in tauri.conf.json, and both have to agree. Finder writes their names into the lit slots, in
+  black on macOS 26, and white can be read there too. It wants 131 points below the middle of an icon, or it shows a scroll
+  bar. The title bar takes 32 of the 400 points of the window, and 28 before macOS 26, so the picture is 372 high.
 -->
 <style>
   @font-face {
@@ -16,72 +16,100 @@
     font-weight: 100 900;
   }
   body {
+    position: relative;
+    width: 660px;
     margin: 0;
+    background: #000;
   }
   canvas {
     display: block;
     width: 660px;
-    height: 320px;
+    height: 372px;
+  }
+  p {
+    position: absolute;
+    inset: 30px 0 auto;
+    margin: 0;
+    color: #fff;
+    font: 500 17px/22px Geist;
+    letter-spacing: -0.01em;
+    text-align: center;
   }
 </style>
 <canvas></canvas>
+<p>Drag HeldBy to Applications</p>
 <script type="module">
-  const [WIDE, HIGH] = [660, 320]
-  const [APP, FOLDER, MIDDLE] = [170, 490, 176]
-  const [TINT, INK] = ['#ff6a2b', '#f1f1ed']
-  const canvas = document.querySelector('canvas')
-  const pen = canvas.getContext('2d')
-  const dots = devicePixelRatio
-  Object.assign(canvas, { width: WIDE * dots, height: HIGH * dots })
-  pen.scale(dots, dots)
-  await document.fonts.load('450 20px Geist')
+  const VERTEX = `#version 300 es
+  void main() {
+    vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+    gl_Position = vec4(p * 2. - 1., 0., 1.);
+  }`
 
-  const block = (color, ...box) => {
-    pen.fillStyle = color
-    pen.beginPath()
-    pen.roundRect(...box)
-    pen.fill()
+  // As in src/scene.ts: what runs stands in a lit slot, in a floor of ticks that carry its light.
+  const FRAGMENT = `#version 300 es
+  precision highp float;
+  uniform float dots;
+  out vec4 color;
+  const vec2 APP = vec2(170., 186.), FOLDER = vec2(490., 186.);
+  const float HORIZON = 70., FLOOR = 270.; // the slots are at FLOOR, where Finder writes the names
+  const vec3 TINT = vec3(1., .33, .10);
+
+  float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+  float box(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return min(max(q.x, q.y), 0.) + length(max(q, 0.)) - r; }
+
+  vec3 behind(vec2 p, vec2 icon) {
+    float up = max(FLOOR - p.y, 0.), x = (p.x - icon.x) / (58. + up * .20);
+    return TINT * .48 * exp(-x * x * 1.1) * exp(-up / 84.) * smoothstep(-16., 4., FLOOR - p.y);
   }
-  block('#262725', 0, 0, WIDE, HIGH, 0)
-  block('#f0601f', 10, 242, 640, 36, 8) // a bit darker than the tint, for names in white
-  block('#10110f', 10, 10, 640, 224, 8)
-  pen.clip()
 
-  // As on the map: what the app is flows to where it will be.
-  const [from, to] = [APP + 50, FOLDER - 72]
-  const long = to - from
-  const half = (t) => 7 + 45 * t * t * (3 - 2 * t)
-  const glow = pen.createRadialGradient(to, MIDDLE, 0, to, MIDDLE, 150)
-  glow.addColorStop(0, '#ff6a2b3c')
-  glow.addColorStop(1, '#ff6a2b00')
-  pen.fillStyle = glow
-  pen.fillRect(0, 0, WIDE, HIGH)
-  pen.fillStyle = TINT
-  pen.globalAlpha = 0.1
-  pen.beginPath()
-  for (let i = 0; i <= 40; i++) pen.lineTo(from + (long * i) / 40, MIDDLE - half(i / 40))
-  for (let i = 40; i >= 0; i--) pen.lineTo(from + (long * i) / 40, MIDDLE + half(i / 40))
-  pen.fill()
-  /** The same number for the same tick every time, as in src/grains.ts. */
-  const chance = (n) => Math.abs((Math.sin(n * 127.1) * 43758.5453) % 1)
-  const LANES = 25
-  for (let j = 0; j < LANES; j++)
-    for (let k = 0; k < 24; k++) {
-      const own = chance(j * 17.3 + k * 1.9 + 4)
-      const way = ((k + chance(j * 3.7)) * 8.6) / long
-      // At the start there is no room for all of the lanes.
-      if (own < 0.14 || way > 0.96 || chance(j * 5.1) > 0.3 + way * 1.2) continue
-      const hot = own > 0.93
-      pen.globalAlpha = (hot ? 1 : 0.5 + own * 0.5) * (0.65 + 0.35 * way)
-      pen.fillStyle = hot ? INK : TINT
-      pen.fillRect(from + way * long, MIDDLE + (((j + 0.5) / LANES) * 2 - 1) * (half(way) - 2) - 0.8, 5, 1.6)
-    }
-  pen.globalAlpha = 1
-  pen.shadowColor = TINT
-  pen.shadowBlur = 14 * dots
-  block(TINT, to, MIDDLE - 52, 3, 104, 1.5)
-  pen.shadowBlur = 0
-  pen.fillStyle = INK
-  pen.font = '450 20px Geist'
-  pen.fillText('Drag HeldBy to Applications', 30, 50)
+  vec3 look(vec2 p) {
+    vec3 c = vec3(.010) + behind(p, APP) + behind(p, FOLDER);
+    float w = (p.y - HORIZON) / (FLOOR - HORIZON);
+    if (w < .02) return c;
+    vec2 q = vec2((p.x - 330.) / w, 330. * (1. / w - 1.)); // a place on the floor, in points as they are at the slots
+    vec2 a = q - vec2(APP.x - 330., 0.), b = q - vec2(FOLDER.x - 330., 0.);
+    float s = min(box(a, vec2(74., 27.), 15.), box(b, vec2(74., 27.), 15.)), far = max(s, 0.);
+
+    vec2 size = vec2(11., 7.6);
+    float row = floor(q.y / size.y), x = q.x / size.x + hash(vec2(row, 1.)) + 60.;
+    vec2 id = vec2(floor(x), row), f = vec2(fract(x) - .5, fract(q.y / size.y) - .5) * size;
+    float soft = .45 / w, r = hash(id);
+    float tick = smoothstep(soft, -soft, abs(f.x) - 3.5) * smoothstep(soft * 1.6, -soft * 1.6, abs(f.y) - 1.25);
+
+    // From the app to the folder, and brighter the nearer it gets.
+    float way = (q.x + 86.) / 172., wide = 25. + 20. * sin(3.1416 * clamp(way, 0., 1.));
+    float run = smoothstep(wide + 5., wide - 5., abs(q.y)) * smoothstep(0., .03, way) * smoothstep(1., .97, way);
+    vec3 flows = mix(TINT * 1.05, vec3(1., .93, .84), step(.90 - .42 * way, hash(id + 9.))) * (.45 + .65 * smoothstep(0., .9, way + (r - .5) * .3));
+    float fade = exp(-length(vec2(q.x * .8, q.y)) / 210.) * smoothstep(.15, .55, w);
+    vec3 lies = TINT * (.10 + .95 * exp(-far / 22.) + .34 * exp(-far / 80.)) * (.35 + .65 * r) * fade * 1.5;
+    c += TINT * ((.42 * exp(-far / 13.) + .10 * exp(-far / 60.)) * smoothstep(.1, .5, w) + .10 * run) + tick * mix(lies, flows, run);
+
+    float out_ = clamp(length(vec2(min(abs(a.x), abs(b.x)) / 82., q.y / 34.)), 0., 1.);
+    c = mix(c, mix(vec3(1., .58, .27), vec3(.97, .38, .12), out_), smoothstep(.6, -.6, s * w));
+    return min(c + vec3(1., .80, .58) * smoothstep(1.2, .1, abs(s * w)) * .5, 1.);
+  }
+
+  void main() {
+    vec3 c = vec3(0.);
+    for (int i = 0; i < 9; i++) c += look(vec2(gl_FragCoord.x, 372. * dots - gl_FragCoord.y) / dots + (vec2(i % 3, i / 3) - 1.) / 3. / dots);
+    color = vec4(c / 9. + (hash(gl_FragCoord.xy * .013) - .5) / 220., 1.); // noise hides the bands
+  }`
+
+  const canvas = document.querySelector('canvas')
+  const dots = devicePixelRatio
+  Object.assign(canvas, { width: 660 * dots, height: 372 * dots })
+  const gl = canvas.getContext('webgl2', { preserveDrawingBuffer: true })
+  const program = gl.createProgram()
+  for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
+    const shader = gl.createShader(type)
+    gl.shaderSource(shader, source)
+    gl.compileShader(shader)
+    gl.attachShader(program, shader)
+  }
+  gl.linkProgram(program)
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program))
+  gl.useProgram(program)
+  gl.uniform1f(gl.getUniformLocation(program, 'dots'), dots)
+  gl.viewport(0, 0, canvas.width, canvas.height)
+  gl.drawArrays(gl.TRIANGLES, 0, 3)
 </script>
