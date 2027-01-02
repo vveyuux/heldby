@@ -43,6 +43,29 @@ await z(1300)
   const full = ink(x - 8, y - 6, 16, 12)
   await z(500)
   ok('the ticks dodge the pointer', ink(x - 8, y - 6, 16, 12) < 0.05, [full, ink(x - 8, y - 6, 16, 12)])
+  // A pointer that rests there still sees every picture: with half of them the ticks seem to stutter.
+  {
+    const pen = $('.map canvas').getContext('2d')
+    const share = async () => {
+      let [pictures, frames, on] = [0, 0, true]
+      pen.clearRect = function (...a) { pictures++; return CanvasRenderingContext2D.prototype.clearRect.apply(this, a) }
+      const beat = () => on && (frames++, requestAnimationFrame(beat))
+      requestAnimationFrame(beat)
+      await z(600)
+      on = false
+      delete pen.clearRect
+      return pictures / frames
+    }
+    await z(300)
+    const here = await share()
+    ok('the map makes every picture while the pointer is on it', here > 0.9, here)
+    at($('header'), 300, 10)
+    await z(600)
+    const away = await share()
+    ok('and half of them when it is not', away < 0.7, away)
+    at($('.scroll'), x, y)
+    await z(140)
+  }
   at($('.scroll'), 300, middle($('.map')))
   await z(140)
   ok('which does nothing when pressed, nor what is beside the bands', getComputedStyle($('.slide')).cursor === 'default', getComputedStyle($('.slide')).cursor)

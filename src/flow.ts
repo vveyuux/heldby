@@ -257,8 +257,14 @@ export function flow(canvas: HTMLCanvasElement, box: HTMLElement, { still, place
     }
   }
 
+  /** Is the pointer on the map? Who looks at it that closely sees when pictures are left out, and when they come back. */
+  function watched() {
+    const [x, y] = [pointer.at[0], pointer.at[1] - box.scrollTop]
+    return pointer.here && x >= 0 && x <= box.clientWidth && y >= 0 && y <= box.clientHeight
+  }
+
   function draw(now: number) {
-    if (calm && now - moved > 200 && rests(now, last) && live()) return void (frame = requestAnimationFrame(draw))
+    if (calm && !watched() && now - moved > 200 && rests(now, last) && live()) return void (frame = requestAnimationFrame(draw))
     const more = step(Math.min(50, now - last))
     last = now
     settle()

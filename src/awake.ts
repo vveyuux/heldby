@@ -18,7 +18,7 @@ if (typeof window !== 'undefined')
 export const awake = () => !document.hidden && (document.hasFocus() || exposed || performance.now() - left < STAY)
 
 let [turn, at] = [0, 0]
-/** May this picture be left out, when the last one was made at `last`? What only flows or glows looks the same with half as many.
+/** May this picture be left out, when the last one was made at `last`? What only flows or glows looks the same with half as many, as long as the pointer is somewhere else.
  * All that is drawn leaves out the same ones, or the screen is put together for each. A display that is slow itself gets all of them. */
 export function rests(now: number, last: number): boolean {
   if (now !== at) [turn, at] = [turn + 1, now]
